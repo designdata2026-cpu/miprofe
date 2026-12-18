@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "848812390919",
+    "project_id": "mi-profe-v1",
+    "storage_bucket": "mi-profe-v1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:848812390919:android:1d2e1724647ca7335b08a2",
+        "android_client_info": {
+          "package_name": "com.miprofe.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "848812390919-tmag18423n323lpvq47lildols3r84ft.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBePPSo_hvuFvpPQaTYSuyvO2uTiJkNkmU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "848812390919-tmag18423n323lpvq47lildols3r84ft.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

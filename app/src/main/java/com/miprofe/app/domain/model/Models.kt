@@ -1,0 +1,263 @@
+package com.miprofe.app.domain.model
+
+enum class UserRole(val key: String, val label: String) {
+    ALUMNO("alumno", "Alumno"),
+    COACH("coach", "Coach"),
+    ADMIN("admin", "Administrador");
+
+    companion object {
+        fun fromKey(key: String?): UserRole =
+            entries.firstOrNull { it.key == key } ?: ALUMNO
+    }
+}
+
+enum class VerificationStatus(val key: String, val label: String) {
+    PENDIENTE("pendiente", "Pendiente"),
+    VERIFICADO("verificado", "Verificado"),
+    RECHAZADO("rechazado", "Rechazado");
+
+    companion object {
+        fun fromKey(key: String?): VerificationStatus =
+            entries.firstOrNull { it.key == key } ?: PENDIENTE
+    }
+}
+
+enum class CoachTrajectory(val key: String, val label: String) {
+    EMERGENTE("emergente", "Emergente"),
+    EXPERIMENTADO("experimentado", "Experimentado");
+
+    companion object {
+        fun fromKey(key: String?): CoachTrajectory =
+            entries.firstOrNull { it.key == key } ?: EMERGENTE
+    }
+}
+
+enum class StudentLevel(val key: String, val label: String) {
+    PRINCIPIANTE("principiante", "Principiante"),
+    INTERMEDIO("intermedio", "Intermedio"),
+    AVANZADO("avanzado", "Avanzado");
+
+    companion object {
+        fun fromKey(key: String?): StudentLevel =
+            entries.firstOrNull { it.key == key } ?: PRINCIPIANTE
+    }
+}
+
+enum class TrainingModality(val key: String, val label: String) {
+    PRESENCIAL("presencial", "Presencial en gimnasio"),
+    DOMICILIO("domicilio", "A domicilio"),
+    VIRTUAL("virtual", "Asesoría virtual");
+
+    companion object {
+        fun fromKey(key: String?): TrainingModality =
+            entries.firstOrNull { it.key == key } ?: PRESENCIAL
+    }
+}
+
+enum class DiscountType(val key: String, val label: String) {
+    PORCENTAJE("porcentaje", "Porcentaje (%)"),
+    MONTO_FIJO("monto_fijo", "Monto fijo (COP)");
+
+    companion object {
+        fun fromKey(key: String?): DiscountType =
+            entries.firstOrNull { it.key == key } ?: PORCENTAJE
+    }
+}
+
+enum class OpenRequestStatus(val key: String, val label: String) {
+    ABIERTA("abierta", "Abierta"),
+    CERRADA("cerrada", "Cerrada");
+
+    companion object {
+        fun fromKey(key: String?): OpenRequestStatus =
+            entries.firstOrNull { it.key == key } ?: ABIERTA
+    }
+}
+
+enum class ProposalType(val key: String, val label: String) {
+    ALUMNO_A_COACH("alumno_a_coach", "Alumno → Coach"),
+    COACH_A_ALUMNO("coach_a_alumno", "Coach → Alumno");
+
+    companion object {
+        fun fromKey(key: String?): ProposalType =
+            entries.firstOrNull { it.key == key } ?: COACH_A_ALUMNO
+    }
+}
+
+enum class ProposalStatus(val key: String, val label: String) {
+    PENDIENTE("pendiente", "Pendiente"),
+    ACEPTADA("aceptada", "Aceptada"),
+    RECHAZADA("rechazada", "Rechazada");
+
+    companion object {
+        fun fromKey(key: String?): ProposalStatus =
+            entries.firstOrNull { it.key == key } ?: PENDIENTE
+    }
+}
+
+data class GeoLocation(
+    val latitud: Double = 6.2089,
+    val longitud: Double = -75.5678,
+    val barrio: String = "El Poblado",
+    val ciudad: String = "Medellín"
+)
+
+data class User(
+    val id: String = "",
+    val nombre: String = "",
+    val email: String = "",
+    val telefonoContacto: String = "",
+    val rol: UserRole = UserRole.ALUMNO,
+    val estadoVerificacion: VerificationStatus = VerificationStatus.PENDIENTE,
+    val ubicacionBase: GeoLocation = GeoLocation(),
+    val fechaRegistro: Long = System.currentTimeMillis() / 1000L,
+    val activo: Boolean = true,
+    val fotoPerfilUri: String = "",
+    val pesoKg: Float = 72f,
+    val estaturaCm: Int = 172,
+    val edad: Int = 25,
+    val generoCuerpo: String = "neutro", // masculino | femenino | neutro
+    val perfilCompletado: Boolean = true
+)
+
+data class CoachStudy(
+    val institucion: String = "",
+    val titulo: String = "",
+    val ano: Int = 2020,
+    val verificado: Boolean = false
+)
+
+data class SuccessCase(
+    val descripcion: String = "",
+    val duracionMeses: Int = 3
+)
+
+data class MediaItem(
+    val tipo: String = "imagen",
+    val url: String = ""
+)
+
+data class DaySchedule(
+    val dia: String = "LUN",
+    val franjas: List<String> = emptyList()
+)
+
+data class CoachRates(
+    val sesionPresencialCop: Int = 60000,
+    val paqueteMensualCop: Int = 550000,
+    val asesoriaVirtualCop: Int = 40000
+)
+
+data class ActiveDiscount(
+    val habilitado: Boolean = false,
+    val tipo: DiscountType = DiscountType.PORCENTAJE,
+    val valor: Double = 0.0,
+    val condiciones: String = "",
+    val vigenciaFin: Long = 0L
+)
+
+data class CoachProfile(
+    val userId: String = "",
+    val especialidades: List<String> = emptyList(),
+    val anosExperiencia: Int = 1,
+    val nivelTrayectoria: CoachTrajectory = CoachTrajectory.EMERGENTE,
+    val estudios: List<CoachStudy> = emptyList(),
+    val casosExito: List<SuccessCase> = emptyList(),
+    val mediaPortafolio: List<MediaItem> = emptyList(),
+    val metodologia: String = "",
+    val direccionReferencia: String = "",
+    val zonasCobertura: List<String> = emptyList(),
+    val modalidades: List<TrainingModality> = listOf(TrainingModality.PRESENCIAL),
+    val disponibilidadHoraria: List<DaySchedule> = emptyList(),
+    val tarifas: CoachRates = CoachRates(),
+    val descuentoActivo: ActiveDiscount = ActiveDiscount(),
+    val valoracionPromedio: Double = 4.8,
+    val totalResenas: Int = 12
+)
+
+data class StudentSchedule(
+    val dia: String = "LUN",
+    val franja: String = "18:00-20:00"
+)
+
+data class StudentProfile(
+    val userId: String = "",
+    val objetivo: String = "hipertrofia",
+    val especialidadesInteres: List<String> = emptyList(),
+    val nivelExperiencia: StudentLevel = StudentLevel.PRINCIPIANTE,
+    val zonasPreferidas: List<String> = emptyList(),
+    val horariosDisponibles: List<StudentSchedule> = emptyList(),
+    val presupuestoMaxCop: Int = 70000,
+    val modalidadPreferida: TrainingModality = TrainingModality.PRESENCIAL,
+    val tieneCoachActivo: Boolean = false
+)
+
+data class OpenRequest(
+    val id: String = "",
+    val alumnoId: String = "",
+    val alumnoNombre: String = "",
+    val objetivo: String = "",
+    val especialidad: String = "",
+    val zona: String = "",
+    val horario: String = "",
+    val presupuestoCop: Int = 60000,
+    val modalidad: TrainingModality = TrainingModality.PRESENCIAL,
+    val descripcion: String = "",
+    val estado: OpenRequestStatus = OpenRequestStatus.ABIERTA,
+    val fechaCreacion: Long = System.currentTimeMillis() / 1000L
+)
+
+data class ConnectionProposal(
+    val id: String = "",
+    val emisorId: String = "",
+    val emisorNombre: String = "",
+    val receptorId: String = "",
+    val receptorNombre: String = "",
+    val tipo: ProposalType = ProposalType.COACH_A_ALUMNO,
+    val solicitudOrigenId: String? = null,
+    val mensaje: String = "",
+    val ofertaTarifaCop: Int = 55000,
+    val descuentoOfrecido: String = "",
+    val horarioPropuesto: String = "",
+    val estado: ProposalStatus = ProposalStatus.PENDIENTE,
+    val fechaCreacion: Long = System.currentTimeMillis() / 1000L
+)
+
+data class AburraZone(
+    val nombre: String,
+    val ciudad: String,
+    val latitud: Double,
+    val longitud: Double
+)
+
+data class CatalogItem(
+    val key: String,
+    val label: String
+)
+
+data class AdminReport(
+    val id: String = "",
+    val reportadoPorId: String = "",
+    val usuarioReportadoId: String = "",
+    val usuarioReportadoNombre: String = "",
+    val motivo: String = "",
+    val estado: String = "abierto",
+    val fecha: Long = System.currentTimeMillis() / 1000L
+)
+
+data class CoachSearchResult(
+    val user: User,
+    val profile: CoachProfile,
+    val distanciaKm: Double,
+    val cubreZona: Boolean,
+    val coincideHorario: Boolean,
+    val tarifaEfectivaCop: Int
+)
+
+data class StudentSuggestion(
+    val user: User,
+    val profile: StudentProfile,
+    val especialidadesComunes: List<String>,
+    val coincideZona: Boolean,
+    val coincideHorario: Boolean
+)
