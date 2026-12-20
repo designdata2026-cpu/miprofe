@@ -21,16 +21,24 @@ object GeminiAssistant {
         coachProfile: CoachProfile,
         distanceKm: Double
     ): Result<String> = withContext(Dispatchers.IO) {
-        val apiKey = BuildConfig.GEMINI_API_KEY
+        val apiKey = if (BuildConfig.DEBUG) BuildConfig.GEMINI_API_KEY else ""
         if (apiKey.isBlank()) {
-            return@withContext Result.failure(IllegalStateException("Falta GEMINI_API_KEY en local.properties"))
+            return@withContext Result.failure(
+                IllegalStateException(
+                    if (BuildConfig.DEBUG) {
+                        "Falta GEMINI_API_KEY en local.properties (solo desarrollo)."
+                    } else {
+                        "El asistente IA requiere un servicio backend seguro en producción."
+                    }
+                )
+            )
         }
 
         val prompt = """
             Eres el asistente técnico de Mi Profe (vertical exclusivo de Gimnasio en el Valle de Aburrá).
-            Analiza en máximo 3 líneas en español por qué este coach encaja con el alumno:
-            - Alumno: ${studentUser.nombre}, objetivo: ${GymCatalogs.objetivoLabel(studentProfile.objetivo)}, nivel: ${studentProfile.nivelExperiencia.label}, zona: ${studentUser.ubicacionBase.barrio}, presupuesto: ${studentProfile.presupuestoMaxCop} COP.
-            - Coach: ${coachUser.nombre}, especialidades: ${coachProfile.especialidades.joinToString { GymCatalogs.especialidadLabel(it) }}, experiencia: ${coachProfile.anosExperiencia} años, tarifa presencial: ${coachProfile.tarifas.sesionPresencialCop} COP, distancia: ${"%.1f".format(distanceKm)} km.
+            Analiza en máximo 3 líneas en español por qué este coach encaja con el alumno (sin usar nombres personales):
+            - Alumno: objetivo ${GymCatalogs.objetivoLabel(studentProfile.objetivo)}, nivel ${studentProfile.nivelExperiencia.label}, zona ${studentUser.ubicacionBase.barrio}, presupuesto ${studentProfile.presupuestoMaxCop} COP.
+            - Coach: especialidades ${coachProfile.especialidades.joinToString { GymCatalogs.especialidadLabel(it) }}, experiencia ${coachProfile.anosExperiencia} años, tarifa presencial ${coachProfile.tarifas.sesionPresencialCop} COP, distancia ${"%.1f".format(distanceKm)} km.
             Sé directo, práctico y enfocado en entrenamiento de gimnasio.
         """.trimIndent()
 

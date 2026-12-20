@@ -1,0 +1,92 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Asignar via Firebase Admin SDK / Cloud Functions como custom claim:
+    // admin.auth().setCustomUserClaims(uid, { admin: true })
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    match /users/{userId} {
+      // Usuarios autenticados pueden leer perfiles; considerar mover telefono/email
+      // a /users/{userId}/private/contact para ocultar PII hasta que exista match aceptado.
+      allow read: if isSignedIn();
+
+      // Al crear, un usuario no puede autoasignarse rol admin ni estado verificado.
+      allow create: if isOwner(userId)
+        && request.resource.data.rol in ['alumno', 'coach']
+        && (
+          (request.resource.data.rol == 'coach' && request.resource.data.estado_verificacion == 'pendiente')
+          || (request.resource.data.rol == 'alumno' && request.resource.data.estado_verificacion == 'verificado')
+        )
+        && request.resource.data.activo == true;
+
+      // El dueño solo puede editar sus campos de perfil; no puede escalar rol,
+      // verificación ni reactivarse si fue suspendido.
+      allow update: if isAdmin() || (
+        isOwner(userId)
+        && request.resource.data.rol == resource.data.rol
+        && request.resource.data.estado_verificacion == resource.data.estado_verificacion
+        && request.resource.data.activo == resource.data.activo
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    match /coach_profiles/{userId} {
+      allow read: if isSignedIn();
+      allow create, update: if isOwner(userId) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /student_profiles/{userId} {
+      allow read: if isSignedIn();
+      allow create, update: if isOwner(userId) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /open_requests/{requestId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.alumno_id == request.auth.uid;
+      allow update: if isAdmin()
+        || resource.data.alumno_id == request.auth.uid
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']);
+      allow delete: if isAdmin() || resource.data.alumno_id == request.auth.uid;
+    }
+
+    match /connection_proposals/{proposalId} {
+      // Solo emisor, receptor o admin pueden leer la propuesta.
+      allow read: if isAdmin()
+        || resource.data.emisor_id == request.auth.uid
+        || resource.data.receptor_id == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.emisor_id == request.auth.uid
+        && request.resource.data.estado == 'pendiente';
+
+      // Solo el receptor puede aceptar/rechazar (o admin moderar).
+      allow update: if isAdmin() || (
+        resource.data.receptor_id == request.auth.uid
+        && request.resource.data.emisor_id == resource.data.emisor_id
+        && request.resource.data.receptor_id == resource.data.receptor_id
+        && request.resource.data.estado in ['aceptada', 'rechazada']
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // Denegar cualquier otra colección no declarada.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

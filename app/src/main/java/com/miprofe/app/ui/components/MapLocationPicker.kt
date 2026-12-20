@@ -26,12 +26,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.miprofe.app.domain.model.GeoLocation
-import com.miprofe.app.ui.theme.MiProfeBlue
-import com.miprofe.app.ui.theme.MiProfeNavy
+import com.miprofe.app.ui.theme.MiProfeBorder
+import com.miprofe.app.ui.theme.MiProfeInk
+import com.miprofe.app.ui.theme.MiProfeMono
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,7 +53,7 @@ fun LocationPickerField(
 
     OutlinedCard(
         onClick = { showMap = true },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -72,7 +71,7 @@ fun LocationPickerField(
                 Icon(
                     imageVector = Icons.Default.LocationOn,
                     contentDescription = null,
-                    tint = MiProfeBlue
+                    tint = MiProfeInk
                 )
                 Column {
                     Text(
@@ -83,21 +82,22 @@ fun LocationPickerField(
                     Text(
                         text = "${location.barrio}, ${location.ciudad}",
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MiProfeNavy
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiProfeInk
                     )
                     Text(
                         text = "GPS: ${"%.5f".format(location.latitud)}, ${"%.5f".format(location.longitud)}",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MiProfeMono),
                         color = MiProfeTextMuted
                     )
                 }
             }
-            FilledTonalButton(onClick = { showMap = true }) {
-                Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Mapa")
-            }
+            MiProfeSecondaryButton(
+                text = "Mapa",
+                icon = Icons.Default.Map,
+                height = 40.dp,
+                onClick = { showMap = true }
+            )
         }
     }
 
@@ -177,21 +177,9 @@ fun MapLocationPickerDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(14.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface
-        ) {
+    MiProfeDialog(onDismissRequest = onDismiss, fullHeight = true) { close ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
@@ -203,16 +191,19 @@ fun MapLocationPickerDialog(
                         Text(
                             text = "Ubicación exacta",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MiProfeNavy
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiProfeInk
                         )
                         Text(
-                            text = "Usa tu GPS o toca tu calle en el mapa.",
+                            text = "Usa tu GPS o toca tu calle en el mapa",
                             style = MaterialTheme.typography.bodySmall,
                             color = MiProfeTextMuted
                         )
                     }
-                    FilledTonalButton(
+                    MiProfeSecondaryButton(
+                        text = "Mi GPS",
+                        icon = Icons.Default.MyLocation,
+                        height = 40.dp,
                         onClick = {
                             val hasFine = ContextCompat.checkSelfPermission(
                                 context,
@@ -233,11 +224,7 @@ fun MapLocationPickerDialog(
                                 )
                             }
                         }
-                    ) {
-                        Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Mi GPS")
-                    }
+                    )
                 }
 
                 Box(
@@ -281,7 +268,13 @@ fun MapLocationPickerDialog(
                 }
 
                 if (resolving) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        color = MiProfeInk,
+                        trackColor = MiProfeBorder,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                    )
                 }
                 if (!gpsError.isNullOrBlank()) {
                     Text(
@@ -296,6 +289,7 @@ fun MapLocationPickerDialog(
                         value = barrioText,
                         onValueChange = { barrioText = it },
                         label = { Text("Barrio / Dirección") },
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )
@@ -303,6 +297,7 @@ fun MapLocationPickerDialog(
                         value = ciudadText,
                         onValueChange = { ciudadText = it },
                         label = { Text("Ciudad") },
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )
@@ -313,27 +308,28 @@ fun MapLocationPickerDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancelar")
+                    TextButton(onClick = { close(onDismiss) }) {
+                        Text("Cancelar", color = MiProfeTextMuted, fontWeight = FontWeight.SemiBold)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                    MiProfePrimaryButton(
+                        text = "Confirmar ubicación",
+                        height = 42.dp,
                         onClick = {
-                            onConfirm(
-                                GeoLocation(
-                                    latitud = pickedLat,
-                                    longitud = pickedLon,
-                                    barrio = barrioText.trim().ifBlank { "Punto en mapa" },
-                                    ciudad = ciudadText.trim().ifBlank { "Valle de Aburrá" }
+                            close {
+                                onConfirm(
+                                    GeoLocation(
+                                        latitud = pickedLat,
+                                        longitud = pickedLon,
+                                        barrio = barrioText.trim().ifBlank { "Punto en mapa" },
+                                        ciudad = ciudadText.trim().ifBlank { "Valle de Aburrá" }
+                                    )
                                 )
-                            )
+                            }
                         }
-                    ) {
-                        Text("Confirmar ubicación")
-                    }
+                    )
                 }
             }
-        }
     }
 }
 
