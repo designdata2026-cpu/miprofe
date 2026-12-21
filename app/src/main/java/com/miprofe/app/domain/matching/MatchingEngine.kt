@@ -90,7 +90,7 @@ object MatchingEngine {
         maxBudgetCop: Int,
         minExperienceYears: Int,
         maxDistanceKm: Double,
-        onlyVerified: Boolean = false
+        onlyVerified: Boolean = true
     ): List<CoachSearchResult> {
         return coaches
             .filter { (user, _) ->

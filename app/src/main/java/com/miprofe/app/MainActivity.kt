@@ -20,7 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.miprofe.app.data.repository.MiProfeRepository
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.miprofe.app.ui.MainViewModel
 import com.miprofe.app.domain.model.TrainingModality
 import com.miprofe.app.domain.model.UserRole
 import com.miprofe.app.ui.components.EmilEaseOut
@@ -36,7 +37,6 @@ import com.miprofe.app.ui.screens.StudentPanelScreen
 import com.miprofe.app.ui.theme.MiProfeTheme
 
 class MainActivity : ComponentActivity() {
-    private val repository by lazy { MiProfeRepository() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,10 +47,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MiProfeTheme {
-                val state by repository.uiState.collectAsState()
+                // El ViewModel sobrevive a rotaciones y al cambio de tema; el repositorio
+                // vive en la Application, así que la sesión ya no se pierde.
+                val viewModel: MainViewModel = viewModel(factory = MainViewModel.Factory)
+                val state by viewModel.uiState.collectAsState()
+                val showSplash by viewModel.showSplash.collectAsState()
+                val editingBodyProfile by viewModel.editingBodyProfile.collectAsState()
                 val snackbarHostState = remember { SnackbarHostState() }
-                var showSplash by remember { mutableStateOf(true) }
-                var editingBodyProfile by remember { mutableStateOf(false) }
 
                 var snackbarIsError by remember { mutableStateOf(false) }
                 LaunchedEffect(state.statusMessage) {
@@ -61,13 +64,15 @@ class MainActivity : ComponentActivity() {
                             message = msg,
                             duration = if (snackbarIsError) SnackbarDuration.Long else SnackbarDuration.Short
                         )
-                        repository.clearMessage()
+                        viewModel.clearMessage()
                     }
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (showSplash) {
-                        SplashScreen(onFinished = { showSplash = false })
+                    // Mientras se restaura una sesión guardada se mantiene el splash,
+                    // así no aparece un instante la pantalla de login.
+                    if (showSplash || state.sessionRestoring) {
+                        SplashScreen(onFinished = viewModel::onSplashFinished)
                     } else {
                         AnimatedContent(
                             targetState = Triple(state.currentUser?.id, state.currentUser?.perfilCompletado, editingBodyProfile),
@@ -81,9 +86,9 @@ class MainActivity : ComponentActivity() {
                             if (user == null) {
                                 AuthOnboardingScreen(
                                     state = state,
-                                    onDemoSignIn = repository::signInWithDemoUser,
-                                    onLogin = repository::loginWithEmail,
-                                    onRegister = repository::registerWithEmail
+                                    onDemoSignIn = viewModel::signInWithDemoUser,
+                                    onLogin = viewModel::loginWithEmail,
+                                    onRegister = viewModel::registerWithEmail
                                 )
                             } else if (!user.perfilCompletado || editingBodyProfile) {
                                 val sp = state.studentProfiles[user.id]
@@ -101,7 +106,7 @@ class MainActivity : ComponentActivity() {
                                     initialPresupuestoOTarifa = sp?.presupuestoMaxCop ?: cp?.tarifas?.sesionPresencialCop ?: 60000,
                                     initialHorarios = initHorarios,
                                     onSaveAndContinue = { foto, peso, estatura, edad, genero, ubicacion, objetivo, specs, mod, money, horarios ->
-                                        repository.updateUserProfileSetup(
+                                        viewModel.saveProfileSetup(
                                             userId = user.id,
                                             fotoPerfilUri = foto,
                                             pesoKg = peso,
@@ -115,50 +120,40 @@ class MainActivity : ComponentActivity() {
                                             presupuestoOTarifaCop = money,
                                             horarios = horarios
                                         )
-                                        editingBodyProfile = false
                                     },
-                                    onCancel = if (user.perfilCompletado) { { editingBodyProfile = false } } else null
+                                    onCancel = if (user.perfilCompletado) viewModel::closeBodyProfileEditor else null
                                 )
                             } else {
                                 when (user.rol) {
                                     UserRole.ALUMNO -> StudentPanelScreen(
                                         state = state,
                                         studentUser = user,
-                                        onSignOut = {
-                                            editingBodyProfile = false
-                                            repository.signOut()
-                                        },
-                                        onOpenAvatarSetup = { editingBodyProfile = true },
-                                        onSaveProfile = repository::updateStudentProfile,
-                                        onPublishRequest = repository::publishOpenRequest,
-                                        onSendProposal = repository::sendConnectionProposal,
-                                        onRespondProposal = repository::respondToProposal
+                                        onSignOut = viewModel::signOut,
+                                        onOpenAvatarSetup = viewModel::openBodyProfileEditor,
+                                        onSaveProfile = viewModel::updateStudentProfile,
+                                        onPublishRequest = viewModel::publishOpenRequest,
+                                        onSendProposal = viewModel::sendConnectionProposal,
+                                        onRespondProposal = viewModel::respondToProposal
                                     )
 
                                     UserRole.COACH -> CoachPanelScreen(
                                         state = state,
                                         coachUser = user,
-                                        onSignOut = {
-                                            editingBodyProfile = false
-                                            repository.signOut()
-                                        },
-                                        onOpenAvatarSetup = { editingBodyProfile = true },
-                                        onSaveProfile = repository::updateCoachProfile,
-                                        onSendProposal = repository::sendConnectionProposal,
-                                        onRespondProposal = repository::respondToProposal
+                                        onSignOut = viewModel::signOut,
+                                        onOpenAvatarSetup = viewModel::openBodyProfileEditor,
+                                        onSaveProfile = viewModel::updateCoachProfile,
+                                        onSendProposal = viewModel::sendConnectionProposal,
+                                        onRespondProposal = viewModel::respondToProposal
                                     )
 
                                     UserRole.ADMIN -> AdminPanelScreen(
                                         state = state,
                                         adminUser = user,
-                                        onSignOut = {
-                                            editingBodyProfile = false
-                                            repository.signOut()
-                                        },
-                                        onVerifyCoach = repository::verifyCoach,
-                                        onToggleUserActive = repository::toggleUserActive,
-                                        onResolveReport = repository::resolveReport,
-                                        onAddSpecialty = repository::addCatalogSpecialty
+                                        onSignOut = viewModel::signOut,
+                                        onVerifyCoach = viewModel::verifyCoach,
+                                        onToggleUserActive = viewModel::toggleUserActive,
+                                        onResolveReport = viewModel::resolveReport,
+                                        onAddSpecialty = viewModel::addCatalogSpecialty
                                     )
                                 }
                             }

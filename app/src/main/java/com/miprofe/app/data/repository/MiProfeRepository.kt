@@ -1,17 +1,28 @@
 package com.miprofe.app.data.repository
 
-import com.miprofe.app.BuildConfig
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.SetOptions
+import com.miprofe.app.BuildConfig
+import com.miprofe.app.data.remote.FirestoreMappers
+import com.miprofe.app.data.remote.FirestoreMappers.Collections
+import com.miprofe.app.data.remote.snapshotFlow
 import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.catalog.SeedData
 import com.miprofe.app.domain.model.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -29,38 +40,90 @@ data class MiProfeUiState(
     val especialidadesCatalog: List<CatalogItem> = GymCatalogs.especialidadesGimnasio,
     val isLoading: Boolean = false,
     val firebaseSynced: Boolean = false,
+    /** true mientras hay sesión de Firebase pero todavía no llegó el documento del usuario. */
+    val sessionRestoring: Boolean = false,
     val statusMessage: String? = null,
     val statusIsError: Boolean = false
 )
 
-class MiProfeRepository {
+/**
+ * Fuente única del estado de la app.
+ *
+ * Vive en [com.miprofe.app.AppContainer] (un solo objeto por proceso), así que un
+ * cambio de configuración (rotar, modo oscuro del sistema) ya no cierra la sesión.
+ *
+ * La sesión sale de Firebase Auth: al abrir la app con una sesión guardada se
+ * restaura sola, y mientras hay sesión se escuchan las colecciones en tiempo real.
+ */
+class MiProfeRepository(
+    private val auth: FirebaseAuth?,
+    private val firestore: FirebaseFirestore?,
+    private val scope: CoroutineScope
+) {
 
-    private val auth: FirebaseAuth? = runCatching { FirebaseAuth.getInstance() }.getOrNull()
-    private val firestore: FirebaseFirestore? = runCatching { FirebaseFirestore.getInstance() }.getOrNull()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    private val _uiState = MutableStateFlow(MiProfeUiState())
+    private val _uiState = MutableStateFlow(
+        MiProfeUiState(sessionRestoring = auth?.currentUser != null)
+    )
     val uiState: StateFlow<MiProfeUiState> = _uiState.asStateFlow()
 
+    /** uid de Firebase cuyos listeners están activos. */
+    private var sessionUid: String? = null
+    private var listenersJob: Job? = null
+    private var seedAttempted = false
+
+    private val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+        onAuthChanged(firebaseAuth.currentUser?.uid)
+    }
+
     init {
-        // Las reglas de Firestore exigen sesión iniciada; evitar lecturas anónimas que disparan PERMISSION_DENIED.
-        if (auth?.currentUser != null) {
-            scope.launch {
-                syncFromFirestoreOrSeed()
-            }
-        }
+        auth?.addAuthStateListener(authListener)
     }
 
     // En modo Demo DEBUG no hay sesión de Firebase Auth; evitar escrituras que disparan PERMISSION_DENIED.
     private fun activeFirestore(): FirebaseFirestore? =
         if (auth?.currentUser != null) firestore else null
 
+    /** ID generado por Firestore (sin colisiones); en modo demo un UUID completo. */
+    private fun newDocId(collection: String): String =
+        firestore?.collection(collection)?.document()?.id ?: UUID.randomUUID().toString()
+
     // En producción el usuario no ve mensajes técnicos del backend; en debug se añade el detalle.
     private fun failText(text: String, err: Throwable): String =
         if (BuildConfig.DEBUG) "$text (${err.localizedMessage})" else text
 
+    private fun signedOutState(): MiProfeUiState =
+        MiProfeUiState(especialidadesCatalog = _uiState.value.especialidadesCatalog)
+
     fun clearMessage() {
         _uiState.update { it.copy(statusMessage = null, statusIsError = false) }
+    }
+
+    // ---------------------------------------------------------------------
+    // Sesión
+    // ---------------------------------------------------------------------
+
+    private fun onAuthChanged(uid: String?) {
+        if (uid == sessionUid) {
+            if (uid == null) _uiState.update { it.copy(sessionRestoring = false) }
+            return
+        }
+        listenersJob?.cancel()
+        listenersJob = null
+
+        if (uid == null) {
+            val hadSession = sessionUid != null
+            sessionUid = null
+            if (hadSession) {
+                _uiState.value = signedOutState()
+            } else {
+                _uiState.update { it.copy(sessionRestoring = false) }
+            }
+            return
+        }
+
+        sessionUid = uid
+        _uiState.update { it.copy(sessionRestoring = it.currentUser?.id != uid) }
+        listenersJob = scope.launch { listenToFirestore(uid) }
     }
 
     fun signInWithDemoUser(userId: String) {
@@ -72,6 +135,7 @@ class MiProfeRepository {
         _uiState.update {
             it.copy(
                 currentUser = user,
+                sessionRestoring = false,
                 statusMessage = null
             )
         }
@@ -79,7 +143,10 @@ class MiProfeRepository {
 
     fun signOut() {
         runCatching { auth?.signOut() }
-        _uiState.update { it.copy(currentUser = null, statusMessage = null, statusIsError = false) }
+        listenersJob?.cancel()
+        listenersJob = null
+        sessionUid = null
+        _uiState.value = signedOutState()
     }
 
     suspend fun registerWithEmail(
@@ -108,7 +175,8 @@ class MiProfeRepository {
             id = uid,
             nombre = nombre.trim(),
             email = email.trim(),
-            telefonoContacto = telefono.trim().ifBlank { "+57 300 000 0000" },
+            // Sin teléfono inventado: si no lo da, queda vacío y la UI lo pide más adelante.
+            telefonoContacto = telefono.trim(),
             rol = rol,
             estadoVerificacion = if (rol == UserRole.COACH) VerificationStatus.PENDIENTE else VerificationStatus.VERIFICADO,
             ubicacionBase = ubicacion,
@@ -116,39 +184,35 @@ class MiProfeRepository {
             perfilCompletado = false
         )
 
-        _uiState.update { state ->
-            val updatedUsers = state.users.filterNot { it.id == newUser.id } + newUser
-            val updatedCoaches = if (rol == UserRole.COACH) {
-                state.coachProfiles + (newUser.id to CoachProfile(
-                    userId = newUser.id,
-                    especialidades = listOf("hipertrofia"),
-                    zonasCobertura = listOf(ubicacion.barrio),
-                    disponibilidadHoraria = listOf(DaySchedule("LUN", listOf("17:00-21:00")))
-                ))
-            } else state.coachProfiles
-            val updatedStudents = if (rol == UserRole.ALUMNO) {
-                state.studentProfiles + (newUser.id to StudentProfile(
-                    userId = newUser.id,
-                    objetivo = "hipertrofia",
-                    especialidadesInteres = listOf("hipertrofia"),
-                    zonasPreferidas = listOf(ubicacion.barrio),
-                    horariosDisponibles = listOf(StudentSchedule("LUN", "17:00-21:00"))
-                ))
-            } else state.studentProfiles
+        val newCoach = if (rol == UserRole.COACH) CoachProfile(
+            userId = newUser.id,
+            especialidades = listOf("hipertrofia"),
+            zonasCobertura = listOf(ubicacion.barrio),
+            disponibilidadHoraria = listOf(DaySchedule("LUN", listOf("17:00-21:00")))
+        ) else null
+        val newStudent = if (rol == UserRole.ALUMNO) StudentProfile(
+            userId = newUser.id,
+            objetivo = "hipertrofia",
+            especialidadesInteres = listOf("hipertrofia"),
+            zonasPreferidas = listOf(ubicacion.barrio),
+            horariosDisponibles = listOf(StudentSchedule("LUN", "17:00-21:00"))
+        ) else null
 
+        _uiState.update { state ->
             state.copy(
                 currentUser = newUser,
-                users = updatedUsers,
-                coachProfiles = updatedCoaches,
-                studentProfiles = updatedStudents,
+                users = state.users.filterNot { it.id == newUser.id } + newUser,
+                coachProfiles = if (newCoach != null) state.coachProfiles + (newUser.id to newCoach) else state.coachProfiles,
+                studentProfiles = if (newStudent != null) state.studentProfiles + (newUser.id to newStudent) else state.studentProfiles,
+                sessionRestoring = false,
                 statusMessage = "Cuenta creada. Completa tu perfil para entrar"
             )
         }
 
         scope.launch {
             persistUserToFirestore(newUser)
-            _uiState.value.coachProfiles[newUser.id]?.let { persistCoachProfileToFirestore(it) }
-            _uiState.value.studentProfiles[newUser.id]?.let { persistStudentProfileToFirestore(it) }
+            newCoach?.let { persistCoachProfileToFirestore(it) }
+            newStudent?.let { persistStudentProfileToFirestore(it) }
         }
         return Result.success(newUser)
     }
@@ -229,6 +293,8 @@ class MiProfeRepository {
         }
         val firebaseAuth = auth
             ?: return Result.failure(IllegalStateException("Firebase Auth no está disponible."))
+        val db = firestore
+            ?: return Result.failure(IllegalStateException("Firestore no está disponible."))
         val firebaseResult = runCatching {
             firebaseAuth.signInWithEmailAndPassword(email.trim(), password).await()
         }
@@ -240,13 +306,28 @@ class MiProfeRepository {
         }
         val uid = firebaseResult.getOrNull()?.user?.uid
             ?: return Result.failure(IllegalStateException("No se obtuvo un identificador de usuario válido."))
-        syncFromFirestoreOrSeed()
-        val matched = _uiState.value.users.firstOrNull { it.id == uid }
+
+        // Solo el documento propio: el resto llega por los listeners.
+        val userResult = runCatching {
+            db.collection(Collections.USERS).document(uid).get().await()
+        }
+        val matched = userResult.getOrNull()?.let { FirestoreMappers.userFrom(it) }
         return if (matched != null) {
-            _uiState.update { it.copy(currentUser = matched, statusMessage = null) }
+            _uiState.update { state ->
+                state.copy(
+                    currentUser = matched,
+                    users = state.users.filterNot { it.id == matched.id } + matched,
+                    sessionRestoring = false,
+                    statusMessage = null
+                )
+            }
             Result.success(matched)
         } else {
-            Result.failure(IllegalStateException("Perfil no encontrado para esta cuenta en Firestore."))
+            runCatching { firebaseAuth.signOut() }
+            Result.failure(
+                userResult.exceptionOrNull()
+                    ?: IllegalStateException("Perfil no encontrado para esta cuenta en Firestore.")
+            )
         }
     }
 
@@ -307,7 +388,7 @@ class MiProfeRepository {
     ) {
         val current = _uiState.value.currentUser ?: return
         val req = OpenRequest(
-            id = "req_${UUID.randomUUID().toString().take(6)}",
+            id = newDocId(Collections.OPEN_REQUESTS),
             alumnoId = current.id,
             alumnoNombre = current.nombre,
             objetivo = objetivo,
@@ -321,7 +402,7 @@ class MiProfeRepository {
         )
         _uiState.update { state ->
             state.copy(
-                openRequests = listOf(req) + state.openRequests,
+                openRequests = listOf(req) + state.openRequests.filterNot { it.id == req.id },
                 statusMessage = "Solicitud pública publicada en $zona"
             )
         }
@@ -339,8 +420,9 @@ class MiProfeRepository {
         horarioPropuesto: String
     ) {
         val current = _uiState.value.currentUser ?: return
+        if (receptorId == current.id) return
         val proposal = ConnectionProposal(
-            id = "prop_${UUID.randomUUID().toString().take(6)}",
+            id = newDocId(Collections.PROPOSALS),
             emisorId = current.id,
             emisorNombre = current.nombre,
             receptorId = receptorId,
@@ -355,83 +437,87 @@ class MiProfeRepository {
         )
         _uiState.update { state ->
             state.copy(
-                proposals = listOf(proposal) + state.proposals,
+                proposals = listOf(proposal) + state.proposals.filterNot { it.id == proposal.id },
                 statusMessage = "Propuesta enviada a $receptorNombre"
             )
         }
         scope.launch { persistProposalToFirestore(proposal) }
     }
 
+    /**
+     * Acepta o rechaza una propuesta recibida.
+     *
+     * En Firestore solo se tocan documentos que el usuario actual puede escribir:
+     * el estado de la propuesta, su propia solicitud y su propio perfil de alumno.
+     * Antes el batch escribía el perfil del alumno aunque aceptara el coach, las reglas
+     * lo negaban y se perdía todo el batch. Ahora, cuando acepta el coach, la app del
+     * alumno cierra su solicitud y marca su perfil al ver la propuesta aceptada
+     * (ver [reconcileAcceptedProposals]).
+     */
     fun respondToProposal(proposalId: String, accept: Boolean) {
+        val state = _uiState.value
+        val me = state.currentUser ?: return
+        val original = state.proposals.firstOrNull { it.id == proposalId } ?: return
+        if (original.receptorId != me.id || original.estado != ProposalStatus.PENDIENTE) {
+            _uiState.update { it.copy(statusMessage = "Esta propuesta ya no se puede responder", statusIsError = true) }
+            return
+        }
+
         val newStatus = if (accept) ProposalStatus.ACEPTADA else ProposalStatus.RECHAZADA
-        var updatedProposal: ConnectionProposal? = null
-        var updatedRequest: OpenRequest? = null
-        var updatedStudentProfile: StudentProfile? = null
-
-        _uiState.update { state ->
-            val proposals = state.proposals.map { prop ->
-                if (prop.id == proposalId) {
-                    prop.copy(estado = newStatus).also { updatedProposal = it }
-                } else prop
+        val studentId = if (original.tipo == ProposalType.COACH_A_ALUMNO) original.receptorId else original.emisorId
+        val requestToClose = if (accept) {
+            original.solicitudOrigenId?.let { reqId ->
+                state.openRequests.firstOrNull { it.id == reqId && it.estado == OpenRequestStatus.ABIERTA }
             }
-            val openRequests = if (accept && updatedProposal?.solicitudOrigenId != null) {
-                state.openRequests.map { req ->
-                    if (req.id == updatedProposal?.solicitudOrigenId) {
-                        req.copy(estado = OpenRequestStatus.CERRADA).also { updatedRequest = it }
-                    } else req
-                }
-            } else state.openRequests
+        } else null
+        val myRequestToClose = requestToClose?.takeIf { it.alumnoId == me.id }
+        val markMeAsStudentWithCoach = accept && studentId == me.id &&
+            state.studentProfiles[me.id]?.tieneCoachActivo == false
 
-            val studentId = if (updatedProposal?.tipo == ProposalType.COACH_A_ALUMNO) {
-                updatedProposal?.receptorId
-            } else {
-                updatedProposal?.emisorId
-            }
-            val studentProfiles = if (accept && studentId != null && state.studentProfiles.containsKey(studentId)) {
-                val sp = state.studentProfiles.getValue(studentId).copy(tieneCoachActivo = true)
-                updatedStudentProfile = sp
-                state.studentProfiles + (studentId to sp)
-            } else state.studentProfiles
-
-            state.copy(
-                proposals = proposals,
-                openRequests = openRequests,
-                studentProfiles = studentProfiles,
-                statusMessage = if (accept) {
-                    "Propuesta aceptada. Datos de contacto desbloqueados."
-                } else {
-                    "Propuesta rechazada."
-                }
+        _uiState.update { s ->
+            s.copy(
+                proposals = s.proposals.map { if (it.id == proposalId) it.copy(estado = newStatus) else it },
+                openRequests = if (requestToClose != null) {
+                    s.openRequests.map { if (it.id == requestToClose.id) it.copy(estado = OpenRequestStatus.CERRADA) else it }
+                } else s.openRequests,
+                studentProfiles = if (accept) {
+                    s.studentProfiles[studentId]?.let { sp -> s.studentProfiles + (studentId to sp.copy(tieneCoachActivo = true)) }
+                        ?: s.studentProfiles
+                } else s.studentProfiles,
+                statusMessage = if (accept) "Propuesta aceptada. Datos de contacto desbloqueados." else "Propuesta rechazada."
             )
         }
 
+        val db = activeFirestore() ?: return
         scope.launch {
-            val db = activeFirestore()
-            val prop = updatedProposal
-            if (db == null || prop == null) return@launch
             val result = runCatching {
                 db.runBatch { batch ->
-                    batch.set(
-                        db.collection("connection_proposals").document(prop.id),
-                        proposalToMap(prop)
+                    batch.update(
+                        db.collection(Collections.PROPOSALS).document(original.id),
+                        "estado", newStatus.key
                     )
-                    updatedRequest?.let { req ->
-                        batch.set(
-                            db.collection("open_requests").document(req.id),
-                            openRequestToMap(req)
+                    myRequestToClose?.let { req ->
+                        batch.update(
+                            db.collection(Collections.OPEN_REQUESTS).document(req.id),
+                            "estado", OpenRequestStatus.CERRADA.key
                         )
                     }
-                    updatedStudentProfile?.let { sp ->
-                        batch.set(
-                            db.collection("student_profiles").document(sp.userId),
-                            studentProfileToMap(sp)
+                    if (markMeAsStudentWithCoach) {
+                        batch.update(
+                            db.collection(Collections.STUDENT_PROFILES).document(me.id),
+                            "tiene_coach_activo", true
                         )
                     }
                 }.await()
             }
             result.onFailure { err ->
-                _uiState.update {
-                    it.copy(statusMessage = failText("No se pudieron guardar los cambios. Inténtalo de nuevo", err), statusIsError = true)
+                // El listener no vuelve a emitir por un cambio local que falló: revertir a mano.
+                _uiState.update { s ->
+                    s.copy(
+                        proposals = s.proposals.map { if (it.id == original.id) original else it },
+                        statusMessage = failText("No se pudieron guardar los cambios. Inténtalo de nuevo", err),
+                        statusIsError = true
+                    )
                 }
             }
         }
@@ -497,325 +583,225 @@ class MiProfeRepository {
         }
     }
 
-    private suspend fun syncFromFirestoreOrSeed() {
-        val db = firestore ?: return
-        val currentFirebaseUser = auth?.currentUser ?: return
-        val uid = currentFirebaseUser.uid
-        runCatching {
-            val usersSnap = db.collection("users").get().await()
-            if (usersSnap.isEmpty) {
-                if (BuildConfig.DEBUG) {
-                    SeedData.users.forEach { persistUserToFirestore(it) }
-                    SeedData.coachProfiles.forEach { persistCoachProfileToFirestore(it) }
-                    SeedData.studentProfiles.forEach { persistStudentProfileToFirestore(it) }
-                    SeedData.openRequests.forEach { persistOpenRequestToFirestore(it) }
-                    SeedData.connectionProposals.forEach { persistProposalToFirestore(it) }
+    // ---------------------------------------------------------------------
+    // Sincronización en tiempo real
+    // ---------------------------------------------------------------------
+
+    private suspend fun listenToFirestore(uid: String) {
+        val db = firestore
+        if (db == null) {
+            _uiState.update { it.copy(sessionRestoring = false) }
+            return
+        }
+        coroutineScope { startListeners(db, uid) }
+    }
+
+    private fun CoroutineScope.startListeners(db: FirebaseFirestore, uid: String) {
+        // Si no hay red ni caché, no dejar la pantalla de carga para siempre.
+        launch {
+            delay(SESSION_RESTORE_TIMEOUT_MS)
+            _uiState.update { it.copy(sessionRestoring = false) }
+        }
+
+        launch {
+            observe(uid, db.collection(Collections.USERS).snapshotFlow()) { onUsersSnapshot(uid, it) }
+        }
+        launch {
+            observe(uid, db.collection(Collections.COACH_PROFILES).snapshotFlow()) { snap ->
+                val remote = snap.documents.associate { doc ->
+                    val profile = FirestoreMappers.coachProfileFrom(doc)
+                    profile.userId to profile
                 }
-                _uiState.update { it.copy(firebaseSynced = true) }
-                return@runCatching
+                _uiState.update { it.copy(coachProfiles = keepSeedIfEmpty(remote, it.coachProfiles)) }
             }
-
-            val remoteUsers = usersSnap.documents.mapNotNull { doc ->
-                val id = doc.getString("id") ?: doc.id
-                val nombre = doc.getString("nombre") ?: return@mapNotNull null
-                val email = doc.getString("email") ?: return@mapNotNull null
-                val rolKey = doc.getString("rol") ?: UserRole.ALUMNO.key
-                val verKey = doc.getString("estado_verificacion") ?: VerificationStatus.PENDIENTE.key
-                @Suppress("UNCHECKED_CAST")
-                val locMap = doc.get("ubicacion_base") as? Map<String, Any?>
-                User(
-                    id = id,
-                    nombre = nombre,
-                    email = email,
-                    telefonoContacto = doc.getString("telefono_contacto").orEmpty(),
-                    rol = UserRole.entries.firstOrNull { it.key == rolKey } ?: UserRole.ALUMNO,
-                    estadoVerificacion = VerificationStatus.entries.firstOrNull { it.key == verKey } ?: VerificationStatus.PENDIENTE,
-                    ubicacionBase = GeoLocation(
-                        latitud = (locMap?.get("latitud") as? Number)?.toDouble() ?: 6.2442,
-                        longitud = (locMap?.get("longitud") as? Number)?.toDouble() ?: -75.5812,
-                        barrio = locMap?.get("barrio") as? String ?: "El Poblado",
-                        ciudad = locMap?.get("ciudad") as? String ?: "Medellín"
-                    ),
-                    fechaRegistro = doc.getLong("fecha_registro") ?: (System.currentTimeMillis() / 1000L),
-                    activo = doc.getBoolean("activo") ?: true,
-                    pesoKg = (doc.getDouble("peso_kg") ?: 70.0).toFloat(),
-                    estaturaCm = (doc.getLong("estatura_cm") ?: 170L).toInt(),
-                    edad = (doc.getLong("edad") ?: 25L).toInt(),
-                    generoCuerpo = doc.getString("genero_cuerpo") ?: "neutro",
-                    perfilCompletado = doc.getBoolean("perfil_completado") ?: false
-                )
+        }
+        launch {
+            observe(uid, db.collection(Collections.STUDENT_PROFILES).snapshotFlow()) { snap ->
+                val remote = snap.documents.associate { doc ->
+                    val profile = FirestoreMappers.studentProfileFrom(doc)
+                    profile.userId to profile
+                }
+                _uiState.update { it.copy(studentProfiles = keepSeedIfEmpty(remote, it.studentProfiles)) }
+                reconcileAcceptedProposals(uid)
             }
-
-            val coachProfilesSnap = db.collection("coach_profiles").get().await()
-            val remoteCoachProfiles = coachProfilesSnap.documents.mapNotNull { doc ->
-                val userId = doc.getString("user_id") ?: doc.id
-                @Suppress("UNCHECKED_CAST")
-                val tarifasMap = doc.get("tarifas") as? Map<String, Any?>
-                @Suppress("UNCHECKED_CAST")
-                val descMap = doc.get("descuento_activo") as? Map<String, Any?>
-                @Suppress("UNCHECKED_CAST")
-                val specs = (doc.get("especialidades") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
-                @Suppress("UNCHECKED_CAST")
-                val zones = (doc.get("zonas_cobertura") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
-                @Suppress("UNCHECKED_CAST")
-                val mods = (doc.get("modalidades") as? List<*>)
-                    ?.mapNotNull { key -> TrainingModality.fromKey(key as? String) }
-                    ?.ifEmpty { listOf(TrainingModality.PRESENCIAL) }
-                    ?: listOf(TrainingModality.PRESENCIAL)
-                val descType = DiscountType.fromKey(descMap?.get("tipo") as? String)
-                userId to CoachProfile(
-                    userId = userId,
-                    especialidades = specs,
-                    anosExperiencia = (doc.getLong("anos_experiencia") ?: 1L).toInt(),
-                    nivelTrayectoria = CoachTrajectory.fromKey(doc.getString("nivel_trayectoria")),
-                    metodologia = doc.getString("metodologia").orEmpty(),
-                    direccionReferencia = doc.getString("direccion_referencia").orEmpty(),
-                    zonasCobertura = zones,
-                    modalidades = mods,
-                    tarifas = CoachRates(
-                        sesionPresencialCop = (tarifasMap?.get("sesion_presencial_cop") as? Number)?.toInt() ?: 60000,
-                        paqueteMensualCop = (tarifasMap?.get("paquete_mensual_cop") as? Number)?.toInt() ?: 550000,
-                        asesoriaVirtualCop = (tarifasMap?.get("asesoria_virtual_cop") as? Number)?.toInt() ?: 40000
-                    ),
-                    descuentoActivo = ActiveDiscount(
-                        habilitado = descMap?.get("habilitado") as? Boolean ?: false,
-                        tipo = descType,
-                        valor = (descMap?.get("valor") as? Number)?.toDouble() ?: 0.0,
-                        condiciones = descMap?.get("condiciones") as? String ?: "",
-                        vigenciaFin = (descMap?.get("vigencia_fin") as? Number)?.toLong() ?: 0L
-                    )
-                )
-            }.toMap()
-
-            val studentProfilesSnap = db.collection("student_profiles").get().await()
-            val remoteStudentProfiles = studentProfilesSnap.documents.mapNotNull { doc ->
-                val userId = doc.getString("user_id") ?: doc.id
-                @Suppress("UNCHECKED_CAST")
-                val specs = (doc.get("especialidades_interes") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
-                @Suppress("UNCHECKED_CAST")
-                val zones = (doc.get("zonas_preferidas") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
-                userId to StudentProfile(
-                    userId = userId,
-                    objetivo = doc.getString("objetivo") ?: "hipertrofia",
-                    especialidadesInteres = specs,
-                    nivelExperiencia = StudentLevel.fromKey(doc.getString("nivel_experiencia")),
-                    zonasPreferidas = zones,
-                    presupuestoMaxCop = (doc.getLong("presupuesto_max_cop") ?: 60000L).toInt(),
-                    modalidadPreferida = TrainingModality.fromKey(doc.getString("modalidad_preferida")),
-                    tieneCoachActivo = doc.getBoolean("tiene_coach_activo") ?: false
-                )
-            }.toMap()
-
-            val openRequestsSnap = db.collection("open_requests").get().await()
-            val remoteRequests = openRequestsSnap.documents.mapNotNull { doc ->
-                val id = doc.getString("id") ?: doc.id
-                val modKey = doc.getString("modalidad") ?: TrainingModality.PRESENCIAL.key
-                val statusKey = doc.getString("estado") ?: OpenRequestStatus.ABIERTA.key
-                OpenRequest(
-                    id = id,
-                    alumnoId = doc.getString("alumno_id") ?: return@mapNotNull null,
-                    alumnoNombre = doc.getString("alumno_nombre").orEmpty(),
-                    objetivo = doc.getString("objetivo") ?: "hipertrofia",
-                    especialidad = doc.getString("especialidad") ?: "hipertrofia",
-                    zona = doc.getString("zona").orEmpty(),
-                    horario = doc.getString("horario").orEmpty(),
-                    presupuestoCop = (doc.getLong("presupuesto_cop") ?: 0L).toInt(),
-                    modalidad = TrainingModality.entries.firstOrNull { it.key == modKey } ?: TrainingModality.PRESENCIAL,
-                    descripcion = doc.getString("descripcion").orEmpty(),
-                    estado = OpenRequestStatus.entries.firstOrNull { it.key == statusKey } ?: OpenRequestStatus.ABIERTA
-                )
+        }
+        launch {
+            observe(uid, db.collection(Collections.OPEN_REQUESTS).snapshotFlow()) { snap ->
+                val remote = snap.documents
+                    .mapNotNull { FirestoreMappers.openRequestFrom(it) }
+                    .sortedByDescending { it.fechaCreacion }
+                _uiState.update { it.copy(openRequests = keepSeedIfEmpty(remote, it.openRequests)) }
+                reconcileAcceptedProposals(uid)
             }
-
+        }
+        launch {
             val isAdminClaim = runCatching {
-                currentFirebaseUser.getIdToken(false).await().claims["admin"] == true
+                auth?.currentUser?.getIdToken(false)?.await()?.claims?.get("admin") == true
             }.getOrDefault(false)
-            val proposalDocs = if (isAdminClaim) {
-                db.collection("connection_proposals").get().await().documents
+            val proposals = db.collection(Collections.PROPOSALS)
+            val docsFlow: Flow<List<DocumentSnapshot>> = if (isAdminClaim) {
+                proposals.snapshotFlow().map { it.documents }
             } else {
-                val sent = db.collection("connection_proposals")
-                    .whereEqualTo("emisor_id", uid)
-                    .get().await().documents
-                val received = db.collection("connection_proposals")
-                    .whereEqualTo("receptor_id", uid)
-                    .get().await().documents
-                (sent + received).distinctBy { it.id }
+                combine(
+                    proposals.whereEqualTo("emisor_id", uid).snapshotFlow(),
+                    proposals.whereEqualTo("receptor_id", uid).snapshotFlow()
+                ) { sent, received ->
+                    (sent.documents + received.documents).distinctBy { it.id }
+                }
             }
-            val remoteProposals = proposalDocs.mapNotNull { doc ->
-                val id = doc.getString("id") ?: doc.id
-                val typeKey = doc.getString("tipo") ?: ProposalType.ALUMNO_A_COACH.key
-                val statusKey = doc.getString("estado") ?: ProposalStatus.PENDIENTE.key
-                ConnectionProposal(
-                    id = id,
-                    emisorId = doc.getString("emisor_id") ?: return@mapNotNull null,
-                    emisorNombre = doc.getString("emisor_nombre").orEmpty(),
-                    receptorId = doc.getString("receptor_id") ?: return@mapNotNull null,
-                    receptorNombre = doc.getString("receptor_nombre").orEmpty(),
-                    tipo = ProposalType.entries.firstOrNull { it.key == typeKey } ?: ProposalType.ALUMNO_A_COACH,
-                    solicitudOrigenId = doc.getString("solicitud_origen_id"),
-                    mensaje = doc.getString("mensaje").orEmpty(),
-                    ofertaTarifaCop = (doc.getLong("oferta_tarifa_cop") ?: 0L).toInt(),
-                    descuentoOfrecido = doc.getString("descuento_ofrecido").orEmpty(),
-                    horarioPropuesto = doc.getString("horario_propuesto").orEmpty(),
-                    estado = ProposalStatus.entries.firstOrNull { it.key == statusKey } ?: ProposalStatus.PENDIENTE
-                )
+            observe(uid, docsFlow) { docs ->
+                val remote = docs
+                    .mapNotNull { FirestoreMappers.proposalFrom(it) }
+                    .sortedByDescending { it.fechaCreacion }
+                _uiState.update { it.copy(proposals = keepSeedIfEmpty(remote, it.proposals)) }
+                reconcileAcceptedProposals(uid)
             }
+        }
+    }
 
-            _uiState.update { state ->
-                state.copy(
-                    users = if (remoteUsers.isNotEmpty()) remoteUsers else state.users,
-                    coachProfiles = if (remoteCoachProfiles.isNotEmpty()) remoteCoachProfiles else state.coachProfiles,
-                    studentProfiles = if (remoteStudentProfiles.isNotEmpty()) remoteStudentProfiles else state.studentProfiles,
-                    openRequests = if (remoteRequests.isNotEmpty()) remoteRequests else state.openRequests,
-                    proposals = if (remoteProposals.isNotEmpty()) remoteProposals else state.proposals,
-                    firebaseSynced = true
-                )
-            }
-        }.onFailure { err ->
+    private suspend fun <T> observe(uid: String, flow: Flow<T>, onEach: (T) -> Unit) {
+        try {
+            flow.collect { value -> onEach(value) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Al cerrar sesión los listeners pueden fallar con PERMISSION_DENIED antes de cancelarse.
+            if (auth?.currentUser?.uid != uid) return
             _uiState.update {
                 it.copy(
                     firebaseSynced = false,
-                    statusMessage = failText("Sin conexión: puede que no veas los datos más recientes", err),
+                    sessionRestoring = false,
+                    statusMessage = failText("Sin conexión: puede que no veas los datos más recientes", e),
                     statusIsError = true
                 )
             }
         }
     }
 
-    private suspend fun persistUserToFirestore(user: User) {
-        val db = activeFirestore() ?: return
-        runCatching {
-            val data = mapOf(
-                "id" to user.id,
-                "nombre" to user.nombre,
-                "email" to user.email,
-                "telefono_contacto" to user.telefonoContacto,
-                "rol" to user.rol.key,
-                "estado_verificacion" to user.estadoVerificacion.key,
-                "ubicacion_base" to mapOf(
-                    "latitud" to user.ubicacionBase.latitud,
-                    "longitud" to user.ubicacionBase.longitud,
-                    "barrio" to user.ubicacionBase.barrio,
-                    "ciudad" to user.ubicacionBase.ciudad
-                ),
-                "fecha_registro" to user.fechaRegistro,
-                "activo" to user.activo,
-                "peso_kg" to user.pesoKg,
-                "estatura_cm" to user.estaturaCm,
-                "edad" to user.edad,
-                "genero_cuerpo" to user.generoCuerpo,
-                "perfil_completado" to user.perfilCompletado
+    private fun onUsersSnapshot(uid: String, snap: QuerySnapshot) {
+        if (snap.isEmpty && !snap.metadata.isFromCache && BuildConfig.DEBUG && !seedAttempted) {
+            seedAttempted = true
+            scope.launch { seedFirestoreForDebug() }
+        }
+        val remote = snap.documents.mapNotNull { FirestoreMappers.userFrom(it) }
+        _uiState.update { state ->
+            val me = remote.firstOrNull { it.id == uid }
+                // Registro recién hecho: el documento aún no llegó, conservar el usuario local.
+                ?: state.currentUser?.takeIf { it.id == uid }
+            state.copy(
+                users = keepSeedIfEmpty(remote, state.users),
+                currentUser = me,
+                // Desde caché vacía todavía puede llegar el servidor: seguir esperando.
+                sessionRestoring = me == null && snap.metadata.isFromCache,
+                firebaseSynced = !snap.metadata.isFromCache
             )
-            db.collection("users").document(user.id).set(data).await()
-        }.onFailure { err ->
-            _uiState.update {
-                it.copy(statusMessage = failText("No se pudo guardar el usuario. Revisa tu conexión e inténtalo de nuevo", err), statusIsError = true)
+        }
+    }
+
+    /** En debug se conservan los datos semilla si Firestore está vacío. */
+    private fun <T> keepSeedIfEmpty(remote: List<T>, current: List<T>): List<T> =
+        if (remote.isEmpty() && BuildConfig.DEBUG) current else remote
+
+    private fun <K, V> keepSeedIfEmpty(remote: Map<K, V>, current: Map<K, V>): Map<K, V> =
+        if (remote.isEmpty() && BuildConfig.DEBUG) current else remote
+
+    /**
+     * Si al alumno le aceptaron una propuesta (por ejemplo la aceptó el coach),
+     * cierra su solicitud de origen y marca su perfil con coach activo.
+     * Lo hace la app del alumno porque las reglas solo le dejan escribir sus documentos.
+     */
+    private fun reconcileAcceptedProposals(uid: String) {
+        val state = _uiState.value
+        val me = state.currentUser ?: return
+        if (me.id != uid || me.rol != UserRole.ALUMNO) return
+        val db = activeFirestore() ?: return
+
+        val accepted = state.proposals.filter {
+            it.estado == ProposalStatus.ACEPTADA && (it.emisorId == uid || it.receptorId == uid)
+        }
+        if (accepted.isEmpty()) return
+
+        val myProfile = state.studentProfiles[uid]
+        val needsFlag = myProfile != null && !myProfile.tieneCoachActivo
+        val requestsToClose = accepted.mapNotNull { it.solicitudOrigenId }.distinct().filter { reqId ->
+            state.openRequests.any { it.id == reqId && it.alumnoId == uid && it.estado == OpenRequestStatus.ABIERTA }
+        }
+        if (!needsFlag && requestsToClose.isEmpty()) return
+
+        scope.launch {
+            runCatching {
+                db.runBatch { batch ->
+                    if (needsFlag) {
+                        batch.update(db.collection(Collections.STUDENT_PROFILES).document(uid), "tiene_coach_activo", true)
+                    }
+                    requestsToClose.forEach { reqId ->
+                        batch.update(db.collection(Collections.OPEN_REQUESTS).document(reqId), "estado", OpenRequestStatus.CERRADA.key)
+                    }
+                }.await()
             }
         }
     }
 
-    private suspend fun persistCoachProfileToFirestore(profile: CoachProfile) {
+    private suspend fun seedFirestoreForDebug() {
+        val db = activeFirestore() ?: return
+        // Las reglas solo dejan escribir documentos propios, así que esto solo funciona
+        // contra el emulador o con reglas abiertas. Los fallos se ignoran en silencio.
+        runCatching {
+            db.runBatch { batch ->
+                SeedData.users.forEach { batch.set(db.collection(Collections.USERS).document(it.id), FirestoreMappers.userToMap(it)) }
+                SeedData.coachProfiles.forEach { batch.set(db.collection(Collections.COACH_PROFILES).document(it.userId), FirestoreMappers.coachProfileToMap(it)) }
+                SeedData.studentProfiles.forEach { batch.set(db.collection(Collections.STUDENT_PROFILES).document(it.userId), FirestoreMappers.studentProfileToMap(it)) }
+                SeedData.openRequests.forEach { batch.set(db.collection(Collections.OPEN_REQUESTS).document(it.id), FirestoreMappers.openRequestToMap(it)) }
+                SeedData.connectionProposals.forEach { batch.set(db.collection(Collections.PROPOSALS).document(it.id), FirestoreMappers.proposalToMap(it)) }
+            }.await()
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Escrituras
+    // ---------------------------------------------------------------------
+
+    private suspend fun persist(
+        collection: String,
+        docId: String,
+        data: Map<String, Any?>,
+        errorText: String
+    ) {
         val db = activeFirestore() ?: return
         runCatching {
-            val data = mapOf(
-                "user_id" to profile.userId,
-                "especialidades" to profile.especialidades,
-                "anos_experiencia" to profile.anosExperiencia,
-                "nivel_trayectoria" to profile.nivelTrayectoria.key,
-                "metodologia" to profile.metodologia,
-                "direccion_referencia" to profile.direccionReferencia,
-                "zonas_cobertura" to profile.zonasCobertura,
-                "modalidades" to profile.modalidades.map { it.key },
-                "tarifas" to mapOf(
-                    "sesion_presencial_cop" to profile.tarifas.sesionPresencialCop,
-                    "paquete_mensual_cop" to profile.tarifas.paqueteMensualCop,
-                    "asesoria_virtual_cop" to profile.tarifas.asesoriaVirtualCop
-                ),
-                "descuento_activo" to mapOf(
-                    "habilitado" to profile.descuentoActivo.habilitado,
-                    "tipo" to profile.descuentoActivo.tipo.key,
-                    "valor" to profile.descuentoActivo.valor,
-                    "condiciones" to profile.descuentoActivo.condiciones,
-                    "vigencia_fin" to profile.descuentoActivo.vigenciaFin
-                )
-            )
-            db.collection("coach_profiles").document(profile.userId).set(data).await()
+            // merge: no borra campos que la app no maneja (p. ej. valoraciones escritas por el backend).
+            db.collection(collection).document(docId).set(data, SetOptions.merge()).await()
         }.onFailure { err ->
-            _uiState.update {
-                it.copy(statusMessage = failText("No se pudo guardar el perfil de coach. Revisa tu conexión e inténtalo de nuevo", err), statusIsError = true)
-            }
+            _uiState.update { it.copy(statusMessage = failText(errorText, err), statusIsError = true) }
         }
     }
 
-    private fun studentProfileToMap(profile: StudentProfile): Map<String, Any?> = mapOf(
-        "user_id" to profile.userId,
-        "objetivo" to profile.objetivo,
-        "especialidades_interes" to profile.especialidadesInteres,
-        "nivel_experiencia" to profile.nivelExperiencia.key,
-        "zonas_preferidas" to profile.zonasPreferidas,
-        "presupuesto_max_cop" to profile.presupuestoMaxCop,
-        "modalidad_preferida" to profile.modalidadPreferida.key,
-        "tiene_coach_activo" to profile.tieneCoachActivo
+    private suspend fun persistUserToFirestore(user: User) = persist(
+        Collections.USERS, user.id, FirestoreMappers.userToMap(user),
+        "No se pudo guardar el usuario. Revisa tu conexión e inténtalo de nuevo"
     )
 
-    private suspend fun persistStudentProfileToFirestore(profile: StudentProfile) {
-        val db = activeFirestore() ?: return
-        runCatching {
-            db.collection("student_profiles").document(profile.userId).set(studentProfileToMap(profile)).await()
-        }.onFailure { err ->
-            _uiState.update {
-                it.copy(statusMessage = failText("No se pudo guardar el perfil de alumno. Revisa tu conexión e inténtalo de nuevo", err), statusIsError = true)
-            }
-        }
-    }
-
-    private fun openRequestToMap(req: OpenRequest): Map<String, Any?> = mapOf(
-        "id" to req.id,
-        "alumno_id" to req.alumnoId,
-        "alumno_nombre" to req.alumnoNombre,
-        "objetivo" to req.objetivo,
-        "especialidad" to req.especialidad,
-        "zona" to req.zona,
-        "horario" to req.horario,
-        "presupuesto_cop" to req.presupuestoCop,
-        "modalidad" to req.modalidad.key,
-        "descripcion" to req.descripcion,
-        "estado" to req.estado.key
+    private suspend fun persistCoachProfileToFirestore(profile: CoachProfile) = persist(
+        Collections.COACH_PROFILES, profile.userId, FirestoreMappers.coachProfileToMap(profile),
+        "No se pudo guardar el perfil de coach. Revisa tu conexión e inténtalo de nuevo"
     )
 
-    private suspend fun persistOpenRequestToFirestore(req: OpenRequest) {
-        val db = activeFirestore() ?: return
-        runCatching {
-            db.collection("open_requests").document(req.id).set(openRequestToMap(req)).await()
-        }.onFailure { err ->
-            _uiState.update {
-                it.copy(statusMessage = failText("No se pudo publicar la solicitud. Revisa tu conexión e inténtalo de nuevo", err), statusIsError = true)
-            }
-        }
-    }
-
-    private fun proposalToMap(prop: ConnectionProposal): Map<String, Any?> = mapOf(
-        "id" to prop.id,
-        "emisor_id" to prop.emisorId,
-        "emisor_nombre" to prop.emisorNombre,
-        "receptor_id" to prop.receptorId,
-        "receptor_nombre" to prop.receptorNombre,
-        "tipo" to prop.tipo.key,
-        "solicitud_origen_id" to prop.solicitudOrigenId,
-        "mensaje" to prop.mensaje,
-        "oferta_tarifa_cop" to prop.ofertaTarifaCop,
-        "descuento_ofrecido" to prop.descuentoOfrecido,
-        "horario_propuesto" to prop.horarioPropuesto,
-        "estado" to prop.estado.key
+    private suspend fun persistStudentProfileToFirestore(profile: StudentProfile) = persist(
+        Collections.STUDENT_PROFILES, profile.userId, FirestoreMappers.studentProfileToMap(profile),
+        "No se pudo guardar el perfil de alumno. Revisa tu conexión e inténtalo de nuevo"
     )
 
-    private suspend fun persistProposalToFirestore(prop: ConnectionProposal) {
-        val db = activeFirestore() ?: return
-        runCatching {
-            db.collection("connection_proposals").document(prop.id).set(proposalToMap(prop)).await()
-        }.onFailure { err ->
-            _uiState.update {
-                it.copy(statusMessage = failText("No se pudo enviar la propuesta. Revisa tu conexión e inténtalo de nuevo", err), statusIsError = true)
-            }
-        }
+    private suspend fun persistOpenRequestToFirestore(req: OpenRequest) = persist(
+        Collections.OPEN_REQUESTS, req.id, FirestoreMappers.openRequestToMap(req),
+        "No se pudo publicar la solicitud. Revisa tu conexión e inténtalo de nuevo"
+    )
+
+    private suspend fun persistProposalToFirestore(prop: ConnectionProposal) = persist(
+        Collections.PROPOSALS, prop.id, FirestoreMappers.proposalToMap(prop),
+        "No se pudo enviar la propuesta. Revisa tu conexión e inténtalo de nuevo"
+    )
+
+    private companion object {
+        const val SESSION_RESTORE_TIMEOUT_MS = 8_000L
     }
 }

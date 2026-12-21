@@ -481,7 +481,7 @@ fun StudentPanelScreen(
                                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             item {
                                                 MetaTagPill(
-                                                    text = "${res.profile.valoracionPromedio} (${res.profile.totalResenas})",
+                                                    text = res.profile.ratingLabel,
                                                     icon = Icons.Default.Star,
                                                     containerColor = MiProfeWarnBg,
                                                     contentColor = MiProfeWarnFg
@@ -740,7 +740,7 @@ fun StudentPanelScreen(
                                     ) {
                                         compared.forEach { item ->
                                             val isBestRate = compared.size > 1 && item.tarifaEfectivaCop == bestRate
-                                            val isBestRating = compared.size > 1 && item.profile.valoracionPromedio == bestRating
+                                            val isBestRating = compared.size > 1 && item.profile.totalResenas > 0 && item.profile.valoracionPromedio == bestRating
                                             val isClosest = compared.size > 1 && item.distanciaKm == closestDist
 
                                             Surface(
@@ -831,7 +831,7 @@ fun StudentPanelScreen(
                                                     )
                                                     CompareMetricRow(
                                                         label = "Valoración",
-                                                        value = "${item.profile.valoracionPromedio} (${item.profile.totalResenas})",
+                                                        value = item.profile.ratingLabel,
                                                         leadingIcon = Icons.Default.Star,
                                                         highlight = isBestRating
                                                     )

@@ -171,9 +171,13 @@ data class CoachProfile(
     val disponibilidadHoraria: List<DaySchedule> = emptyList(),
     val tarifas: CoachRates = CoachRates(),
     val descuentoActivo: ActiveDiscount = ActiveDiscount(),
-    val valoracionPromedio: Double = 4.8,
-    val totalResenas: Int = 12
+    val valoracionPromedio: Double = 0.0,
+    val totalResenas: Int = 0
 )
+
+/** Texto de valoración para la UI: un coach sin reseñas se muestra como "Nuevo". */
+val CoachProfile.ratingLabel: String
+    get() = if (totalResenas <= 0) "Nuevo" else "${"%.1f".format(valoracionPromedio)} ($totalResenas)"
 
 data class StudentSchedule(
     val dia: String = "LUN",
