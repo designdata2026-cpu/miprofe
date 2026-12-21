@@ -44,7 +44,16 @@ service cloud.firestore {
 
     match /coach_profiles/{userId} {
       allow read: if isSignedIn();
-      allow create, update: if isOwner(userId) || isAdmin();
+      // La valoración y el número de reseñas solo los escribe el backend (o un admin):
+      // un coach no puede inflar su propia nota.
+      allow create: if isAdmin() || (
+        isOwner(userId)
+        && !request.resource.data.keys().hasAny(['valoracion_promedio', 'total_resenas'])
+      );
+      allow update: if isAdmin() || (
+        isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['valoracion_promedio', 'total_resenas'])
+      );
       allow delete: if isAdmin();
     }
 
@@ -57,9 +66,12 @@ service cloud.firestore {
     match /open_requests/{requestId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn() && request.resource.data.alumno_id == request.auth.uid;
-      allow update: if isAdmin()
-        || resource.data.alumno_id == request.auth.uid
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']);
+      // Solo el alumno dueño (o un admin) modifica su solicitud. Antes cualquier usuario
+      // con sesión podía cambiar el estado de solicitudes ajenas.
+      allow update: if isAdmin() || (
+        resource.data.alumno_id == request.auth.uid
+        && request.resource.data.alumno_id == resource.data.alumno_id
+      );
       allow delete: if isAdmin() || resource.data.alumno_id == request.auth.uid;
     }
 
@@ -71,13 +83,15 @@ service cloud.firestore {
 
       allow create: if isSignedIn()
         && request.resource.data.emisor_id == request.auth.uid
+        && request.resource.data.receptor_id != request.auth.uid
         && request.resource.data.estado == 'pendiente';
 
-      // Solo el receptor puede aceptar/rechazar (o admin moderar).
+      // Solo el receptor puede aceptar/rechazar una propuesta pendiente, y solo puede
+      // cambiar el estado (antes podía editar también la tarifa o el mensaje).
       allow update: if isAdmin() || (
         resource.data.receptor_id == request.auth.uid
-        && request.resource.data.emisor_id == resource.data.emisor_id
-        && request.resource.data.receptor_id == resource.data.receptor_id
+        && resource.data.estado == 'pendiente'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado'])
         && request.resource.data.estado in ['aceptada', 'rechazada']
       );
 
