@@ -49,11 +49,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.miprofe.app.data.ai.GeminiAssistant
 import com.miprofe.app.data.repository.MiProfeUiState
 import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.matching.MatchingEngine
 import com.miprofe.app.domain.model.*
+import com.miprofe.app.ui.StudentViewModel
+import com.miprofe.app.ui.panelViewModel
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeCard
@@ -66,7 +67,6 @@ import com.miprofe.app.ui.theme.MiProfeSuccessFg
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 import com.miprofe.app.ui.theme.MiProfeWarnBg
 import com.miprofe.app.ui.theme.MiProfeWarnFg
-import kotlinx.coroutines.launch
 
 private enum class StudentTab(val label: String) {
     EXPLORADOR("Explorar"),
@@ -82,45 +82,21 @@ fun StudentPanelScreen(
     studentUser: User,
     onSignOut: () -> Unit,
     onOpenAvatarSetup: () -> Unit,
-    onSaveProfile: (StudentProfile, GeoLocation?) -> Unit,
-    onPublishRequest: (
-        objetivo: String,
-        especialidad: String,
-        zona: String,
-        horario: String,
-        presupuestoCop: Int,
-        modalidad: TrainingModality,
-        descripcion: String
-    ) -> Unit,
-    onSendProposal: (
-        receptorId: String,
-        receptorNombre: String,
-        tipo: ProposalType,
-        solicitudOrigenId: String?,
-        mensaje: String,
-        ofertaTarifaCop: Int,
-        descuentoOfrecido: String,
-        horarioPropuesto: String
-    ) -> Unit,
-    onRespondProposal: (String, Boolean) -> Unit
+    viewModel: StudentViewModel = panelViewModel("student:${studentUser.id}") { StudentViewModel(it, studentUser.id) }
 ) {
     val profile = state.studentProfiles[studentUser.id] ?: StudentProfile(userId = studentUser.id)
-    val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableStateOf(StudentTab.EXPLORADOR) }
     var filtersExpanded by remember { mutableStateOf(false) }
     var publishSheetOpen by remember { mutableStateOf(false) }
-
-    var filterModality by remember(profile) { mutableStateOf(profile.modalidadPreferida) }
-    var filterSpecialty by remember { mutableStateOf<String?>(null) }
-    var maxBudgetText by remember(profile) { mutableStateOf(profile.presupuestoMaxCop.toString()) }
-    var minExpYears by remember { mutableIntStateOf(0) }
-    var maxDistanceKm by remember { mutableDoubleStateOf(15.0) }
-
-    var comparedCoachIds by remember { mutableStateOf(listOf<String>()) }
-    var aiInsights by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var loadingInsightFor by remember { mutableStateOf<String?>(null) }
     var proposalTargetCoach by remember { mutableStateOf<CoachSearchResult?>(null) }
-    var inboxFilterIndex by remember { mutableIntStateOf(0) }
+
+    val filterModality = viewModel.modalityOverride ?: profile.modalidadPreferida
+    val maxBudgetText = viewModel.budgetOverride ?: profile.presupuestoMaxCop.toString()
+    val filterSpecialty = viewModel.filterSpecialty
+    val minExpYears = viewModel.minExpYears
+    val maxDistanceKm = viewModel.maxDistanceKm
+    val comparedCoachIds = viewModel.comparedCoachIds
+    val inboxFilterIndex = viewModel.inboxFilterIndex
 
     val coachPairs = remember(state.users, state.coachProfiles) {
         state.users.filter { it.rol == UserRole.COACH }.mapNotNull { u ->
@@ -334,7 +310,7 @@ fun StudentPanelScreen(
                                     val allSelected = filterSpecialty == null
                                     FilterChip(
                                         selected = allSelected,
-                                        onClick = { filterSpecialty = null },
+                                        onClick = { viewModel.filterSpecialty = null },
                                         label = { Text("Todas") },
                                         modifier = Modifier.semantics {
                                             contentDescription = "Mostrar todas las especialidades"
@@ -347,7 +323,7 @@ fun StudentPanelScreen(
                                     FilterChip(
                                         selected = isSelected,
                                         onClick = {
-                                            filterSpecialty = if (isSelected) null else spec.key
+                                            viewModel.filterSpecialty = if (isSelected) null else spec.key
                                         },
                                         label = { Text(spec.label) },
                                         modifier = Modifier.semantics {
@@ -390,10 +366,10 @@ fun StudentPanelScreen(
                                         subtitle = "Amplía el radio o el presupuesto, o cambia la especialidad",
                                         actionLabel = "Limpiar filtros",
                                         onAction = {
-                                            filterSpecialty = null
-                                            minExpYears = 0
-                                            maxDistanceKm = 25.0
-                                            maxBudgetText = "200000"
+                                            viewModel.filterSpecialty = null
+                                            viewModel.minExpYears = 0
+                                            viewModel.maxDistanceKm = 25.0
+                                            viewModel.budgetOverride = "200000"
                                         }
                                     )
                                 }
@@ -577,7 +553,7 @@ fun StudentPanelScreen(
                                             }
                                         }
 
-                                        aiInsights[res.user.id]?.let { insight ->
+                                        viewModel.aiInsights[res.user.id]?.let { insight ->
                                             MiProfeAlertBanner(
                                                 severity = AlertSeverity.INFO,
                                                 title = "Análisis Gemini Match",
@@ -605,13 +581,7 @@ fun StudentPanelScreen(
                                                 selected = isCompared,
                                                 height = 44.dp,
                                                 onClick = {
-                                                    comparedCoachIds = if (isCompared) {
-                                                        comparedCoachIds - res.user.id
-                                                    } else if (comparedCoachIds.size < 3) {
-                                                        comparedCoachIds + res.user.id
-                                                    } else {
-                                                        comparedCoachIds
-                                                    }
+                                                    viewModel.toggleCompared(res.user.id)
                                                 },
                                                 modifier = Modifier.weight(1f)
                                             )
@@ -641,24 +611,9 @@ fun StudentPanelScreen(
                                                 )
                                             }
                                             TextButton(
-                                                enabled = loadingInsightFor != res.user.id,
+                                                enabled = viewModel.loadingInsightFor != res.user.id,
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                                onClick = {
-                                                    loadingInsightFor = res.user.id
-                                                    scope.launch {
-                                                        val reply = GeminiAssistant.suggestMatchInsight(
-                                                            studentUser = studentUser,
-                                                            studentProfile = profile,
-                                                            coachUser = res.user,
-                                                            coachProfile = res.profile,
-                                                            distanceKm = res.distanciaKm
-                                                        )
-                                                        aiInsights = aiInsights + (res.user.id to reply.getOrElse {
-                                                            "No se pudo consultar Gemini: ${it.message}"
-                                                        })
-                                                        loadingInsightFor = null
-                                                    }
-                                                }
+                                                onClick = { viewModel.askInsight(studentUser, profile, res) }
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Insights,
@@ -668,7 +623,7 @@ fun StudentPanelScreen(
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Text(
-                                                    text = if (loadingInsightFor == res.user.id) "Analizando" else "Gemini Match",
+                                                    text = if (viewModel.loadingInsightFor == res.user.id) "Analizando" else "Gemini Match",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MiProfeInk
@@ -703,7 +658,7 @@ fun StudentPanelScreen(
                                     count = compared.size,
                                     trailing = if (compared.isNotEmpty()) {
                                         {
-                                            TextButton(onClick = { comparedCoachIds = emptyList() }) {
+                                            TextButton(onClick = { viewModel.clearCompared() }) {
                                                 Text("Vaciar", style = MaterialTheme.typography.labelSmall)
                                             }
                                         }
@@ -790,7 +745,7 @@ fun StudentPanelScreen(
                                                             }
                                                         }
                                                         IconButton(
-                                                            onClick = { comparedCoachIds = comparedCoachIds - item.user.id },
+                                                            onClick = { viewModel.toggleCompared(item.user.id) },
                                                             modifier = Modifier.size(36.dp)
                                                         ) {
                                                             Icon(
@@ -997,7 +952,7 @@ fun StudentPanelScreen(
                                     "Aceptadas" to acceptedInboxCount
                                 ),
                                 selectedIndex = inboxFilterIndex,
-                                onSelect = { inboxFilterIndex = it }
+                                onSelect = { viewModel.inboxFilterIndex = it }
                             )
                         }
                         if (filteredProposals.isEmpty()) {
@@ -1068,13 +1023,13 @@ fun StudentPanelScreen(
                                             MiProfePrimaryButton(
                                                 text = "Aceptar propuesta",
                                                 height = 44.dp,
-                                                onClick = { onRespondProposal(prop.id, true) },
+                                                onClick = { viewModel.respondToProposal(prop.id, true) },
                                                 modifier = Modifier.weight(1.3f)
                                             )
                                             MiProfeSecondaryButton(
                                                 text = "Rechazar",
                                                 height = 44.dp,
-                                                onClick = { onRespondProposal(prop.id, false) },
+                                                onClick = { viewModel.respondToProposal(prop.id, false) },
                                                 modifier = Modifier.weight(0.9f)
                                             )
                                         }
@@ -1106,7 +1061,7 @@ fun StudentPanelScreen(
                                 profile = profile,
                                 objetivos = state.objetivosCatalog,
                                 especialidades = state.especialidadesCatalog,
-                                onSave = onSaveProfile
+                                onSave = viewModel.updateProfile
                             )
                         }
                     }
@@ -1123,7 +1078,7 @@ fun StudentPanelScreen(
             defaultDiscount = if (coachRes.profile.descuentoActivo.habilitado) coachRes.profile.descuentoActivo.condiciones else "",
             onDismiss = { proposalTargetCoach = null },
             onConfirm = { msg, rate, discount, schedule ->
-                onSendProposal(
+                viewModel.sendProposal(
                     coachRes.user.id,
                     coachRes.user.nombre,
                     ProposalType.ALUMNO_A_COACH,
@@ -1155,7 +1110,7 @@ fun StudentPanelScreen(
                     objetivos = state.objetivosCatalog,
                     especialidades = state.especialidadesCatalog,
                     onPublish = { o, e, z, h, b, m, d ->
-                        onPublishRequest(o, e, z, h, b, m, d)
+                        viewModel.publishOpenRequest(o, e, z, h, b, m, d)
                         close { publishSheetOpen = false }
                     }
                 )
@@ -1172,10 +1127,10 @@ fun StudentPanelScreen(
             defaultModalidad = profile.modalidadPreferida,
             defaultBudgetText = profile.presupuestoMaxCop.toString(),
             onApply = { modalidad, budget, km, yrs ->
-                filterModality = modalidad
-                maxBudgetText = budget
-                maxDistanceKm = km
-                minExpYears = yrs
+                viewModel.modalityOverride = modalidad
+                viewModel.budgetOverride = budget
+                viewModel.maxDistanceKm = km
+                viewModel.minExpYears = yrs
                 filtersExpanded = false
             },
             onDismiss = { filtersExpanded = false }

@@ -129,31 +129,20 @@ class MainActivity : ComponentActivity() {
                                         state = state,
                                         studentUser = user,
                                         onSignOut = viewModel::signOut,
-                                        onOpenAvatarSetup = viewModel::openBodyProfileEditor,
-                                        onSaveProfile = viewModel::updateStudentProfile,
-                                        onPublishRequest = viewModel::publishOpenRequest,
-                                        onSendProposal = viewModel::sendConnectionProposal,
-                                        onRespondProposal = viewModel::respondToProposal
+                                        onOpenAvatarSetup = viewModel::openBodyProfileEditor
                                     )
 
                                     UserRole.COACH -> CoachPanelScreen(
                                         state = state,
                                         coachUser = user,
                                         onSignOut = viewModel::signOut,
-                                        onOpenAvatarSetup = viewModel::openBodyProfileEditor,
-                                        onSaveProfile = viewModel::updateCoachProfile,
-                                        onSendProposal = viewModel::sendConnectionProposal,
-                                        onRespondProposal = viewModel::respondToProposal
+                                        onOpenAvatarSetup = viewModel::openBodyProfileEditor
                                     )
 
                                     UserRole.ADMIN -> AdminPanelScreen(
                                         state = state,
                                         adminUser = user,
-                                        onSignOut = viewModel::signOut,
-                                        onVerifyCoach = viewModel::verifyCoach,
-                                        onToggleUserActive = viewModel::toggleUserActive,
-                                        onResolveReport = viewModel::resolveReport,
-                                        onAddSpecialty = viewModel::addCatalogSpecialty
+                                        onSignOut = viewModel::signOut
                                     )
                                 }
                             }

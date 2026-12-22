@@ -30,7 +30,9 @@ import com.miprofe.app.domain.model.ProposalStatus
 import com.miprofe.app.domain.model.User
 import com.miprofe.app.domain.model.UserRole
 import com.miprofe.app.domain.model.VerificationStatus
+import com.miprofe.app.ui.AdminViewModel
 import com.miprofe.app.ui.components.*
+import com.miprofe.app.ui.panelViewModel
 import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeCard
 import com.miprofe.app.ui.theme.MiProfeErrorBg
@@ -56,10 +58,7 @@ fun AdminPanelScreen(
     state: MiProfeUiState,
     adminUser: User,
     onSignOut: () -> Unit,
-    onVerifyCoach: (String, VerificationStatus) -> Unit,
-    onToggleUserActive: (String) -> Unit,
-    onResolveReport: (String) -> Unit,
-    onAddSpecialty: (String, String) -> Unit
+    viewModel: AdminViewModel = panelViewModel("admin:${adminUser.id}") { AdminViewModel(it) }
 ) {
     var selectedTab by remember { mutableStateOf(AdminTab.METRICAS) }
 
@@ -377,19 +376,19 @@ fun AdminPanelScreen(
                                             icon = Icons.Default.Check,
                                             enabled = coach.estadoVerificacion != VerificationStatus.VERIFICADO,
                                             height = 42.dp,
-                                            onClick = { onVerifyCoach(coach.id, VerificationStatus.VERIFICADO) },
+                                            onClick = { viewModel.verifyCoach(coach.id, VerificationStatus.VERIFICADO) },
                                             modifier = Modifier.weight(1.2f)
                                         )
                                         MiProfeSecondaryButton(
                                             text = "Rechazar",
                                             enabled = coach.estadoVerificacion != VerificationStatus.RECHAZADO,
                                             height = 42.dp,
-                                            onClick = { onVerifyCoach(coach.id, VerificationStatus.RECHAZADO) },
+                                            onClick = { viewModel.verifyCoach(coach.id, VerificationStatus.RECHAZADO) },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
                                     TextButton(
-                                        onClick = { onToggleUserActive(coach.id) },
+                                        onClick = { viewModel.toggleUserActive(coach.id) },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                                     ) {
                                         Text(
@@ -465,7 +464,7 @@ fun AdminPanelScreen(
                                     height = 46.dp,
                                     modifier = Modifier.fillMaxWidth(),
                                     onClick = {
-                                        onAddSpecialty(normalizedKey, newLabel.trim())
+                                        viewModel.addCatalogSpecialty(normalizedKey, newLabel.trim())
                                         newKey = ""
                                         newLabel = ""
                                     }
@@ -504,7 +503,7 @@ fun AdminPanelScreen(
                                         MiProfePrimaryButton(
                                             text = "Marcar resuelto",
                                             height = 42.dp,
-                                            onClick = { onResolveReport(rep.id) },
+                                            onClick = { viewModel.resolveReport(rep.id) },
                                             modifier = Modifier.fillMaxWidth()
                                         )
                                     }

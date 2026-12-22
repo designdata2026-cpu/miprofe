@@ -14,12 +14,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * ViewModel de la raíz de la app: expone el estado del repositorio y guarda el
- * estado de navegación que antes vivía en `remember` dentro de la Activity
- * (splash y edición del perfil corporal), para que no se pierda al rotar.
- *
- * Las pantallas siguen recibiendo callbacks; en la fase 2 cada panel tendrá su
- * propio ViewModel y este quedará solo con la sesión.
+ * ViewModel de la raíz: sesión, perfil inicial y el estado de navegación
+ * (splash y edición del perfil corporal) para que no se pierda al rotar.
+ * Cada panel tiene su propio ViewModel en PanelViewModels.kt.
  */
 class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
 
@@ -88,52 +85,6 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
         )
         _editingBodyProfile.value = false
     }
-
-    fun updateCoachProfile(profile: CoachProfile, updatedLocation: GeoLocation?) =
-        repository.updateCoachProfile(profile, updatedLocation)
-
-    fun updateStudentProfile(profile: StudentProfile, updatedLocation: GeoLocation?) =
-        repository.updateStudentProfile(profile, updatedLocation)
-
-    // ---- Solicitudes y propuestas ----
-    fun publishOpenRequest(
-        objetivo: String,
-        especialidad: String,
-        zona: String,
-        horario: String,
-        presupuestoCop: Int,
-        modalidad: TrainingModality,
-        descripcion: String
-    ) = repository.publishOpenRequest(objetivo, especialidad, zona, horario, presupuestoCop, modalidad, descripcion)
-
-    fun sendConnectionProposal(
-        receptorId: String,
-        receptorNombre: String,
-        tipo: ProposalType,
-        solicitudOrigenId: String?,
-        mensaje: String,
-        ofertaTarifaCop: Int,
-        descuentoOfrecido: String,
-        horarioPropuesto: String
-    ) = repository.sendConnectionProposal(
-        receptorId = receptorId,
-        receptorNombre = receptorNombre,
-        tipo = tipo,
-        solicitudOrigenId = solicitudOrigenId,
-        mensaje = mensaje,
-        ofertaTarifaCop = ofertaTarifaCop,
-        descuentoOfrecido = descuentoOfrecido,
-        horarioPropuesto = horarioPropuesto
-    )
-
-    fun respondToProposal(proposalId: String, accept: Boolean) =
-        repository.respondToProposal(proposalId, accept)
-
-    // ---- Admin ----
-    fun verifyCoach(userId: String, status: VerificationStatus) = repository.verifyCoach(userId, status)
-    fun toggleUserActive(userId: String) = repository.toggleUserActive(userId)
-    fun resolveReport(reportId: String) = repository.resolveReport(reportId)
-    fun addCatalogSpecialty(key: String, label: String) = repository.addCatalogSpecialty(key, label)
 
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {

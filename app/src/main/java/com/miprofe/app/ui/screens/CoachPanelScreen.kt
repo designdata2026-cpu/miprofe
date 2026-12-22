@@ -43,6 +43,8 @@ import com.miprofe.app.data.repository.MiProfeUiState
 import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.matching.MatchingEngine
 import com.miprofe.app.domain.model.*
+import com.miprofe.app.ui.CoachViewModel
+import com.miprofe.app.ui.panelViewModel
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeCard
@@ -67,24 +69,13 @@ fun CoachPanelScreen(
     coachUser: User,
     onSignOut: () -> Unit,
     onOpenAvatarSetup: () -> Unit,
-    onSaveProfile: (CoachProfile, GeoLocation?) -> Unit,
-    onSendProposal: (
-        receptorId: String,
-        receptorNombre: String,
-        tipo: ProposalType,
-        solicitudOrigenId: String?,
-        mensaje: String,
-        ofertaTarifaCop: Int,
-        descuentoOfrecido: String,
-        horarioPropuesto: String
-    ) -> Unit,
-    onRespondProposal: (String, Boolean) -> Unit
+    viewModel: CoachViewModel = panelViewModel("coach:${coachUser.id}") { CoachViewModel(it) }
 ) {
     val profile = state.coachProfiles[coachUser.id] ?: CoachProfile(userId = coachUser.id)
     var selectedTab by remember { mutableStateOf(CoachTab.RESUMEN) }
     var proposalTargetRequest by remember { mutableStateOf<OpenRequest?>(null) }
     var proposalTargetStudent by remember { mutableStateOf<StudentSuggestion?>(null) }
-    var proposalsFilterIndex by remember { mutableIntStateOf(0) }
+    val proposalsFilterIndex = viewModel.proposalsFilterIndex
 
     val myProposals = remember(state.proposals, coachUser.id) {
         state.proposals.filter { it.emisorId == coachUser.id || it.receptorId == coachUser.id }
@@ -271,14 +262,14 @@ fun CoachPanelScreen(
                                 AnimatedKpiCard(
                                     label = "Activos",
                                     targetValue = activeStudentsCount,
-                                    onClick = { proposalsFilterIndex = 2; selectedTab = CoachTab.PROPUESTAS },
+                                    onClick = { viewModel.proposalsFilterIndex = 2; selectedTab = CoachTab.PROPUESTAS },
                                     modifier = Modifier.weight(1f)
                                 )
                                 AnimatedKpiCard(
                                     label = "Pendientes",
                                     targetValue = pendingProposalsCount,
                                     highlight = pendingProposalsCount > 0,
-                                    onClick = { proposalsFilterIndex = 1; selectedTab = CoachTab.PROPUESTAS },
+                                    onClick = { viewModel.proposalsFilterIndex = 1; selectedTab = CoachTab.PROPUESTAS },
                                     modifier = Modifier.weight(1f)
                                 )
                                 AnimatedKpiCard(
@@ -534,7 +525,7 @@ fun CoachPanelScreen(
                                     "Aceptadas" to activeStudentsCount
                                 ),
                                 selectedIndex = proposalsFilterIndex,
-                                onSelect = { proposalsFilterIndex = it }
+                                onSelect = { viewModel.proposalsFilterIndex = it }
                             )
                         }
                         if (filteredProposals.isEmpty()) {
@@ -605,13 +596,13 @@ fun CoachPanelScreen(
                                             MiProfePrimaryButton(
                                                 text = "Aceptar",
                                                 height = 44.dp,
-                                                onClick = { onRespondProposal(prop.id, true) },
+                                                onClick = { viewModel.respondToProposal(prop.id, true) },
                                                 modifier = Modifier.weight(1.2f)
                                             )
                                             MiProfeSecondaryButton(
                                                 text = "Rechazar",
                                                 height = 44.dp,
-                                                onClick = { onRespondProposal(prop.id, false) },
+                                                onClick = { viewModel.respondToProposal(prop.id, false) },
                                                 modifier = Modifier.weight(0.9f)
                                             )
                                         }
@@ -642,7 +633,7 @@ fun CoachPanelScreen(
                                 coachUser = coachUser,
                                 profile = profile,
                                 especialidadesCatalog = state.especialidadesCatalog,
-                                onSave = onSaveProfile
+                                onSave = viewModel.updateProfile
                             )
                         }
                     }
@@ -659,7 +650,7 @@ fun CoachPanelScreen(
             defaultDiscount = if (profile.descuentoActivo.habilitado) profile.descuentoActivo.condiciones else "",
             onDismiss = { proposalTargetRequest = null },
             onConfirm = { msg, rate, discount, schedule ->
-                onSendProposal(
+                viewModel.sendProposal(
                     req.alumnoId,
                     req.alumnoNombre,
                     ProposalType.COACH_A_ALUMNO,
@@ -682,7 +673,7 @@ fun CoachPanelScreen(
             defaultDiscount = if (profile.descuentoActivo.habilitado) profile.descuentoActivo.condiciones else "",
             onDismiss = { proposalTargetStudent = null },
             onConfirm = { msg, rate, discount, schedule ->
-                onSendProposal(
+                viewModel.sendProposal(
                     suggestion.user.id,
                     suggestion.user.nombre,
                     ProposalType.COACH_A_ALUMNO,
