@@ -14,12 +14,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.miprofe.app.MiProfeApplication
 import com.miprofe.app.domain.catalog.GymCatalogs
-import com.miprofe.app.data.ai.GeminiAssistant
 import com.miprofe.app.data.repository.MiProfeRepository
-import com.miprofe.app.domain.model.CoachSearchResult
-import com.miprofe.app.domain.model.StudentProfile
 import com.miprofe.app.domain.model.TrainingModality
-import com.miprofe.app.domain.model.User
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -52,11 +48,6 @@ class StudentViewModel(private val repository: MiProfeRepository, userId: String
 
     var comparedCoachIds by mutableStateOf(emptyList<String>())
         private set
-    var aiInsights by mutableStateOf(emptyMap<String, String>())
-        private set
-    var loadingInsightFor by mutableStateOf<String?>(null)
-        private set
-
     val updateProfile = repository::updateStudentProfile
     val publishOpenRequest = repository::publishOpenRequest
     val sendProposal = repository::sendConnectionProposal
@@ -97,23 +88,6 @@ class StudentViewModel(private val repository: MiProfeRepository, userId: String
 
     fun clearCompared() {
         comparedCoachIds = emptyList()
-    }
-
-    fun askInsight(student: User, profile: StudentProfile, coach: CoachSearchResult) {
-        loadingInsightFor = coach.user.id
-        viewModelScope.launch {
-            val reply = GeminiAssistant.suggestMatchInsight(
-                studentUser = student,
-                studentProfile = profile,
-                coachUser = coach.user,
-                coachProfile = coach.profile,
-                distanceKm = coach.distanciaKm
-            )
-            aiInsights = aiInsights + (coach.user.id to reply.getOrElse {
-                "No se pudo consultar Gemini: ${it.message}"
-            })
-            loadingInsightFor = null
-        }
     }
 }
 

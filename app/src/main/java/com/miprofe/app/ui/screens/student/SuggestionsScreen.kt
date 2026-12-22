@@ -1,0 +1,136 @@
+package com.miprofe.app.ui.screens.student
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.miprofe.app.data.repository.MiProfeUiState
+import com.miprofe.app.domain.matching.CoachMatch
+import com.miprofe.app.domain.matching.Suggestions
+import com.miprofe.app.domain.model.*
+import com.miprofe.app.ui.components.*
+import com.miprofe.app.ui.theme.MiProfeInk
+import com.miprofe.app.ui.theme.MiProfeSurface
+import com.miprofe.app.ui.theme.MiProfeTextMuted
+
+typealias PublishRequest = (String, String, String, String, Int, TrainingModality, String) -> Unit
+
+/** El porqué de un coach, en una línea, y cuánto coincide. */
+@Composable
+internal fun MatchReason(match: CoachMatch) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(match.reason, style = MaterialTheme.typography.bodyMedium, color = MiProfeInk)
+        if (match.asked > 0) {
+            Text(
+                "Coincide en ${match.met} de ${match.asked} ${if (match.asked == 1) "cosa" else "cosas"} que pediste",
+                style = MaterialTheme.typography.labelSmall,
+                color = MiProfeTextMuted
+            )
+        }
+    }
+}
+
+/** "Tus profes sugeridos": lo primero que ve el alumno al terminar el cuestionario. */
+@Composable
+fun SuggestionsScreen(
+    state: MiProfeUiState,
+    studentUser: User,
+    onPublish: PublishRequest,
+    onExplore: () -> Unit
+) {
+    val profile = state.studentProfiles[studentUser.id] ?: StudentProfile(userId = studentUser.id)
+    var publishing by remember { mutableStateOf(false) }
+    val suggested = remember(state.users, state.coachProfiles, studentUser, profile, state.health) {
+        val coaches = state.users.mapNotNull { user -> state.coachProfiles[user.id]?.let { user to it } }
+        Suggestions.suggest(coaches, studentUser, profile, state.health)
+    }
+    BackHandler { onExplore() }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiProfeSurface)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("Tus profes sugeridos", style = MaterialTheme.typography.headlineSmall, color = MiProfeInk)
+        suggested.notice?.let { MiProfeAlertBanner(severity = AlertSeverity.INFO, message = it) }
+
+        if (suggested.matches.isEmpty()) {
+            EmptyStateCard(
+                icon = Icons.Default.Search,
+                title = "Todavía no hay profes para lo que pides",
+                subtitle = "Publica tu solicitud, ya llena con lo que respondiste, y te escriben",
+                actionLabel = "Publicar solicitud",
+                onAction = { publishing = true }
+            )
+        }
+        suggested.matches.forEach { match ->
+            SectionCard(
+                title = match.user.nombre,
+                subtitle = listOf(match.user.ubicacionBase.barrio, "${formatCopShort(match.rateCop)} por sesión")
+                    .filter { it.isNotBlank() }.joinToString(" · ")
+            ) {
+                MatchReason(match)
+            }
+        }
+        MiProfePrimaryButton(
+            text = "Ir a Explorar",
+            height = 50.dp,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onExplore
+        )
+    }
+
+    if (publishing) {
+        PublishRequestSheet(state, studentUser, profile, onPublish) { publishing = false }
+    }
+}
+
+/** La solicitud sale llena con lo respondido. Las molestias no van. */
+@Composable
+internal fun PublishRequestSheet(
+    state: MiProfeUiState,
+    studentUser: User,
+    profile: StudentProfile,
+    onPublish: PublishRequest,
+    onDismiss: () -> Unit
+) {
+    MiProfeSheet(onDismissRequest = onDismiss) { close ->
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
+                .navigationBarsPadding()
+        ) {
+            OpenRequestPublisher(
+                defaultObjetivo = profile.objetivo,
+                defaultZona = studentUser.ubicacionBase.barrio,
+                // Con "No sé, sugiéreme" se propone lo que sirve para la meta.
+                defaultEspecialidad = profile.disciplinaDeseada.takeIf { key -> state.especialidadesCatalog.any { it.key == key } }
+                    ?: Suggestions.goalBranches[profile.objetivo]?.first().orEmpty(),
+                defaultHorario = profile.horariosDisponibles.joinToString(", ") { "${it.dia} ${it.franja}" },
+                defaultBudget = profile.presupuestoMaxCop,
+                defaultModality = profile.modalidadPreferida,
+                objetivos = state.objetivosCatalog,
+                especialidades = state.especialidadesCatalog,
+                onPublish = { o, e, z, h, b, m, d ->
+                    onPublish(o, e, z, h, b, m, d)
+                    close { onDismiss() }
+                }
+            )
+        }
+    }
+}

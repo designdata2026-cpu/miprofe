@@ -4,6 +4,7 @@ import android.app.Application
 import com.google.firebase.FirebaseApp
 import com.miprofe.app.domain.catalog.Bmi
 import com.miprofe.app.domain.catalog.StudentQuestions
+import com.miprofe.app.domain.matching.Suggestions
 import org.osmdroid.config.Configuration
 import com.miprofe.app.ui.theme.loadThemeMode
 
@@ -20,6 +21,7 @@ class MiProfeApplication : Application() {
         if (BuildConfig.DEBUG) {
             StudentQuestions.selfCheck()
             Bmi.selfCheck()
+            Suggestions.selfCheck()
         }
         container = AppContainer()
     }

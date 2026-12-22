@@ -41,6 +41,7 @@ import com.miprofe.app.ui.screens.coach.CoachPanelScreen
 import com.miprofe.app.ui.screens.ProfileSetupScreen
 import com.miprofe.app.ui.screens.SplashScreen
 import com.miprofe.app.ui.screens.student.StudentPanelScreen
+import com.miprofe.app.ui.screens.student.SuggestionsScreen
 import com.miprofe.app.ui.theme.MiProfeTheme
 
 class MainActivity : ComponentActivity() {
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
                 val state by viewModel.uiState.collectAsState()
                 val showSplash by viewModel.showSplash.collectAsState()
                 val editingBodyProfile by viewModel.editingBodyProfile.collectAsState()
+                val showSuggestions by viewModel.showSuggestions.collectAsState()
                 val editingStep by viewModel.editingStep.collectAsState()
                 val snackbarHostState = remember { SnackbarHostState() }
 
@@ -89,17 +91,18 @@ class MainActivity : ComponentActivity() {
                         // Al volver del cuestionario o del editor, el panel sigue en la pestaña donde estaba.
                         val panelState = rememberSaveableStateHolder()
                         AnimatedContent(
-                            targetState = Triple(state, editingBodyProfile, editingStep),
+                            targetState = Triple(state, editingBodyProfile to showSuggestions, editingStep),
                             // La pantalla saliente conserva su estado: si no, al cerrar sesión habría dos onboarding.
-                            contentKey = { (s, editing, step) ->
-                                listOf(s.currentUser?.id, s.currentUser?.perfilCompletado, s.ageStatus, editing, step)
+                            contentKey = { (s, flags, step) ->
+                                listOf(s.currentUser?.id, s.currentUser?.perfilCompletado, s.ageStatus, flags, step)
                             },
                             transitionSpec = {
                                 fadeIn(tween(durationMillis = 200, easing = EmilEaseOut)) togetherWith
                                     fadeOut(tween(durationMillis = 150, easing = EmilEaseOut))
                             },
                             label = "root_screen_transition"
-                        ) { (shown, editing, step) ->
+                        ) { (shown, flags, step) ->
+                            val (editing, suggesting) = flags
                             val user = shown.currentUser
                             if (user == null) {
                                 OnboardingNavHost { role, birthYear, onChooseRole ->
@@ -154,6 +157,13 @@ class MainActivity : ComponentActivity() {
                                     onSaveAndContinue = { viewModel.saveProfileSetup(user.id, it) },
                                     onCancel = if (user.perfilCompletado) viewModel::closeBodyProfileEditor else null,
                                     cancelLabel = if (viewModel.offeringAvatar) "Saltar" else "Cancelar"
+                                )
+                            } else if (user.rol == UserRole.ALUMNO && suggesting) {
+                                SuggestionsScreen(
+                                    state = shown,
+                                    studentUser = user,
+                                    onPublish = viewModel.publishOpenRequest,
+                                    onExplore = viewModel::closeSuggestions
                                 )
                             } else {
                                 panelState.SaveableStateProvider("panel:${user.id}") {

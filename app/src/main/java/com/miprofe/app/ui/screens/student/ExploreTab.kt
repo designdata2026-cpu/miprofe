@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.data.repository.MiProfeUiState
 import com.miprofe.app.domain.catalog.GymCatalogs
+import com.miprofe.app.domain.matching.Suggestions
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.StudentViewModel
 import com.miprofe.app.ui.components.*
@@ -62,7 +62,8 @@ internal fun LazyListScope.exploreTab(
     pendingInboxCount: Int,
     goTo: (StudentTab) -> Unit,
     onOpenFilters: () -> Unit,
-    onContact: (CoachSearchResult) -> Unit
+    onContact: (CoachSearchResult) -> Unit,
+    onPublish: () -> Unit
 ) {
     val filterModality = if (viewModel.modalityFiltered) viewModel.modalityOverride else profile.modalidadPreferida
     val showDistance = filterModality != TrainingModality.VIRTUAL && studentUser.ubicacionBase.barrio.isNotBlank()
@@ -162,7 +163,9 @@ internal fun LazyListScope.exploreTab(
                 EmptyStateCard(
                     icon = Icons.Default.Search,
                     title = "Aún no hay coaches verificados",
-                    subtitle = "Cuando un coach complete su perfil y sea aprobado, aparecerá aquí"
+                    subtitle = "Publica lo que buscas para que te escriban cuando lleguen",
+                    actionLabel = "Publicar solicitud",
+                    onAction = onPublish
                 )
             } else {
                 EmptyStateCard(
@@ -258,6 +261,9 @@ internal fun LazyListScope.exploreTab(
                         }
                     }
 
+                    // Calculado aquí mismo; puede nombrar molestias, así que no sale de la pantalla.
+                    MatchReason(Suggestions.evaluate(res.user, res.profile, studentUser, profile, state.health))
+
                     // Tier 2: Scannable Meta Row
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         item {
@@ -302,7 +308,7 @@ internal fun LazyListScope.exploreTab(
                         )
                     }
 
-                    // Expandable credentials & AI match
+                    // Expandable credentials
                     AnimatedVisibility(
                         visible = detailsExpanded,
                         enter = fadeIn(tween(170, easing = EmilEaseOut)) + expandVertically(tween(170, easing = EmilEaseOut)),
@@ -359,15 +365,6 @@ internal fun LazyListScope.exploreTab(
                         }
                     }
 
-                    viewModel.aiInsights[res.user.id]?.let { insight ->
-                        MiProfeAlertBanner(
-                            severity = AlertSeverity.INFO,
-                            title = "Análisis Gemini Match",
-                            message = insight,
-                            icon = Icons.Default.Insights
-                        )
-                    }
-
                     HorizontalDivider(color = MiProfeBorder.copy(alpha = 0.65f))
 
                     // Tier 4: Clear Primary + Secondary action row
@@ -414,25 +411,6 @@ internal fun LazyListScope.exploreTab(
                                 contentDescription = null,
                                 tint = MiProfeTextMuted,
                                 modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        TextButton(
-                            enabled = viewModel.loadingInsightFor != res.user.id,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                            onClick = { viewModel.askInsight(studentUser, profile, res) }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Insights,
-                                contentDescription = null,
-                                tint = MiProfeInk,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (viewModel.loadingInsightFor == res.user.id) "Analizando" else "Gemini Match",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MiProfeInk
                             )
                         }
                     }

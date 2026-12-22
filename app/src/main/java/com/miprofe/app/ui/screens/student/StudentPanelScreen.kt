@@ -2,8 +2,6 @@ package com.miprofe.app.ui.screens.student
 
 import com.miprofe.app.ui.screens.SendProposalDialog
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.Campaign
@@ -125,7 +123,7 @@ fun StudentPanelScreen(
         }
     ) { tab ->
         when (tab) {
-            StudentTab.EXPLORADOR -> exploreTab(state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingInboxCount, navController::openTab, { filtersExpanded = true }, { proposalTargetCoach = it })
+            StudentTab.EXPLORADOR -> exploreTab(state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingInboxCount, navController::openTab, { filtersExpanded = true }, { proposalTargetCoach = it }, { publishSheetOpen = true })
 
             StudentTab.COMPARADOR -> compareTab(studentUser, profile, viewModel, coachPairs, searchResults, navController::openTab, { proposalTargetCoach = it })
 
@@ -161,30 +159,7 @@ fun StudentPanelScreen(
     }
 
     if (publishSheetOpen) {
-        MiProfeSheet(onDismissRequest = { publishSheetOpen = false }) { close ->
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 16.dp)
-                    .navigationBarsPadding()
-            ) {
-                OpenRequestPublisher(
-                    defaultObjetivo = profile.objetivo,
-                    defaultZona = studentUser.ubicacionBase.barrio,
-                    defaultEspecialidad = profile.disciplinaDeseada,
-                    defaultHorario = profile.horariosDisponibles.firstOrNull()?.let { "${it.dia} ${it.franja}" }.orEmpty(),
-                    defaultBudget = profile.presupuestoMaxCop,
-                    defaultModality = profile.modalidadPreferida,
-                    objetivos = state.objetivosCatalog,
-                    especialidades = state.especialidadesCatalog,
-                    onPublish = { o, e, z, h, b, m, d ->
-                        viewModel.publishOpenRequest(o, e, z, h, b, m, d)
-                        close { publishSheetOpen = false }
-                    }
-                )
-            }
-        }
+        PublishRequestSheet(state, studentUser, profile, viewModel.publishOpenRequest) { publishSheetOpen = false }
     }
 
     if (filtersExpanded) {

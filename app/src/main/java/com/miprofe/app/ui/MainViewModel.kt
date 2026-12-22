@@ -48,6 +48,13 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
     }
     fun closeBodyProfileEditor() { _editingBodyProfile.value = false }
 
+    /** "Tus profes sugeridos": sale una vez, al terminar el cuestionario. */
+    private val _showSuggestions = MutableStateFlow(false)
+    val showSuggestions: StateFlow<Boolean> = _showSuggestions.asStateFlow()
+
+    fun closeSuggestions() { _showSuggestions.value = false }
+    val publishOpenRequest = repository::publishOpenRequest
+
     fun clearMessage() = repository.clearMessage()
 
     // ---- Sesión ----
@@ -74,6 +81,7 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
     fun signOut() {
         _editingBodyProfile.value = false
         _editingStep.value = null
+        _showSuggestions.value = false
         repository.signOut()
     }
 
@@ -89,6 +97,7 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
         val firstTime = user.perfilCompletado && repository.uiState.value.currentUser?.perfilCompletado == false
         if (firstTime) {
             offeringAvatar = true
+            _showSuggestions.value = true
             _editingBodyProfile.value = true
         }
         repository.saveStudentStep(user, profile, fields, progress, finished)

@@ -148,7 +148,10 @@ object MatchingEngine {
                     !profile.tieneCoachActivo
             }
             .mapNotNull { (user, profile) ->
-                val commonSpecialties = profile.especialidadesInteres.intersect(coachProfile.especialidades.toSet()).toList()
+                // Con "No sé, sugiéreme" no hay disciplina: se usa la meta.
+                val interests = profile.especialidadesInteres
+                    .ifEmpty { Suggestions.goalBranches[profile.objetivo].orEmpty() }
+                val commonSpecialties = interests.intersect(coachProfile.especialidades.toSet()).toList()
                 if (commonSpecialties.isEmpty()) return@mapNotNull null
 
                 val zoneMatch = profile.zonasPreferidas.any { z ->
