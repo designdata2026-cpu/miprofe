@@ -53,7 +53,7 @@ val MiProfeCard get() = tone(0xFFFFFFFF, 0xFF17171A)
 val MiProfeRaised get() = tone(0xFFF4F4F5, 0xFF222226)
 val MiProfeBorder get() = tone(0xFFE8E8EA, 0xFF303035)
 val MiProfeTextSecondary get() = tone(0xFF525252, 0xFFD4D4D8)
-val MiProfeTextMuted get() = tone(0xFF737373, 0xFFA1A1AA)
+val MiProfeTextMuted get() = tone(0xFF6B6B6B, 0xFFA1A1AA)
 
 // Fondos que son oscuros en los dos temas: el aviso flotante y el personaje.
 val MiProfeToast get() = tone(0xFF171717, 0xFF2C2C31)
