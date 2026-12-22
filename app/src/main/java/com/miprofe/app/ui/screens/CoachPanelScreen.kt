@@ -1,16 +1,13 @@
 package com.miprofe.app.ui.screens
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +43,10 @@ import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.CoachViewModel
 import com.miprofe.app.ui.panelViewModel
 import com.miprofe.app.ui.components.*
+import androidx.navigation.compose.rememberNavController
+import com.miprofe.app.ui.navigation.PanelScaffold
+import com.miprofe.app.ui.navigation.PanelTab
+import com.miprofe.app.ui.navigation.openTab
 import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeCard
 import com.miprofe.app.ui.theme.MiProfeErrorFg
@@ -56,12 +57,7 @@ import com.miprofe.app.ui.theme.MiProfeSuccessBg
 import com.miprofe.app.ui.theme.MiProfeSuccessFg
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 
-private enum class CoachTab(val label: String) {
-    RESUMEN("Resumen"),
-    SOLICITUDES("Solicitudes"),
-    PROPUESTAS("Propuestas"),
-    PERFIL("Perfil")
-}
+private enum class CoachTab { RESUMEN, SOLICITUDES, PROPUESTAS, PERFIL }
 
 @Composable
 fun CoachPanelScreen(
@@ -72,7 +68,7 @@ fun CoachPanelScreen(
     viewModel: CoachViewModel = panelViewModel("coach:${coachUser.id}") { CoachViewModel(it) }
 ) {
     val profile = state.coachProfiles[coachUser.id] ?: CoachProfile(userId = coachUser.id)
-    var selectedTab by remember { mutableStateOf(CoachTab.RESUMEN) }
+    val navController = rememberNavController()
     var proposalTargetRequest by remember { mutableStateOf<OpenRequest?>(null) }
     var proposalTargetStudent by remember { mutableStateOf<StudentSuggestion?>(null) }
     val proposalsFilterIndex = viewModel.proposalsFilterIndex
@@ -111,532 +107,442 @@ fun CoachPanelScreen(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    PanelScaffold(
+        navController = navController,
+        tabs = listOf(
+            PanelTab(CoachTab.RESUMEN, "Resumen", Icons.Default.Dashboard),
+            PanelTab(CoachTab.SOLICITUDES, "Solicitudes", Icons.Default.Campaign, badge = matchingOpenRequests.size),
+            PanelTab(CoachTab.PROPUESTAS, "Propuestas", Icons.Default.Inbox, badge = pendingProposalsCount, highlight = true),
+            PanelTab(CoachTab.PERFIL, "Perfil", Icons.Default.Person)
+        ),
         topBar = {
             MiProfeTopBar(
                 user = coachUser,
                 subtitle = coachUser.ubicacionBase.barrio,
                 onSignOut = onSignOut
             )
-        },
-        bottomBar = {
-            NavigationBar(containerColor = MiProfeCard, contentColor = MiProfeInk, tonalElevation = 0.dp) {
-                val navColors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MiProfeInk,
-                    selectedTextColor = MiProfeInk,
-                    indicatorColor = MiProfeLime,
-                    unselectedIconColor = MiProfeTextMuted,
-                    unselectedTextColor = MiProfeTextMuted
-                )
-                NavigationBarItem(
-                    selected = selectedTab == CoachTab.RESUMEN,
-                    onClick = { selectedTab = CoachTab.RESUMEN },
-                    icon = { Icon(Icons.Default.Dashboard, null) },
-                    label = { Text(CoachTab.RESUMEN.label, maxLines = 1) },
-                    colors = navColors
-                )
-                NavigationBarItem(
-                    selected = selectedTab == CoachTab.SOLICITUDES,
-                    onClick = { selectedTab = CoachTab.SOLICITUDES },
-                    icon = {
-                        BadgedBox(
-                            badge = {
-                                if (matchingOpenRequests.isNotEmpty()) {
-                                    Badge(
-                                        containerColor = MiProfeInk,
-                                        contentColor = Color.White
-                                    ) {
-                                        Text(
-                                            text = matchingOpenRequests.size.toString(),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MiProfeMono)
-                                        )
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.Campaign, null)
-                        }
-                    },
-                    label = { Text(CoachTab.SOLICITUDES.label, maxLines = 1) },
-                    colors = navColors
-                )
-                NavigationBarItem(
-                    selected = selectedTab == CoachTab.PROPUESTAS,
-                    onClick = { selectedTab = CoachTab.PROPUESTAS },
-                    icon = {
-                        BadgedBox(
-                            badge = {
-                                if (pendingProposalsCount > 0) {
-                                    Badge(
-                                        containerColor = MiProfeLime,
-                                        contentColor = MiProfeInk
-                                    ) {
-                                        Text(
-                                            text = pendingProposalsCount.toString(),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MiProfeMono),
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.Inbox, null)
-                        }
-                    },
-                    label = { Text(CoachTab.PROPUESTAS.label, maxLines = 1) },
-                    colors = navColors
-                )
-                NavigationBarItem(
-                    selected = selectedTab == CoachTab.PERFIL,
-                    onClick = { selectedTab = CoachTab.PERFIL },
-                    icon = { Icon(Icons.Default.Person, null) },
-                    label = { Text(CoachTab.PERFIL.label, maxLines = 1) },
-                    colors = navColors
-                )
-            }
         }
-    ) { padding ->
-        AnimatedContent(
-            targetState = selectedTab,
-            transitionSpec = {
-                fadeIn(tween(durationMillis = 180, easing = EmilEaseOut)) togetherWith
-                    fadeOut(tween(durationMillis = 130, easing = EmilEaseOut))
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            label = "coach_tab_anim"
-        ) { tab ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                when (tab) {
-                    CoachTab.RESUMEN -> {
-                        item {
-                            AnimatedEntrance {
-                                MiProfePageHeader(
-                                    title = "Resumen",
-                                    subtitle = "Especialidades: ${profile.especialidades.joinToString { GymCatalogs.especialidadLabel(it) }}",
-                                    metrics = listOf(
-                                        "Tarifa" to formatCopShort(profile.tarifas.sesionPresencialCop),
-                                        "Tablón" to matchingOpenRequests.size.toString()
-                                    ),
-                                    actionLabel = if (matchingOpenRequests.isNotEmpty()) "Solicitudes" else "Mi perfil",
-                                    onAction = {
-                                        selectedTab = if (matchingOpenRequests.isNotEmpty()) {
-                                            CoachTab.SOLICITUDES
-                                        } else {
-                                            CoachTab.PERFIL
-                                        }
-                                    }
+    ) { tab ->
+        when (tab) {
+            CoachTab.RESUMEN -> {
+                item {
+                    AnimatedEntrance {
+                        MiProfePageHeader(
+                            title = "Resumen",
+                            subtitle = "Especialidades: ${profile.especialidades.joinToString { GymCatalogs.especialidadLabel(it) }}",
+                            metrics = listOf(
+                                "Tarifa" to formatCopShort(profile.tarifas.sesionPresencialCop),
+                                "Tablón" to matchingOpenRequests.size.toString()
+                            ),
+                            actionLabel = if (matchingOpenRequests.isNotEmpty()) "Solicitudes" else "Mi perfil",
+                            onAction = {
+                                navController.openTab(
+                                    if (matchingOpenRequests.isNotEmpty()) CoachTab.SOLICITUDES else CoachTab.PERFIL
                                 )
                             }
-                        }
+                        )
+                    }
+                }
 
-                        if (coachUser.estadoVerificacion != VerificationStatus.VERIFICADO) {
-                            item {
-                                MiProfeAlertBanner(
-                                    severity = if (coachUser.estadoVerificacion == VerificationStatus.PENDIENTE) {
-                                        AlertSeverity.WARNING
-                                    } else {
-                                        AlertSeverity.ERROR
-                                    },
-                                    title = "Estado de cuenta: ${coachUser.estadoVerificacion.label}",
-                                    message = if (coachUser.estadoVerificacion == VerificationStatus.PENDIENTE) {
-                                        "Tu perfil está en revisión por el equipo Mi Profe. Mientras tanto puedes configurar tus horarios y tarifas."
-                                    } else {
-                                        "Tu verificación requiere revisión. Actualiza tus credenciales o contacta al administrador."
-                                    }
-                                )
+                if (coachUser.estadoVerificacion != VerificationStatus.VERIFICADO) {
+                    item {
+                        MiProfeAlertBanner(
+                            severity = if (coachUser.estadoVerificacion == VerificationStatus.PENDIENTE) {
+                                AlertSeverity.WARNING
+                            } else {
+                                AlertSeverity.ERROR
+                            },
+                            title = "Estado de cuenta: ${coachUser.estadoVerificacion.label}",
+                            message = if (coachUser.estadoVerificacion == VerificationStatus.PENDIENTE) {
+                                "Tu perfil está en revisión por el equipo Mi Profe. Mientras tanto puedes configurar tus horarios y tarifas."
+                            } else {
+                                "Tu verificación requiere revisión. Actualiza tus credenciales o contacta al administrador."
                             }
-                        }
+                        )
+                    }
+                }
 
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AnimatedKpiCard(
+                            label = "Activos",
+                            targetValue = activeStudentsCount,
+                            onClick = { viewModel.proposalsFilterIndex = 2; navController.openTab(CoachTab.PROPUESTAS) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        AnimatedKpiCard(
+                            label = "Pendientes",
+                            targetValue = pendingProposalsCount,
+                            highlight = pendingProposalsCount > 0,
+                            onClick = { viewModel.proposalsFilterIndex = 1; navController.openTab(CoachTab.PROPUESTAS) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        AnimatedKpiCard(
+                            label = "Franjas/sem.",
+                            targetValue = profile.disponibilidadHoraria.sumOf { it.franjas.size },
+                            onClick = { navController.openTab(CoachTab.PERFIL) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                item {
+                    SectionHeader(
+                        title = "Alumnos sugeridos",
+                        count = suggestedStudents.size,
+                        trailing = { VerificationBadge(coachUser.estadoVerificacion) }
+                    )
+                }
+
+                if (suggestedStudents.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            icon = Icons.Default.Person,
+                            title = "Sin sugerencias nuevas",
+                            subtitle = "Amplía tus especialidades o zonas de cobertura en tu perfil para conectar con más alumnos",
+                            actionLabel = "Editar perfil",
+                            onAction = { navController.openTab(CoachTab.PERFIL) }
+                        )
+                    }
+                } else {
+                    items(suggestedStudents, key = { it.user.id }) { suggestion ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MiProfeBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                AnimatedKpiCard(
-                                    label = "Activos",
-                                    targetValue = activeStudentsCount,
-                                    onClick = { viewModel.proposalsFilterIndex = 2; selectedTab = CoachTab.PROPUESTAS },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                AnimatedKpiCard(
-                                    label = "Pendientes",
-                                    targetValue = pendingProposalsCount,
-                                    highlight = pendingProposalsCount > 0,
-                                    onClick = { viewModel.proposalsFilterIndex = 1; selectedTab = CoachTab.PROPUESTAS },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                AnimatedKpiCard(
-                                    label = "Franjas/sem.",
-                                    targetValue = profile.disponibilidadHoraria.sumOf { it.franjas.size },
-                                    onClick = { selectedTab = CoachTab.PERFIL },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-
-                        item {
-                            SectionHeader(
-                                title = "Alumnos sugeridos",
-                                count = suggestedStudents.size,
-                                trailing = { VerificationBadge(coachUser.estadoVerificacion) }
-                            )
-                        }
-
-                        if (suggestedStudents.isEmpty()) {
-                            item {
-                                EmptyStateCard(
-                                    icon = Icons.Default.Person,
-                                    title = "Sin sugerencias nuevas",
-                                    subtitle = "Amplía tus especialidades o zonas de cobertura en tu perfil para conectar con más alumnos",
-                                    actionLabel = "Editar perfil",
-                                    onAction = { selectedTab = CoachTab.PERFIL }
-                                )
-                            }
-                        } else {
-                            items(suggestedStudents, key = { it.user.id }) { suggestion ->
-                                Surface(
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    shape = RoundedCornerShape(16.dp),
-                                    border = BorderStroke(1.dp, MiProfeBorder)
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
+                                    UserInitialsAvatar(
+                                        nombre = suggestion.user.nombre,
+                                        fotoUri = suggestion.user.fotoPerfilUri,
+                                        size = 44.dp
+                                    )
                                     Column(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.Top,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            UserInitialsAvatar(
-                                                nombre = suggestion.user.nombre,
-                                                fotoUri = suggestion.user.fotoPerfilUri,
-                                                size = 44.dp
-                                            )
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                                            ) {
-                                                Text(
-                                                    text = suggestion.user.nombre,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = MiProfeInk,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = "${suggestion.profile.nivelExperiencia.label} · ${suggestion.user.pesoKg.toInt()} kg · ${suggestion.user.estaturaCm} cm",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MiProfeTextMuted,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                            Column(horizontalAlignment = Alignment.End) {
-                                                Text(
-                                                    text = formatCopShort(suggestion.profile.presupuestoMaxCop),
-                                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = MiProfeMono),
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = MiProfeInk,
-                                                    maxLines = 1
-                                                )
-                                                Text(
-                                                    text = "presupuesto",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MiProfeTextMuted,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
-
-                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            item {
-                                                MetaTagPill(
-                                                    text = "Meta: ${GymCatalogs.objetivoLabel(suggestion.profile.objetivo)}",
-                                                    containerColor = MiProfeLime.copy(alpha = 0.28f),
-                                                    contentColor = MiProfeInk
-                                                )
-                                            }
-                                            item {
-                                                MetaTagPill(
-                                                    text = suggestion.user.ubicacionBase.barrio,
-                                                    icon = Icons.Default.LocationOn
-                                                )
-                                            }
-                                            if (suggestion.coincideZona) {
-                                                item {
-                                                    MetaTagPill(
-                                                        text = "En tu zona",
-                                                        icon = Icons.Default.Check,
-                                                        containerColor = MiProfeSuccessBg,
-                                                        contentColor = MiProfeSuccessFg
-                                                    )
-                                                }
-                                            }
-                                            if (suggestion.coincideHorario) {
-                                                item {
-                                                    MetaTagPill(
-                                                        text = "Horario",
-                                                        icon = Icons.Default.Check,
-                                                        containerColor = MiProfeSuccessBg,
-                                                        contentColor = MiProfeSuccessFg
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        if (suggestion.especialidadesComunes.isNotEmpty()) {
-                                            Text(
-                                                text = "Coincide en: ${suggestion.especialidadesComunes.joinToString { GymCatalogs.especialidadLabel(it) }}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MiProfeTextMuted
-                                            )
-                                        }
-
-                                        MiProfePrimaryButton(
-                                            text = "Enviar propuesta directa",
-                                            height = 44.dp,
-                                            onClick = { proposalTargetStudent = suggestion },
-                                            modifier = Modifier.fillMaxWidth()
+                                        Text(
+                                            text = suggestion.user.nombre,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MiProfeInk,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${suggestion.profile.nivelExperiencia.label} · ${suggestion.user.pesoKg.toInt()} kg · ${suggestion.user.estaturaCm} cm",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MiProfeTextMuted,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = formatCopShort(suggestion.profile.presupuestoMaxCop),
+                                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = MiProfeMono),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MiProfeInk,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = "presupuesto",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MiProfeTextMuted,
+                                            maxLines = 1
                                         )
                                     }
                                 }
+
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    item {
+                                        MetaTagPill(
+                                            text = "Meta: ${GymCatalogs.objetivoLabel(suggestion.profile.objetivo)}",
+                                            containerColor = MiProfeLime.copy(alpha = 0.28f),
+                                            contentColor = MiProfeInk
+                                        )
+                                    }
+                                    item {
+                                        MetaTagPill(
+                                            text = suggestion.user.ubicacionBase.barrio,
+                                            icon = Icons.Default.LocationOn
+                                        )
+                                    }
+                                    if (suggestion.coincideZona) {
+                                        item {
+                                            MetaTagPill(
+                                                text = "En tu zona",
+                                                icon = Icons.Default.Check,
+                                                containerColor = MiProfeSuccessBg,
+                                                contentColor = MiProfeSuccessFg
+                                            )
+                                        }
+                                    }
+                                    if (suggestion.coincideHorario) {
+                                        item {
+                                            MetaTagPill(
+                                                text = "Horario",
+                                                icon = Icons.Default.Check,
+                                                containerColor = MiProfeSuccessBg,
+                                                contentColor = MiProfeSuccessFg
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (suggestion.especialidadesComunes.isNotEmpty()) {
+                                    Text(
+                                        text = "Coincide en: ${suggestion.especialidadesComunes.joinToString { GymCatalogs.especialidadLabel(it) }}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MiProfeTextMuted
+                                    )
+                                }
+
+                                MiProfePrimaryButton(
+                                    text = "Enviar propuesta directa",
+                                    height = 44.dp,
+                                    onClick = { proposalTargetStudent = suggestion },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
                         }
                     }
+                }
+            }
 
-                    CoachTab.SOLICITUDES -> {
-                        item {
-                            SectionHeader(
-                                title = "Solicitudes en tus zonas",
-                                count = matchingOpenRequests.size
-                            )
-                        }
-                        if (matchingOpenRequests.isEmpty()) {
-                            item {
-                                EmptyStateCard(
-                                    icon = Icons.Default.Campaign,
-                                    title = "No hay solicitudes abiertas aún",
-                                    subtitle = "Amplía tus zonas de cobertura o especialidades en tu perfil para recibir más oportunidades",
-                                    actionLabel = "Ajustar cobertura",
-                                    onAction = { selectedTab = CoachTab.PERFIL }
-                                )
-                            }
-                        } else {
-                            items(matchingOpenRequests, key = { it.id }) { req ->
-                                Surface(
+            CoachTab.SOLICITUDES -> {
+                item {
+                    SectionHeader(
+                        title = "Solicitudes en tus zonas",
+                        count = matchingOpenRequests.size
+                    )
+                }
+                if (matchingOpenRequests.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            icon = Icons.Default.Campaign,
+                            title = "No hay solicitudes abiertas aún",
+                            subtitle = "Amplía tus zonas de cobertura o especialidades en tu perfil para recibir más oportunidades",
+                            actionLabel = "Ajustar cobertura",
+                            onAction = { navController.openTab(CoachTab.PERFIL) }
+                        )
+                    }
+                } else {
+                    items(matchingOpenRequests, key = { it.id }) { req ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MiProfeBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    shape = RoundedCornerShape(16.dp),
-                                    border = BorderStroke(1.dp, MiProfeBorder)
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.Top
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                UserInitialsAvatar(nombre = req.alumnoNombre, size = 40.dp)
-                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text(
-                                                        text = req.alumnoNombre,
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = MiProfeInk,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Text(
-                                                        text = "${GymCatalogs.objetivoLabel(req.objetivo)} · ${GymCatalogs.especialidadLabel(req.especialidad)}",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MiProfeTextMuted,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                            Column(horizontalAlignment = Alignment.End) {
-                                                Text(
-                                                    text = formatCopShort(req.presupuestoCop),
-                                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = MiProfeMono),
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = MiProfeInk
-                                                )
-                                                Text(
-                                                    text = "por sesión",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MiProfeTextMuted
-                                                )
-                                            }
+                                        UserInitialsAvatar(nombre = req.alumnoNombre, size = 40.dp)
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = req.alumnoNombre,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = MiProfeInk,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${GymCatalogs.objetivoLabel(req.objetivo)} · ${GymCatalogs.especialidadLabel(req.especialidad)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MiProfeTextMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
-
-                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            item { MetaTagPill(req.zona, icon = Icons.Default.LocationOn) }
-                                            item { MetaTagPill(req.horario, icon = Icons.Default.AccessTime) }
-                                            item { MetaTagPill(req.modalidad.label) }
-                                        }
-
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
                                         Text(
-                                            text = req.descripcion,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            text = formatCopShort(req.presupuestoCop),
+                                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = MiProfeMono),
+                                            fontWeight = FontWeight.ExtraBold,
                                             color = MiProfeInk
                                         )
-
-                                        MiProfePrimaryButton(
-                                            text = "Postularme con oferta",
-                                            height = 44.dp,
-                                            onClick = { proposalTargetRequest = req },
-                                            modifier = Modifier.fillMaxWidth()
+                                        Text(
+                                            text = "por sesión",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MiProfeTextMuted
                                         )
                                     }
                                 }
-                            }
-                        }
-                    }
 
-                    CoachTab.PROPUESTAS -> {
-                        item {
-                            SectionHeader(
-                                title = "Bandeja de propuestas",
-                                count = myProposals.size
-                            )
-                        }
-                        item {
-                            SegmentedFilterRow(
-                                options = listOf(
-                                    "Todas" to myProposals.size,
-                                    "Pendientes" to pendingProposalsCount,
-                                    "Aceptadas" to activeStudentsCount
-                                ),
-                                selectedIndex = proposalsFilterIndex,
-                                onSelect = { viewModel.proposalsFilterIndex = it }
-                            )
-                        }
-                        if (filteredProposals.isEmpty()) {
-                            item {
-                                EmptyStateCard(
-                                    icon = Icons.Default.Inbox,
-                                    title = "Sin propuestas en esta vista",
-                                    subtitle = "Postúlate a solicitudes abiertas en el tablón o contacta alumnos sugeridos",
-                                    actionLabel = "Ver solicitudes",
-                                    onAction = { selectedTab = CoachTab.SOLICITUDES }
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    item { MetaTagPill(req.zona, icon = Icons.Default.LocationOn) }
+                                    item { MetaTagPill(req.horario, icon = Icons.Default.AccessTime) }
+                                    item { MetaTagPill(req.modalidad.label) }
+                                }
+
+                                Text(
+                                    text = req.descripcion,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MiProfeInk
+                                )
+
+                                MiProfePrimaryButton(
+                                    text = "Postularme con oferta",
+                                    height = 44.dp,
+                                    onClick = { proposalTargetRequest = req },
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
-                        } else {
-                            items(filteredProposals, key = { it.id }) { prop ->
-                                val otherUserId = if (prop.emisorId == coachUser.id) prop.receptorId else prop.emisorId
-                                val otherName = if (prop.emisorId == coachUser.id) prop.receptorNombre else prop.emisorNombre
-                                val isIncoming = prop.receptorId == coachUser.id
-                                val otherUser = state.users.firstOrNull { it.id == otherUserId }
-                                val unlocked = MatchingEngine.isContactUnlocked(coachUser.id, otherUserId, state.proposals)
+                        }
+                    }
+                }
+            }
 
-                                SectionCard(
-                                    title = otherName,
-                                    subtitle = "${if (isIncoming) "Recibida" else "Enviada"} · ${prop.horarioPropuesto}",
-                                    headerTrailing = {
-                                        Column(horizontalAlignment = Alignment.End) {
-                                            Text(
-                                                text = formatCopShort(prop.ofertaTarifaCop),
-                                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = MiProfeMono),
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = MiProfeInk
-                                            )
-                                            ProposalStatusBadge(prop.estado)
-                                        }
-                                    }
-                                ) {
-                                    if (prop.descuentoOfrecido.isNotBlank()) {
-                                        MetaTagPill(
-                                            text = "Bonificación: ${prop.descuentoOfrecido}",
-                                            containerColor = MiProfeSuccessBg,
-                                            contentColor = MiProfeSuccessFg
-                                        )
-                                    }
+            CoachTab.PROPUESTAS -> {
+                item {
+                    SectionHeader(
+                        title = "Bandeja de propuestas",
+                        count = myProposals.size
+                    )
+                }
+                item {
+                    SegmentedFilterRow(
+                        options = listOf(
+                            "Todas" to myProposals.size,
+                            "Pendientes" to pendingProposalsCount,
+                            "Aceptadas" to activeStudentsCount
+                        ),
+                        selectedIndex = proposalsFilterIndex,
+                        onSelect = { viewModel.proposalsFilterIndex = it }
+                    )
+                }
+                if (filteredProposals.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            icon = Icons.Default.Inbox,
+                            title = "Sin propuestas en esta vista",
+                            subtitle = "Postúlate a solicitudes abiertas en el tablón o contacta alumnos sugeridos",
+                            actionLabel = "Ver solicitudes",
+                            onAction = { navController.openTab(CoachTab.SOLICITUDES) }
+                        )
+                    }
+                } else {
+                    items(filteredProposals, key = { it.id }) { prop ->
+                        val otherUserId = if (prop.emisorId == coachUser.id) prop.receptorId else prop.emisorId
+                        val otherName = if (prop.emisorId == coachUser.id) prop.receptorNombre else prop.emisorNombre
+                        val isIncoming = prop.receptorId == coachUser.id
+                        val otherUser = state.users.firstOrNull { it.id == otherUserId }
+                        val unlocked = MatchingEngine.isContactUnlocked(coachUser.id, otherUserId, state.proposals)
+
+                        SectionCard(
+                            title = otherName,
+                            subtitle = "${if (isIncoming) "Recibida" else "Enviada"} · ${prop.horarioPropuesto}",
+                            headerTrailing = {
+                                Column(horizontalAlignment = Alignment.End) {
                                     Text(
-                                        text = prop.mensaje,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = formatCopShort(prop.ofertaTarifaCop),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontFamily = MiProfeMono),
+                                        fontWeight = FontWeight.ExtraBold,
                                         color = MiProfeInk
                                     )
+                                    ProposalStatusBadge(prop.estado)
+                                }
+                            }
+                        ) {
+                            if (prop.descuentoOfrecido.isNotBlank()) {
+                                MetaTagPill(
+                                    text = "Bonificación: ${prop.descuentoOfrecido}",
+                                    containerColor = MiProfeSuccessBg,
+                                    contentColor = MiProfeSuccessFg
+                                )
+                            }
+                            Text(
+                                text = prop.mensaje,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MiProfeInk
+                            )
 
-                                    if (unlocked && otherUser != null) {
-                                        MiProfeAlertBanner(
-                                            severity = AlertSeverity.SUCCESS,
-                                            title = "Contacto desbloqueado",
-                                            message = "${otherUser.telefonoContacto} · ${otherUser.email}"
-                                        )
-                                    } else {
-                                        MiProfeAlertBanner(
-                                            severity = AlertSeverity.INFO,
-                                            icon = Icons.Default.Lock,
-                                            message = "Datos de contacto protegidos hasta aceptar la propuesta"
-                                        )
-                                    }
+                            if (unlocked && otherUser != null) {
+                                MiProfeAlertBanner(
+                                    severity = AlertSeverity.SUCCESS,
+                                    title = "Contacto desbloqueado",
+                                    message = "${otherUser.telefonoContacto} · ${otherUser.email}"
+                                )
+                            } else {
+                                MiProfeAlertBanner(
+                                    severity = AlertSeverity.INFO,
+                                    icon = Icons.Default.Lock,
+                                    message = "Datos de contacto protegidos hasta aceptar la propuesta"
+                                )
+                            }
 
-                                    if (isIncoming && prop.estado == ProposalStatus.PENDIENTE) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            MiProfePrimaryButton(
-                                                text = "Aceptar",
-                                                height = 44.dp,
-                                                onClick = { viewModel.respondToProposal(prop.id, true) },
-                                                modifier = Modifier.weight(1.2f)
-                                            )
-                                            MiProfeSecondaryButton(
-                                                text = "Rechazar",
-                                                height = 44.dp,
-                                                onClick = { viewModel.respondToProposal(prop.id, false) },
-                                                modifier = Modifier.weight(0.9f)
-                                            )
-                                        }
-                                    }
+                            if (isIncoming && prop.estado == ProposalStatus.PENDIENTE) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    MiProfePrimaryButton(
+                                        text = "Aceptar",
+                                        height = 44.dp,
+                                        onClick = { viewModel.respondToProposal(prop.id, true) },
+                                        modifier = Modifier.weight(1.2f)
+                                    )
+                                    MiProfeSecondaryButton(
+                                        text = "Rechazar",
+                                        height = 44.dp,
+                                        onClick = { viewModel.respondToProposal(prop.id, false) },
+                                        modifier = Modifier.weight(0.9f)
+                                    )
                                 }
                             }
                         }
                     }
+                }
+            }
 
-                    CoachTab.PERFIL -> {
-                        item {
-                            DynamicGymAvatar(
-                                pesoKg = coachUser.pesoKg,
-                                estaturaCm = coachUser.estaturaCm,
-                                edad = coachUser.edad,
-                                generoCuerpo = coachUser.generoCuerpo,
-                                objetivo = profile.especialidades.firstOrNull() ?: "hipertrofia",
-                                fotoPerfilUri = coachUser.fotoPerfilUri,
-                                title = coachUser.nombre,
-                                subtitle = "${coachUser.ubicacionBase.barrio} · ${profile.anosExperiencia} años exp.",
-                                compact = false,
-                                onEditClick = onOpenAvatarSetup,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        item {
-                            CoachProfileEditor(
-                                coachUser = coachUser,
-                                profile = profile,
-                                especialidadesCatalog = state.especialidadesCatalog,
-                                onSave = viewModel.updateProfile
-                            )
-                        }
-                    }
+            CoachTab.PERFIL -> {
+                item {
+                    DynamicGymAvatar(
+                        pesoKg = coachUser.pesoKg,
+                        estaturaCm = coachUser.estaturaCm,
+                        edad = coachUser.edad,
+                        generoCuerpo = coachUser.generoCuerpo,
+                        objetivo = profile.especialidades.firstOrNull() ?: "hipertrofia",
+                        fotoPerfilUri = coachUser.fotoPerfilUri,
+                        title = coachUser.nombre,
+                        subtitle = "${coachUser.ubicacionBase.barrio} · ${profile.anosExperiencia} años exp.",
+                        compact = false,
+                        onEditClick = onOpenAvatarSetup,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    CoachProfileEditor(
+                        coachUser = coachUser,
+                        profile = profile,
+                        especialidadesCatalog = state.especialidadesCatalog,
+                        onSave = viewModel.updateProfile
+                    )
                 }
             }
         }
