@@ -5,6 +5,7 @@ import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.WriteBatch
@@ -97,6 +98,7 @@ class MiProfeRepository(
         val otherContacts = mutableMapOf<String, Map<String, Any?>>()
         val contactTargets = MutableStateFlow(emptySet<String>())
         var linked: Set<String> = emptySet()
+        var pendingLinks: Set<String> = emptySet()
         var linksKnown = false
         val linkAttempts = mutableSetOf<String>()
         var coaches: Map<String, CoachProfile>? = null
@@ -752,16 +754,20 @@ class MiProfeRepository(
         // ---- Vínculos y contacto de quien está vinculado ----
         launch {
             val links = db.collection(Collections.LINKS)
+            // Con metadatos: avisa también cuando el servidor confirma un vínculo que era solo local.
             val both = combine(
-                links.whereEqualTo("alumno_id", uid).snapshotFlow(),
-                links.whereEqualTo("coach_id", uid).snapshotFlow()
+                links.whereEqualTo("alumno_id", uid).snapshotFlow(MetadataChanges.INCLUDE),
+                links.whereEqualTo("coach_id", uid).snapshotFlow(MetadataChanges.INCLUDE)
             ) { asStudent, asCoach ->
-                val ids = asStudent.documents.mapNotNull { it.getString("coach_id") } +
-                    asCoach.documents.mapNotNull { it.getString("alumno_id") }
-                ids.toSet() to (!asStudent.metadata.isFromCache && !asCoach.metadata.isFromCache)
+                val others = asStudent.documents.map { it to "coach_id" } + asCoach.documents.map { it to "alumno_id" }
+                val ids = others.mapNotNull { (doc, field) -> doc.getString(field) }.toSet()
+                val pending = others.filter { it.first.metadata.hasPendingWrites() }
+                    .mapNotNull { (doc, field) -> doc.getString(field) }.toSet()
+                Triple(ids, pending, !asStudent.metadata.isFromCache && !asCoach.metadata.isFromCache)
             }
-            observe(uid, both) { (ids, fromServer) ->
+            observe(uid, both) { (ids, pending, fromServer) ->
                 cache.linked = ids
+                cache.pendingLinks = pending
                 if (fromServer) cache.linksKnown = true
                 updateContactTargets(uid)
                 publishUsers(uid)
@@ -889,8 +895,10 @@ class MiProfeRepository(
     /** El admin ve además el contacto de los coaches, para verificarlos. */
     private fun updateContactTargets(uid: String) {
         val isAdmin = cache.users.any { it.id == uid && it.getString("rol") == UserRole.ADMIN.key }
-        cache.contactTargets.value = if (!isAdmin) cache.linked else
-            cache.linked + cache.users.filter { it.getString("rol") == UserRole.COACH.key }.map { it.id }
+        // Las reglas solo abren el contacto cuando el vínculo ya está en el servidor.
+        val linked = cache.linked - cache.pendingLinks
+        cache.contactTargets.value = if (!isAdmin) linked else
+            linked + cache.users.filter { it.getString("rol") == UserRole.COACH.key }.map { it.id }
     }
 
     private fun publishUsers(uid: String, fromCache: Boolean? = null) {

@@ -13,8 +13,8 @@ import kotlinx.coroutines.flow.callbackFlow
  * Escucha una consulta en tiempo real. El listener se quita solo cuando el
  * colector se cancela (por ejemplo al cerrar sesión).
  */
-fun Query.snapshotFlow(): Flow<QuerySnapshot> = callbackFlow {
-    val registration = addSnapshotListener { snapshot, error ->
+fun Query.snapshotFlow(metadata: MetadataChanges = MetadataChanges.EXCLUDE): Flow<QuerySnapshot> = callbackFlow {
+    val registration = addSnapshotListener(metadata) { snapshot, error ->
         if (error != null) {
             close(error)
             return@addSnapshotListener
