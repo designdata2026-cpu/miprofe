@@ -536,6 +536,12 @@ private fun ZoneStep(
         longitude = null
         gpsMessage = null
     })
+    Text(
+        "Si eliges de la lista, solo se guarda la zona. Si usas tu ubicación, el punto exacto se guarda en tu " +
+            "cuenta: los coaches solo ven la zona y puedes borrarlo en Mis datos con \"Quitar mi punto exacto\".",
+        style = MaterialTheme.typography.bodySmall,
+        color = MiProfeTextMuted
+    )
     MiProfeSecondaryButton(
         text = "Usar mi ubicación (opcional)",
         height = 48.dp,
