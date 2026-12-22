@@ -20,6 +20,7 @@ const call = async (url, method, body, token) => {
 };
 
 const encode = (v) => {
+  if (v === null) return { nullValue: null };
   if (typeof v === 'string') return { stringValue: v };
   if (typeof v === 'boolean') return { booleanValue: v };
   if (typeof v === 'number') return { integerValue: String(v) };
@@ -138,6 +139,16 @@ async function suite(file, strict) {
   await expect('permiso sin fecha del servidor', false, commit(ana, [set(`users/${ana.uid}/consentimientos/c2`, { tipo: 'x', fecha: 1 })]));
   await expect('el permiso no se edita', false, commit(ana, [patch(consent, { otorgado: false })]));
   await expect('el permiso no se borra', false, commit(ana, [remove(consent)]));
+  // Cuestionario del alumno: permiso y dato de salud en el mismo lote.
+  await expect('permiso y molestia juntos', true, commit(ana, [
+    stamped(`users/${ana.uid}/consentimientos/s1`, { tipo: 'salud', otorgado: true }, 'fecha'),
+    set(`users/${ana.uid}/private/salud`, { nota: 'x' })]));
+  await expect('ajeno no escribe molestias', false, commit(leo, [set(`users/${ana.uid}/private/salud`, { nota: 'y' })]));
+  await expect('retirar permiso y borrar', true, commit(ana, [
+    remove(`users/${ana.uid}/private/salud`),
+    stamped(`users/${ana.uid}/consentimientos/s2`, { tipo: 'salud', otorgado: false }, 'fecha')]));
+  await expect('respuesta saltada queda vacía', true, commit(ana, [patch(`student_profiles/${ana.uid}`, { user_id: ana.uid, nivel_experiencia: null, antiguedad: '' })]));
+  await expect('ajeno no toca el perfil', false, commit(sol, [patch(`student_profiles/${ana.uid}`, { objetivo: 'z' })]));
   await expect('ajeno no lee permisos', false, read(sol, consent));
 
   await expect('coach lista alumnos', true, read(leo, 'student_profiles'));
