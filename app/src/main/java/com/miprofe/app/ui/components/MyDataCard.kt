@@ -79,7 +79,8 @@ fun MyDataCard(
         OutlinedTextField(
             value = nombre,
             onValueChange = { nombre = it },
-            label = { Text("Nombre") },
+            label = { Text("Nombre o apodo") },
+            supportingText = { Text("Es el que ven los demás") },
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
@@ -110,7 +111,7 @@ fun MyDataCard(
             onClick = {
                 val result = checkAge(year, Year.now().value)
                 error = when {
-                    nombre.isBlank() -> "Escribe tu nombre"
+                    nombre.isBlank() -> "Escribe tu nombre o apodo"
                     result != AgeResult.ADULT && year != user.anioNacimiento?.toString() ->
                         "Con ese año no podemos confirmar que tengas 18"
                     else -> null

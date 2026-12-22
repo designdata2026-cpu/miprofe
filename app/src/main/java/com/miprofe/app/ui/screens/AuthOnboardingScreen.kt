@@ -288,12 +288,13 @@ fun AuthOnboardingScreen(
                                         OutlinedTextField(
                                             value = nombre,
                                             onValueChange = { nombre = it },
-                                            label = { Text("Nombre completo") },
+                                            label = { Text("Nombre o apodo") },
                                             leadingIcon = { Icon(Icons.Default.Person, null) },
                                             isError = nombreError,
-                                            supportingText = if (nombreError) {
-                                                { Text("Escribe tu nombre", color = MiProfeErrorFg) }
-                                            } else null,
+                                            supportingText = {
+                                                if (nombreError) Text("Escribe tu nombre o apodo", color = MiProfeErrorFg)
+                                                else Text("Es el que ven los demás")
+                                            },
                                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(12.dp),

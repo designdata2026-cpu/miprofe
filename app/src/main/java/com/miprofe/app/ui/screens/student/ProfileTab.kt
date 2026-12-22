@@ -43,7 +43,10 @@ internal fun LazyListScope.profileTab(
             objetivo = profile.objetivo,
             fotoPerfilUri = studentUser.fotoPerfilUri,
             title = studentUser.nombre,
-            subtitle = listOfNotNull(studentUser.ubicacionBase.barrio, studentUser.edad?.let { "$it años" }).joinToString(" · "),
+            subtitle = listOfNotNull(
+                studentUser.ubicacionBase.barrio.ifBlank { profile.ciudad }.takeIf { it.isNotBlank() },
+                studentUser.edad?.let { "$it años" }
+            ).joinToString(" · "),
             compact = false,
             onEditClick = onOpenAvatarSetup,
             modifier = Modifier.fillMaxWidth()

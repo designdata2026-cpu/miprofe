@@ -72,6 +72,7 @@ internal fun LazyListScope.exploreTab(
     item {
         AnimatedEntrance {
             MiProfePageHeader(
+                greeting = studentUser.nombre.trim().takeIf { it.isNotEmpty() }?.let { "Hola, $it" },
                 title = if (showDistance) "Coaches cerca de ${studentUser.ubicacionBase.barrio}" else "Coaches para ti",
                 subtitle = listOfNotNull(
                     profile.objetivo.takeIf { it.isNotBlank() }?.let { "Meta: ${GymCatalogs.objetivoLabel(it)}" },
