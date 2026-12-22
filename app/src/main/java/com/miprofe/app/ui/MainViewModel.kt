@@ -3,6 +3,7 @@ package com.miprofe.app.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.miprofe.app.MiProfeApplication
@@ -12,6 +13,7 @@ import com.miprofe.app.domain.model.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.async
 
 /**
  * ViewModel de la raíz: sesión, perfil inicial y el estado de navegación
@@ -38,7 +40,7 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
     fun signInWithDemoUser(userId: String) = repository.signInWithDemoUser(userId)
 
     suspend fun loginWithEmail(email: String, password: String): Result<User> =
-        repository.loginWithEmail(email, password)
+        outlivingScreen { repository.loginWithEmail(email, password) }
 
     suspend fun registerWithEmail(
         nombre: String,
@@ -47,7 +49,13 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
         telefono: String,
         rol: UserRole,
         ubicacion: GeoLocation
-    ): Result<User> = repository.registerWithEmail(nombre, email, password, telefono, rol, ubicacion)
+    ): Result<User> =
+        outlivingScreen { repository.registerWithEmail(nombre, email, password, telefono, rol, ubicacion) }
+
+    // Al autenticar, el splash saca el formulario de pantalla y cancela su corrutina a medias:
+    // sin esto quedaba una cuenta sin perfil, o el inicio de sesión se deshacía solo.
+    private suspend fun <T> outlivingScreen(block: suspend () -> T): T =
+        viewModelScope.async { block() }.await()
 
     fun signOut() {
         _editingBodyProfile.value = false
