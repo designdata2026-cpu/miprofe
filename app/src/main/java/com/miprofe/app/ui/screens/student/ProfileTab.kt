@@ -123,10 +123,11 @@ private fun StudentProfileEditor(
             }
         }
         HorizontalDivider(color = MiProfeBorder.copy(alpha = 0.6f))
+        ZonePicker(selected = selectedLocation.barrio, onSelected = { selectedLocation = it })
         LocationPickerField(
             location = selectedLocation,
-            label = "Ubicación donde vives / entrenas",
-            onLocationSelected = { selectedLocation = it }
+            label = "Punto exacto (opcional, solo lo ves tú)",
+            onLocationSelected = { selectedLocation = selectedLocation.copy(latitud = it.latitud, longitud = it.longitud) }
         )
         Text(
             "Modalidad preferida",

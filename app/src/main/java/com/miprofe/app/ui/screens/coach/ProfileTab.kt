@@ -137,10 +137,11 @@ private fun CoachProfileEditor(
 
         HorizontalDivider(color = MiProfeBorder.copy(alpha = 0.6f))
 
+        ZonePicker(selected = baseLocation.barrio, onSelected = { baseLocation = it })
         LocationPickerField(
             location = baseLocation,
-            label = "Punto base / gimnasio sede en el mapa",
-            onLocationSelected = { baseLocation = it }
+            label = "Punto base exacto (opcional, solo lo ves tú)",
+            onLocationSelected = { baseLocation = baseLocation.copy(latitud = it.latitud, longitud = it.longitud) }
         )
 
         Text(

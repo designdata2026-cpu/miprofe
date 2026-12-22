@@ -65,6 +65,7 @@ import com.miprofe.app.ui.components.MiProfeSecondaryButton
 import com.miprofe.app.ui.components.MiProfeSlider
 import com.miprofe.app.ui.components.ScheduleMatrixPicker
 import com.miprofe.app.ui.components.SectionCard
+import com.miprofe.app.ui.components.ZonePicker
 import com.miprofe.app.ui.components.formatBodyStyle
 import com.miprofe.app.ui.components.parseBodyStyle
 import com.miprofe.app.ui.theme.MiProfeBorder
@@ -309,13 +310,15 @@ fun ProfileSetupScreen(
 
                         SectionCard(
                             title = "Ubicación",
-                            subtitle = "Usa tu GPS o toca tu sector en el mapa",
+                            subtitle = "Elige tu zona. El punto del mapa es opcional y solo lo ves tú",
                             showHeaderDivider = true
                         ) {
+                            ZonePicker(selected = ubicacion.barrio, onSelected = { ubicacion = it })
                             LocationPickerField(
                                 location = ubicacion,
                                 label = "Punto donde vives o entrenas",
-                                onLocationSelected = { ubicacion = it }
+                                // El mapa solo afina el punto; la zona pública sale de la lista.
+                                onLocationSelected = { ubicacion = ubicacion.copy(latitud = it.latitud, longitud = it.longitud) }
                             )
                         }
                     }
