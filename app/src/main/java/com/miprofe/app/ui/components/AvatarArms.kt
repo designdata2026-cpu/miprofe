@@ -12,8 +12,8 @@ import kotlin.math.hypot
 
 internal fun DrawScope.drawAvatarArms(p: AvatarPose) = with(p) {
     // 4. Brazo izquierdo (integrado al hombro, fuera de la cadera, con reloj deportivo)
-    drawLimbCapsule(leftShoulder, leftElbow, upperArmW * 0.96f, forearmW * 0.98f, SkinBase, SkinShadow)
-    drawLimbCapsule(leftElbow, leftWrist, forearmW * 0.98f, forearmW * 0.78f, SkinBase, SkinShadow)
+    drawLimbCapsule(leftShoulder, leftElbow, upperArmW * 0.96f, forearmW * 0.98f, skinBase, skinShadow)
+    drawLimbCapsule(leftElbow, leftWrist, forearmW * 0.98f, forearmW * 0.78f, skinBase, skinShadow)
     drawRoundRect(
         color = ShortsBase,
         topLeft = Offset(leftWrist.x - forearmW * 0.44f, leftWrist.y - 4f),
@@ -22,14 +22,14 @@ internal fun DrawScope.drawAvatarArms(p: AvatarPose) = with(p) {
     )
     drawCircle(color = MiProfeLime, radius = 1.8f, center = Offset(leftWrist.x, leftWrist.y - 1f))
     drawOval(
-        color = SkinBase,
+        color = skinBase,
         topLeft = Offset(leftWrist.x - forearmW * 0.42f, leftWrist.y + 1f),
         size = Size(forearmW * 0.84f, forearmW * 1.04f)
     )
 
     // 5. Brazo derecho (siempre separado del torso; en curl horizontal visible si lleva mancuerna)
-    drawLimbCapsule(rightShoulder, rightElbow, upperArmW * 0.98f, forearmW * 0.98f, SkinBase, SkinShadow)
-    drawLimbCapsule(rightElbow, rightWrist, forearmW * 0.98f, forearmW * 0.78f, SkinBase, SkinShadow)
+    drawLimbCapsule(rightShoulder, rightElbow, upperArmW * 0.98f, forearmW * 0.98f, skinBase, skinShadow)
+    drawLimbCapsule(rightElbow, rightWrist, forearmW * 0.98f, forearmW * 0.78f, skinBase, skinShadow)
 
     if (holdsDumbbell) {
         val gripHalf = 12f + athleticTone * 2.5f
@@ -63,10 +63,10 @@ internal fun DrawScope.drawAvatarArms(p: AvatarPose) = with(p) {
                 cap = StrokeCap.Round
             )
         }
-        drawCircle(color = SkinBase, radius = forearmW * 0.48f, center = rightWrist)
+        drawCircle(color = skinBase, radius = forearmW * 0.48f, center = rightWrist)
     } else {
         drawOval(
-            color = SkinBase,
+            color = skinBase,
             topLeft = Offset(rightWrist.x - forearmW * 0.42f, rightWrist.y + 1f),
             size = Size(forearmW * 0.84f, forearmW * 1.04f)
         )

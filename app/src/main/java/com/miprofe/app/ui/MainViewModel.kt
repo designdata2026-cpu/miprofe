@@ -38,7 +38,14 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
     fun openStep(step: String) { _editingStep.value = step }
     fun closeStep() { _editingStep.value = null }
 
-    fun openBodyProfileEditor() { _editingBodyProfile.value = true }
+    /** El editor se abre solo al terminar el cuestionario: ahí se puede saltar. */
+    var offeringAvatar = false
+        private set
+
+    fun openBodyProfileEditor() {
+        offeringAvatar = false
+        _editingBodyProfile.value = true
+    }
     fun closeBodyProfileEditor() { _editingBodyProfile.value = false }
 
     fun clearMessage() = repository.clearMessage()
@@ -78,7 +85,14 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
     }
 
     val saveSetupProgress = repository::saveSetupProgress
-    val saveStudentStep = repository::saveStudentStep
+    fun saveStudentStep(user: User, profile: StudentProfile, fields: Set<String>, progress: SetupProgress, finished: Boolean) {
+        val firstTime = user.perfilCompletado && repository.uiState.value.currentUser?.perfilCompletado == false
+        if (firstTime) {
+            offeringAvatar = true
+            _editingBodyProfile.value = true
+        }
+        repository.saveStudentStep(user, profile, fields, progress, finished)
+    }
     val saveHealth = repository::saveHealth
     val confirmAge = repository::confirmAge
     val declareUnderage = repository::declareUnderage

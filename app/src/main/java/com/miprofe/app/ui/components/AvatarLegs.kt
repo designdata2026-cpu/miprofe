@@ -36,7 +36,7 @@ internal fun DrawScope.drawAvatarLegs(p: AvatarPose) = with(p) {
         drawPath(
             path = calfPath,
             brush = Brush.horizontalGradient(
-                colors = if (side < 0) listOf(SkinShadow, SkinBase, SkinLight) else listOf(SkinLight, SkinBase, SkinShadow),
+                colors = if (side < 0) listOf(skinShadow, skinBase, skinLight) else listOf(skinLight, skinBase, skinShadow),
                 startX = kneeX - calfHalfW,
                 endX = kneeX + calfHalfW
             )
@@ -59,7 +59,7 @@ internal fun DrawScope.drawAvatarLegs(p: AvatarPose) = with(p) {
         )
 
         // Muslo (piel bajo el short/malla, solapa para no dejar huecos)
-        val shortsEndY = if (isFemale) (hipY + kneeY) * 0.50f else (hipY + kneeY) * 0.62f
+        val shortsEndY = (hipY + kneeY) * mix(0.62f, 0.50f)
         val exposedThighPath = Path().apply {
             moveTo(hipX - thighHalfW * 0.92f, shortsEndY - 4f)
             lineTo(kneeX - kneeHalfW * 0.94f, kneeY + 4f)
@@ -67,7 +67,7 @@ internal fun DrawScope.drawAvatarLegs(p: AvatarPose) = with(p) {
             lineTo(hipX + thighHalfW * 0.92f, shortsEndY - 4f)
             close()
         }
-        drawPath(path = exposedThighPath, color = SkinBase)
+        drawPath(path = exposedThighPath, color = skinBase)
 
         // Short / Malla deportiva
         val shortsLegPath = Path().apply {

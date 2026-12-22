@@ -7,8 +7,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import com.miprofe.app.ui.theme.MiProfeBlue
 import com.miprofe.app.ui.theme.MiProfeLime
 
 internal fun DrawScope.drawAvatarNeck(p: AvatarPose) = with(p) {
@@ -28,10 +26,10 @@ internal fun DrawScope.drawAvatarNeck(p: AvatarPose) = with(p) {
         )
         close()
     }
-    drawPath(path = neckPath, color = SkinBase)
+    drawPath(path = neckPath, color = skinBase)
     // Sombra suave bajo el mentón
     drawOval(
-        color = SkinShadow.copy(alpha = 0.45f),
+        color = skinShadow.copy(alpha = 0.45f),
         topLeft = Offset(centerX - neckHalfW * 0.96f, headCenterY + headRy * 0.64f),
         size = Size(neckHalfW * 1.92f, headRy * 0.42f)
     )
@@ -50,7 +48,7 @@ internal fun DrawScope.drawAvatarTorso(p: AvatarPose) = with(p) {
         )
         // Escote (más amplio y suave en mujer)
         quadraticTo(
-            centerX, shoulderY + (if (isFemale) 14f else 10f),
+            centerX, shoulderY + mix(10f, 14f),
             centerX + neckHalfW * 1.15f, shoulderY - 2f
         )
         // Cuello → hombro derecho
@@ -90,7 +88,7 @@ internal fun DrawScope.drawAvatarTorso(p: AvatarPose) = with(p) {
     drawPath(
         path = torsoPath,
         brush = Brush.verticalGradient(
-            colors = listOf(ShirtHighlight, MiProfeBlue, ShirtDark),
+            colors = listOf(shirtLight, shirt, shirtDark),
             startY = shoulderY - 4f,
             endY = torsoBottom + 8f
         )
@@ -99,7 +97,7 @@ internal fun DrawScope.drawAvatarTorso(p: AvatarPose) = with(p) {
     // Mangas cortas integradas siguiendo el eje hombro → codo (sin círculos flotantes)
     for ((sh, el) in listOf(leftShoulder to leftElbow, rightShoulder to rightElbow)) {
         val sleeveEnd = Offset(sh.x + (el.x - sh.x) * 0.44f, sh.y + (el.y - sh.y) * 0.44f)
-        drawLimbCapsule(sh, sleeveEnd, upperArmW * 1.08f, upperArmW * 1.06f, MiProfeBlue, ShirtDark)
+        drawLimbCapsule(sh, sleeveEnd, upperArmW * 1.08f, upperArmW * 1.06f, shirt, shirtDark)
     }
 
     // Detalle deportivo en la camiseta: franja lima + costura sutil de pecho/cintura
@@ -135,18 +133,6 @@ internal fun DrawScope.drawAvatarTorso(p: AvatarPose) = with(p) {
             end = Offset(centerX, waistY + torsoH * 0.12f),
             strokeWidth = 1.6f,
             cap = StrokeCap.Round
-        )
-    } else if (softness > 0.28f) {
-        // Pliegue curvo natural del abdomen en complexión estándar con sobrepeso
-        val bellyAlpha = ((softness - 0.25f) * 0.24f).coerceAtMost(0.22f)
-        drawArc(
-            color = Color.Black.copy(alpha = bellyAlpha),
-            startAngle = 20f,
-            sweepAngle = 140f,
-            useCenter = false,
-            topLeft = Offset(centerX - waistHalfW * 0.62f, waistY - 4f),
-            size = Size(waistHalfW * 1.24f, torsoH * 0.34f),
-            style = Stroke(width = 2f, cap = StrokeCap.Round)
         )
     }
 }

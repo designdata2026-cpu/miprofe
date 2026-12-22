@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.miprofe.app.domain.catalog.GymCatalogs
+import com.miprofe.app.domain.model.AvatarStyle
 import com.miprofe.app.ui.theme.MiProfeOnLime
 import com.miprofe.app.ui.theme.MiProfeLime
 import com.miprofe.app.ui.theme.MiProfeMono
@@ -75,17 +76,22 @@ fun formatBodyStyle(baseGender: String, isAthletic: Boolean): String {
     return if (isAthletic) "${base}_atletico" else base
 }
 
+/** El personaje de una cuenta que solo guardó `genero_cuerpo`, tal como se veía. */
+fun legacyAvatarStyle(generoCuerpo: String): AvatarStyle {
+    val (base, athletic) = parseBodyStyle(generoCuerpo)
+    return AvatarStyle(figura = base, pelo = if (base == "femenino") "largo" else "corto", colorPelo = "", atletico = athletic)
+}
+
 /**
  * Etiqueta legible del estilo de personaje para subtítulos y chips.
  */
-fun bodyStyleLabel(generoCuerpo: String): String {
-    val (base, athletic) = parseBodyStyle(generoCuerpo)
-    val figure = when (base) {
+fun bodyStyleLabel(style: AvatarStyle): String {
+    val figure = when (style.figura) {
         "femenino" -> "Mujer"
         "neutro" -> "Neutro"
         else -> "Hombre"
     }
-    return if (athletic) "$figure · Atlético" else "$figure · Estándar"
+    return if (style.atletico) "$figure · Atlético" else "$figure · Estándar"
 }
 
 /**
@@ -101,6 +107,8 @@ fun DynamicGymAvatar(
     pesoKg: Float?,
     estaturaCm: Int?,
     generoCuerpo: String,
+    avatar: AvatarStyle?,
+    figuraFija: Boolean,
     objetivo: String,
     fotoPerfilUri: String,
     modifier: Modifier = Modifier,
@@ -126,8 +134,9 @@ fun DynamicGymAvatar(
     }
 
     // Sin medidas se dibuja una figura media, pero no se muestra ningún número.
-    val peso = pesoKg ?: 72f
-    val estatura = estaturaCm ?: 172
+    // Con figura fija, el dibujo tampoco usa las medidas.
+    val peso = pesoKg.takeUnless { figuraFija } ?: 72f
+    val estatura = estaturaCm.takeUnless { figuraFija } ?: 172
     val years = edad ?: 25
     val bmi = peso / ((estatura / 100f).pow(2)).coerceAtLeast(1f)
 
@@ -138,8 +147,14 @@ fun DynamicGymAvatar(
         else -> "Senior"
     }
 
-    val (baseGender, isAthletic) = remember(generoCuerpo) { parseBodyStyle(generoCuerpo) }
-    val isFemale = baseGender == "femenino"
+    val style = avatar ?: legacyAvatarStyle(generoCuerpo)
+    val isAthletic = style.atletico
+    val fem = when (style.figura) {
+        "femenino" -> 1f
+        // Un "neutro" de antes de las opciones se sigue viendo como se veía.
+        "neutro" -> if (avatar == null) 0f else 0.5f
+        else -> 0f
+    }
     val isMuscular = isAthletic || objetivo == "hipertrofia" || objetivo == "fuerza_maxima" || objetivo == "fuerza"
     val isCardio = objetivo == "perdida_grasa" || objetivo == "acondicionamiento_funcional" || objetivo == "funcional"
 
@@ -210,7 +225,7 @@ fun DynamicGymAvatar(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = subtitle ?: listOf(bodyStyleLabel(generoCuerpo), GymCatalogs.objetivoLabel(objetivo))
+                                text = subtitle ?: listOf(bodyStyleLabel(style), GymCatalogs.objetivoLabel(objetivo))
                                     .filter { it.isNotBlank() }.joinToString(" · "),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFA1A1A6),
@@ -304,7 +319,8 @@ fun DynamicGymAvatar(
                         athleticTone = athleticTone,
                         ageF = ageF,
                         breath = breath,
-                        isFemale = isFemale,
+                        fem = fem,
+                        style = style,
                         isAthletic = isAthletic,
                         isMuscular = isMuscular,
                         isCardio = isCardio
@@ -352,7 +368,7 @@ fun DynamicGymAvatar(
 private fun DrawScope.drawGymCharacter(p: AvatarPose) {
     drawAvatarGround(p)
     drawAvatarShadow(p)
-    if (p.isFemale) drawAvatarBackHair(p)
+    drawAvatarBackHair(p)
     drawAvatarLegs(p)
     drawAvatarNeck(p)
     drawAvatarArms(p)

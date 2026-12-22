@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
                                     health = shown.health,
                                     progress = shown.setupProgress,
                                     singleStep = step,
-                                    onSave = viewModel.saveStudentStep,
+                                    onSave = viewModel::saveStudentStep,
                                     onSaveHealth = viewModel.saveHealth,
                                     onClose = viewModel::closeStep
                                 )
@@ -152,7 +152,8 @@ class MainActivity : ComponentActivity() {
                                     initialHorarios = initHorarios,
                                     onProgress = { step, answers -> viewModel.saveSetupProgress(step, answers) },
                                     onSaveAndContinue = { viewModel.saveProfileSetup(user.id, it) },
-                                    onCancel = if (user.perfilCompletado) viewModel::closeBodyProfileEditor else null
+                                    onCancel = if (user.perfilCompletado) viewModel::closeBodyProfileEditor else null,
+                                    cancelLabel = if (viewModel.offeringAvatar) "Saltar" else "Cancelar"
                                 )
                             } else {
                                 panelState.SaveableStateProvider("panel:${user.id}") {

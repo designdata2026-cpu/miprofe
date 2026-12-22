@@ -222,6 +222,9 @@ class MiProfeRepository(
             // Sin zona inventada: la elige en "Tu perfil".
             ubicacionBase = GeoLocation(barrio = "", ciudad = ""),
             anioNacimiento = anioNacimiento,
+            // Personaje básico: queda así si no lo personaliza.
+            generoCuerpo = "masculino",
+            avatar = AvatarStyle(),
             activo = true,
             perfilCompletado = false
         )
@@ -271,6 +274,8 @@ class MiProfeRepository(
             pesoKg = answers.pesoKg,
             estaturaCm = answers.estaturaCm,
             generoCuerpo = answers.generoCuerpo,
+            avatar = answers.avatar,
+            figuraFija = answers.figuraFija,
             ubicacionBase = answers.ubicacion,
             perfilCompletado = true
         )
@@ -356,7 +361,9 @@ class MiProfeRepository(
             fotoPerfilUri = answers.fotoPerfilUri,
             pesoKg = answers.pesoKg,
             estaturaCm = answers.estaturaCm,
-            generoCuerpo = answers.generoCuerpo
+            generoCuerpo = answers.generoCuerpo,
+            avatar = answers.avatar,
+            figuraFija = answers.figuraFija
         )
         applyOwn(updated, "Perfil guardado")
         scope.launch { persistOwnData(before, updated) }

@@ -60,6 +60,25 @@ object FirestoreMappers {
 
     // ---------- users ----------
 
+    private fun avatarToMap(a: AvatarStyle): Map<String, Any> = mapOf(
+        "figura" to a.figura, "piel" to a.piel, "pelo" to a.pelo,
+        "color_pelo" to a.colorPelo, "ropa" to a.ropa, "atletico" to a.atletico
+    )
+
+    private fun avatarFrom(data: Map<*, *>?): AvatarStyle? {
+        if (data == null) return null
+        val base = AvatarStyle()
+        fun text(key: String, default: String) = data[key] as? String ?: default
+        return AvatarStyle(
+            figura = text("figura", base.figura),
+            piel = text("piel", base.piel),
+            pelo = text("pelo", base.pelo),
+            colorPelo = text("color_pelo", base.colorPelo),
+            ropa = text("ropa", base.ropa),
+            atletico = data["atletico"] as? Boolean ?: base.atletico
+        )
+    }
+
     fun userToMap(user: User): Map<String, Any?> = mapOf(
         "id" to user.id,
         "nombre" to user.nombre,
@@ -71,7 +90,8 @@ object FirestoreMappers {
         "foto_perfil_uri" to user.fotoPerfilUri,
         "genero_cuerpo" to user.generoCuerpo,
         "perfil_completado" to user.perfilCompletado
-    )
+    ) +
+        listOfNotNull(user.avatar?.let { "avatar" to avatarToMap(it) })
 
     /**
      * [includeContact] e [includeBody] leen además los campos de antes de separar los datos,
@@ -109,6 +129,7 @@ object FirestoreMappers {
             pesoKg = if (includeBody) doc.getDouble("peso_kg")?.toFloat() else null,
             estaturaCm = if (includeBody) doc.getLong("estatura_cm")?.toInt() else null,
             generoCuerpo = doc.getString("genero_cuerpo") ?: "neutro",
+            avatar = avatarFrom(doc.get("avatar") as? Map<*, *>),
             perfilCompletado = doc.getBoolean("perfil_completado") ?: false
         )
     }
@@ -129,6 +150,7 @@ object FirestoreMappers {
             put("mayor_de_edad", true)
             user.pesoKg?.let { put("peso_kg", it) }
             user.estaturaCm?.let { put("estatura_cm", it) }
+            if (user.figuraFija) put("figura_fija", true)
             put("actualizado_en", nowSeconds())
         }
     }
@@ -136,7 +158,8 @@ object FirestoreMappers {
     fun User.withBody(data: Map<String, Any?>): User = copy(
         anioNacimiento = data.int("anio_nacimiento"),
         pesoKg = data.double("peso_kg")?.toFloat(),
-        estaturaCm = data.int("estatura_cm")
+        estaturaCm = data.int("estatura_cm"),
+        figuraFija = data["figura_fija"] as? Boolean ?: false
     )
 
     /** true si el punto es solo el centro de la zona: no hay nada privado que guardar. */
@@ -177,6 +200,8 @@ object FirestoreMappers {
                 answers.pesoKg?.let { put("peso_kg", it) }
                 answers.estaturaCm?.let { put("estatura_cm", it) }
                 put("genero", answers.generoCuerpo)
+                answers.avatar?.let { put("avatar", avatarToMap(it)) }
+                put("figura_fija", answers.figuraFija)
                 put("zona", answers.ubicacion.barrio)
                 put("latitud", answers.ubicacion.latitud)
                 put("longitud", answers.ubicacion.longitud)
@@ -198,6 +223,8 @@ object FirestoreMappers {
                 pesoKg = r.double("peso_kg")?.toFloat(),
                 estaturaCm = r.int("estatura_cm"),
                 generoCuerpo = r.string("genero") ?: "neutro",
+                avatar = avatarFrom(r["avatar"] as? Map<*, *>),
+                figuraFija = r["figura_fija"] as? Boolean ?: false,
                 ubicacion = GeoLocation(
                     latitud = r.double("latitud") ?: GeoLocation().latitud,
                     longitud = r.double("longitud") ?: GeoLocation().longitud,

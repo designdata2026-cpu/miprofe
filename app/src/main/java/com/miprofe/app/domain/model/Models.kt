@@ -119,10 +119,25 @@ data class User(
     val estaturaCm: Int? = null,
     val anioNacimiento: Int? = null,
     val generoCuerpo: String = "neutro", // masculino | femenino | neutro
+    /** null en cuentas anteriores: se dibujan según [generoCuerpo]. */
+    val avatar: AvatarStyle? = null,
+    /** Privada: el dibujo propio ignora las medidas. */
+    val figuraFija: Boolean = false,
     val perfilCompletado: Boolean = true
 ) {
     val edad: Int? get() = anioNacimiento?.let { java.time.Year.now().value - it }
 }
+
+/** Cómo se ve el personaje. Es público: no lleva peso, estatura ni nada derivado de ellos. */
+data class AvatarStyle(
+    val figura: String = "neutro", // masculino | femenino | neutro
+    val piel: String = "media",
+    val pelo: String = "corto", // rapado | corto | recogido | largo
+    /** Vacío en cuentas anteriores: el color sigue la edad. */
+    val colorPelo: String = "negro",
+    val ropa: String = "azul",
+    val atletico: Boolean = false
+)
 
 enum class AgeStatus { UNKNOWN, NEEDED, OK, UNDERAGE }
 
@@ -132,6 +147,8 @@ data class SetupAnswers(
     val pesoKg: Float?,
     val estaturaCm: Int?,
     val generoCuerpo: String,
+    val avatar: AvatarStyle? = null,
+    val figuraFija: Boolean = false,
     val ubicacion: GeoLocation,
     val objetivo: String,
     val especialidades: List<String>,

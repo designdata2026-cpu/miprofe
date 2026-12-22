@@ -41,6 +41,8 @@ internal fun LazyListScope.profileTab(
             estaturaCm = studentUser.estaturaCm,
             edad = studentUser.edad,
             generoCuerpo = studentUser.generoCuerpo,
+            avatar = studentUser.avatar,
+            figuraFija = studentUser.figuraFija,
             objetivo = profile.objetivo,
             fotoPerfilUri = studentUser.fotoPerfilUri,
             title = studentUser.nombre,

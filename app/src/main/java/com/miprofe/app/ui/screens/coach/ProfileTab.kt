@@ -48,6 +48,8 @@ internal fun LazyListScope.profileTab(
             estaturaCm = coachUser.estaturaCm,
             edad = coachUser.edad,
             generoCuerpo = coachUser.generoCuerpo,
+            avatar = coachUser.avatar,
+            figuraFija = coachUser.figuraFija,
             objetivo = profile.especialidades.firstOrNull() ?: "hipertrofia",
             fotoPerfilUri = coachUser.fotoPerfilUri,
             title = coachUser.nombre,

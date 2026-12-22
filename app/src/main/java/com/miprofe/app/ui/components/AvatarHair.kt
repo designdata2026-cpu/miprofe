@@ -2,16 +2,21 @@ package com.miprofe.app.ui.components
 
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import com.miprofe.app.ui.theme.MiProfeLime
 
 internal fun DrawScope.drawAvatarBackHair(p: AvatarPose) = with(p) {
     // 1. Cabello trasero femenino (coleta alta visible + melena larga bajo los hombros)
-    if (isFemale) {
+    if (pelo == "recogido") {
+        drawCircle(color = hairColor, radius = headRx * 0.46f, center = Offset(centerX, headCenterY - headRy * 1.08f))
+    }
+    if (pelo == "largo") {
         val ponyPath = Path().apply {
             moveTo(centerX + headRx * 0.45f, headCenterY - headRy * 0.68f)
             cubicTo(
@@ -49,7 +54,7 @@ internal fun DrawScope.drawAvatarBackHair(p: AvatarPose) = with(p) {
 
 internal fun DrawScope.drawAvatarTopHair(p: AvatarPose) = with(p) {
     // 9. Cabello superior bien asentado sobre la cabeza (diferenciado Mujer vs Hombre + canas y entradas)
-    if (isFemale) {
+    if (pelo == "largo" || pelo == "recogido") {
         val crownPath = Path().apply {
             moveTo(centerX - headRx * 1.12f, headCenterY + headRy * 0.28f)
             cubicTo(
@@ -100,8 +105,17 @@ internal fun DrawScope.drawAvatarTopHair(p: AvatarPose) = with(p) {
             )
             close()
         }
-        drawPath(path = maleHairPath, color = hairColor)
-        if (recede < 0.6f) {
+        val shaved = pelo == "rapado"
+        if (shaved) {
+            // Recortado al contorno de la cabeza: rapado no tiene volumen.
+            val head = Path().apply {
+                addOval(Rect(centerX - headRx, headCenterY - headRy, centerX + headRx, headCenterY + headRy))
+            }
+            clipPath(head) { drawPath(path = maleHairPath, color = hairColor.copy(alpha = 0.55f)) }
+        } else {
+            drawPath(path = maleHairPath, color = hairColor)
+        }
+        if (!shaved && recede < 0.6f) {
             drawArc(
                 color = hairShade.copy(alpha = 0.50f),
                 startAngle = 215f,

@@ -14,7 +14,7 @@ internal fun DrawScope.drawAvatarHead(p: AvatarPose) = with(p) {
     val earRx = headRx * 0.15f
     for (side in listOf(-1f, 1f)) {
         drawOval(
-            color = SkinBase,
+            color = skinBase,
             topLeft = Offset(centerX + side * headRx * 0.94f - earRx, headCenterY - earRy * 0.6f),
             size = Size(earRx * 2f, earRy * 2f)
         )
@@ -22,20 +22,20 @@ internal fun DrawScope.drawAvatarHead(p: AvatarPose) = with(p) {
 
     // 8. Cabeza (ovalada/mandíbula suave en mujer; mejillas más llenas con peso)
     drawOval(
-        color = SkinBase,
+        color = skinBase,
         topLeft = Offset(centerX - headRx, headCenterY - headRy),
         size = Size(headRx * 2f, headRy * 2f)
     )
     // Ligero brillo superior en la piel
     drawOval(
-        color = SkinLight.copy(alpha = 0.38f),
+        color = skinLight.copy(alpha = 0.38f),
         topLeft = Offset(centerX - headRx * 0.68f, headCenterY - headRy * 0.72f),
         size = Size(headRx * 1.36f, headRy * 0.96f)
     )
     // Rubor suave en mejillas
     for (side in listOf(-1f, 1f)) {
         drawOval(
-            color = CheekTint.copy(alpha = if (isFemale) 0.26f else 0.12f),
+            color = CheekTint.copy(alpha = mix(0.12f, 0.26f)),
             topLeft = Offset(centerX + side * headRx * 0.42f - headRx * 0.20f, headCenterY + headRy * 0.08f),
             size = Size(headRx * 0.40f, headRy * 0.22f)
         )
@@ -76,7 +76,7 @@ internal fun DrawScope.drawAvatarFace(p: AvatarPose) = with(p) {
 
     // Nariz minimalista
     drawArc(
-        color = SkinShadow,
+        color = skinShadow,
         startAngle = 30f,
         sweepAngle = 120f,
         useCenter = false,
@@ -98,7 +98,7 @@ internal fun DrawScope.drawAvatarFace(p: AvatarPose) = with(p) {
 
     // Arrugas y líneas de expresión a partir de ~38 años
     if (wrinkles > 0.02f) {
-        val ink = WrinkleInk.copy(alpha = 0.55f * wrinkles)
+        val ink = wrinkleInk.copy(alpha = 0.55f * wrinkles)
         drawLine(
             ink,
             Offset(centerX - headRx * 0.34f, headCenterY - headRy * 0.34f),

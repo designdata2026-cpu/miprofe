@@ -27,8 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,12 +49,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.domain.catalog.GymCatalogs
+import com.miprofe.app.domain.model.AvatarStyle
 import com.miprofe.app.domain.model.SetupAnswers
 import com.miprofe.app.domain.model.SetupProgress
 import com.miprofe.app.domain.model.TrainingModality
 import com.miprofe.app.domain.model.User
 import com.miprofe.app.domain.model.UserRole
 import com.miprofe.app.ui.components.AlertSeverity
+import com.miprofe.app.ui.components.AvatarEditor
 import com.miprofe.app.ui.components.BmiCard
 import com.miprofe.app.ui.components.DynamicGymAvatar
 import com.miprofe.app.ui.components.EmilEaseOut
@@ -69,7 +69,7 @@ import com.miprofe.app.ui.components.ScheduleMatrixPicker
 import com.miprofe.app.ui.components.SectionCard
 import com.miprofe.app.ui.components.ZonePicker
 import com.miprofe.app.ui.components.formatBodyStyle
-import com.miprofe.app.ui.components.parseBodyStyle
+import com.miprofe.app.ui.components.legacyAvatarStyle
 import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeCard
 import com.miprofe.app.ui.theme.MiProfeInk
@@ -104,7 +104,8 @@ fun ProfileSetupScreen(
     onSaveAndContinue: (SetupAnswers) -> Unit,
     // El alumno edita aquí solo foto, medidas y personaje.
     bodyOnly: Boolean = false,
-    onCancel: (() -> Unit)? = null
+    onCancel: (() -> Unit)? = null,
+    cancelLabel: String = "Cancelar"
 ) {
     val context = LocalContext.current
     // Si se cerró a medias, se retoma lo guardado; al editar un perfil ya completo, lo actual.
@@ -114,6 +115,8 @@ fun ProfileSetupScreen(
     var pesoKg by remember(user.id) { mutableStateOf(if (answers != null) answers.pesoKg else user.pesoKg) }
     var estaturaCm by remember(user.id) { mutableStateOf(if (answers != null) answers.estaturaCm else user.estaturaCm) }
     var generoCuerpo by remember(user.id) { mutableStateOf(answers?.generoCuerpo ?: user.generoCuerpo) }
+    var avatar by remember(user.id) { mutableStateOf(if (answers != null) answers.avatar else user.avatar) }
+    var figuraFija by remember(user.id) { mutableStateOf(answers?.figuraFija ?: user.figuraFija) }
     var ubicacion by remember(user.id) { mutableStateOf(answers?.ubicacion ?: user.ubicacionBase) }
     var objetivo by remember(user.id) { mutableStateOf(answers?.objetivo ?: initialObjetivo) }
     var especialidades by remember(user.id) {
@@ -157,6 +160,8 @@ fun ProfileSetupScreen(
         pesoKg = pesoKg,
         estaturaCm = estaturaCm,
         generoCuerpo = generoCuerpo,
+        avatar = avatar,
+        figuraFija = figuraFija,
         ubicacion = ubicacion,
         objetivo = objetivo,
         especialidades = especialidades.toList().ifEmpty { listOf("hipertrofia") },
@@ -231,11 +236,18 @@ fun ProfileSetupScreen(
                         edad = user.edad,
                         anioNacimiento = user.anioNacimiento,
                         generoCuerpo = generoCuerpo,
+                        avatar = avatar,
+                        figuraFija = figuraFija,
                         objetivo = objetivo,
                         fotoUri = fotoUri,
                         onPesoChange = { pesoKg = it },
                         onEstaturaChange = { estaturaCm = it },
-                        onGeneroChange = { generoCuerpo = it },
+                        onStyleChange = {
+                            avatar = it
+                            // Copia para versiones de la app que solo leen genero_cuerpo.
+                            generoCuerpo = formatBodyStyle(it.figura, it.atletico)
+                        },
+                        onFiguraFijaChange = { figuraFija = it },
                         onPickPhoto = {
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -357,7 +369,7 @@ fun ProfileSetupScreen(
                 )
             } else if (onCancel != null) {
                 MiProfeSecondaryButton(
-                    text = "Cancelar",
+                    text = cancelLabel,
                     onClick = onCancel,
                     height = 50.dp,
                     modifier = Modifier.weight(1f)
@@ -393,11 +405,14 @@ private fun BodyStep(
     edad: Int?,
     anioNacimiento: Int?,
     generoCuerpo: String,
+    avatar: AvatarStyle?,
+    figuraFija: Boolean,
     objetivo: String,
     fotoUri: String,
     onPesoChange: (Float) -> Unit,
     onEstaturaChange: (Int) -> Unit,
-    onGeneroChange: (String) -> Unit,
+    onStyleChange: (AvatarStyle) -> Unit,
+    onFiguraFijaChange: (Boolean) -> Unit,
     onPickPhoto: () -> Unit
 ) {
     Row(
@@ -410,6 +425,8 @@ private fun BodyStep(
             estaturaCm = estaturaCm,
             edad = edad,
             generoCuerpo = generoCuerpo,
+            avatar = avatar,
+            figuraFija = figuraFija,
             objetivo = objetivo,
             fotoPerfilUri = fotoUri,
             compact = true,
@@ -466,69 +483,7 @@ private fun BodyStep(
 
     BmiCard(pesoKg, estaturaCm, anioNacimiento, objetivo)
 
-    val (selectedBase, isAthletic) = remember(generoCuerpo) { parseBodyStyle(generoCuerpo) }
-
-    SectionCard(
-        title = "Estilo de personaje",
-        subtitle = "Combina figura y complexión"
-    ) {
-        FieldLabel("Figura")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                "masculino" to "Hombre",
-                "femenino" to "Mujer"
-            ).forEach { (key, label) ->
-                val selected = selectedBase == key
-                FilterChip(
-                    selected = selected,
-                    onClick = { onGeneroChange(formatBodyStyle(key, isAthletic)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = { Text(label) },
-                    modifier = Modifier.semantics {
-                        contentDescription = "Figura $label"
-                        stateDescription = if (selected) "Seleccionado" else "No seleccionado"
-                    }
-                )
-            }
-        }
-
-        FieldLabel("Complexión")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                false to "Estándar",
-                true to "Atlético"
-            ).forEach { (athleticFlag, label) ->
-                val selected = isAthletic == athleticFlag
-                FilterChip(
-                    selected = selected,
-                    onClick = {
-                        val nextBase = if (selectedBase == "neutro" && !athleticFlag) "masculino" else selectedBase
-                        onGeneroChange(formatBodyStyle(nextBase, athleticFlag))
-                    },
-                    leadingIcon = if (athleticFlag) {
-                        {
-                            Icon(
-                                imageVector = Icons.Default.FitnessCenter,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    } else null,
-                    label = { Text(label) },
-                    modifier = Modifier.semantics {
-                        contentDescription = "Complexión $label"
-                        stateDescription = if (selected) "Seleccionado" else "No seleccionado"
-                    }
-                )
-            }
-        }
-    }
+    AvatarEditor(avatar ?: legacyAvatarStyle(generoCuerpo), figuraFija, onStyleChange, onFiguraFijaChange)
 }
 
 @Composable
