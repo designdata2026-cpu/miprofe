@@ -30,10 +30,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -99,7 +103,7 @@ fun bodyStyleLabel(style: AvatarStyle): String {
  * - Peso (IMC sin zona muerta ni tope temprano): escala hombros, pecho, brazos, antebrazos,
  *   cintura, abdomen, cadera, muslos, pantorrillas, cuello, rostro y postura de apoyo.
  * - Edad: proporciones juveniles, canas, entradas (en hombre), arrugas y leve encorvamiento.
- * - Estatura: altura total contra la regla lateral.
+ * - Estatura: altura total de la figura.
  * - Estilo: Hombre / Mujer con rasgos y cabello propios, combinables con complexión Atlética.
  */
 @Composable
@@ -179,7 +183,7 @@ fun DynamicGymAvatar(
             context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
         ) == 0f
     }
-    val breathAnim by infinite.animateFloat(
+    val breathAnim = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -188,8 +192,6 @@ fun DynamicGymAvatar(
         ),
         label = "avatar_breath"
     )
-    val breath = if (reduceMotion) 0f else breathAnim
-
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
@@ -310,21 +312,28 @@ fun DynamicGymAvatar(
                 contentAlignment = Alignment.BottomCenter
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawGymCharacter(AvatarPose(
-                        w = size.width,
-                        h = size.height,
-                        heightFactor = heightFactor,
-                        mass = mass,
-                        softness = softness,
-                        athleticTone = athleticTone,
-                        ageF = ageF,
-                        breath = breath,
-                        fem = fem,
-                        style = style,
-                        isAthletic = isAthletic,
-                        isMuscular = isMuscular,
-                        isCardio = isCardio
-                    ))
+                    // Se lee aquí para que la respiración solo vuelva a dibujar, sin recomponer.
+                    val breath = if (reduceMotion) 0f else breathAnim.value
+                    val holdsDumbbell = isMuscular || isCardio
+                    drawGymCharacter(
+                        AvatarPose(
+                            heightFactor = heightFactor,
+                            mass = mass,
+                            softness = softness,
+                            tone = athleticTone,
+                            ageF = ageF,
+                            fem = fem,
+                            style = style,
+                            isAthletic = isAthletic,
+                            holdsDumbbell = holdsDumbbell,
+                            angles = if (holdsDumbbell) {
+                                floatArrayOf(15f, 4f, 20f, 138f + breath * 4f)
+                            } else {
+                                floatArrayOf(15f, 6f, 15f, 6f)
+                            }
+                        ),
+                        breath
+                    )
                 }
             }
 
@@ -365,17 +374,28 @@ fun DynamicGymAvatar(
     }
 }
 
-private fun DrawScope.drawGymCharacter(p: AvatarPose) {
-    drawAvatarGround(p)
-    drawAvatarShadow(p)
-    drawAvatarBackHair(p)
-    drawAvatarLegs(p)
-    drawAvatarNeck(p)
-    drawAvatarArms(p)
-    drawAvatarTorso(p)
-    drawAvatarHead(p)
-    drawAvatarTopHair(p)
-    drawAvatarFace(p)
+private fun DrawScope.drawGymCharacter(p: AvatarPose, breath: Float) {
+    // El cuadro de diseño se ajusta entero al lienzo, sin deformarse.
+    val fit = minOf(size.width / AvatarBoxWidth, size.height / AvatarBoxHeight)
+    withTransform({
+        translate((size.width - AvatarBoxWidth * fit) / 2f, (size.height - AvatarBoxHeight * fit) / 2f)
+        scale(fit, fit, Offset.Zero)
+        translate(-AvatarBoxLeft, -AvatarBoxTop)
+    }) {
+        drawAvatarShadow(p)
+        drawAvatarLegs(p)
+        translate(top = -p.u(0.006f) * breath) {
+            rotate(p.headTilt, p.headPivot) { drawAvatarBackHair(p) }
+            drawAvatarNeck(p)
+            drawAvatarTorso(p)
+            drawAvatarArms(p)
+            rotate(p.headTilt, p.headPivot) {
+                drawAvatarHead(p)
+                drawAvatarFace(p)
+                drawAvatarTopHair(p)
+            }
+        }
+    }
 }
 
 @Composable

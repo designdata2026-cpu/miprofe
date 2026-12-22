@@ -7,105 +7,131 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import com.miprofe.app.ui.theme.MiProfeLime
-import kotlin.math.hypot
+import kotlin.math.cos
+import kotlin.math.sin
+
+private val PlateOuter = Color(0xFF3A3F4A)
+private val PlateInner = Color(0xFF4A505D)
 
 internal fun DrawScope.drawAvatarArms(p: AvatarPose) = with(p) {
-    // 4. Brazo izquierdo (integrado al hombro, fuera de la cadera, con reloj deportivo)
-    drawLimbCapsule(leftShoulder, leftElbow, upperArmW * 0.96f, forearmW * 0.98f, skinBase, skinShadow)
-    drawLimbCapsule(leftElbow, leftWrist, forearmW * 0.98f, forearmW * 0.78f, skinBase, skinShadow)
-    drawRoundRect(
-        color = ShortsBase,
-        topLeft = Offset(leftWrist.x - forearmW * 0.44f, leftWrist.y - 4f),
-        size = Size(forearmW * 0.88f, 6f),
-        cornerRadius = CornerRadius(2f, 2f)
-    )
-    drawCircle(color = MiProfeLime, radius = 1.8f, center = Offset(leftWrist.x, leftWrist.y - 1f))
-    drawOval(
-        color = skinBase,
-        topLeft = Offset(leftWrist.x - forearmW * 0.42f, leftWrist.y + 1f),
-        size = Size(forearmW * 0.84f, forearmW * 1.04f)
-    )
+    // Los brazos se separan un poco cuando el tronco es más ancho.
+    val spread = mass * 9f + softness * 4f
+    fun open(a: Float) = if (a > 0f && a < 60f) a + spread else a
+    drawArm(p, -1f, open(angles[0]), angles[1], dumbbell = false)
+    drawArm(p, 1f, open(angles[2]), angles[3], dumbbell = holdsDumbbell)
+}
 
-    // 5. Brazo derecho (siempre separado del torso; en curl horizontal visible si lleva mancuerna)
-    drawLimbCapsule(rightShoulder, rightElbow, upperArmW * 0.98f, forearmW * 0.98f, skinBase, skinShadow)
-    drawLimbCapsule(rightElbow, rightWrist, forearmW * 0.98f, forearmW * 0.78f, skinBase, skinShadow)
+/** Dirección de un miembro; 0° apunta abajo y crece hacia afuera. */
+private fun direction(side: Float, degrees: Float): Offset {
+    val r = Math.toRadians(degrees.toDouble())
+    return Offset(side * sin(r).toFloat(), cos(r).toFloat())
+}
 
-    if (holdsDumbbell) {
-        val gripHalf = 12f + athleticTone * 2.5f
-        val barY = rightWrist.y
-        drawLine(
-            color = DumbbellMetal,
-            start = Offset(rightWrist.x - gripHalf, barY),
-            end = Offset(rightWrist.x + gripHalf, barY),
-            strokeWidth = 4.6f,
-            cap = StrokeCap.Round
-        )
-        for (endSide in listOf(-1f, 1f)) {
-            val px = rightWrist.x + endSide * gripHalf
-            drawRoundRect(
-                color = PlateDark,
-                topLeft = Offset(px - 4.5f, barY - 9.5f),
-                size = Size(9f, 19f),
-                cornerRadius = CornerRadius(3f, 3f)
-            )
-            drawRoundRect(
-                color = PlateAccent,
-                topLeft = Offset(px - 2.5f, barY - 7.5f),
-                size = Size(5f, 15f),
-                cornerRadius = CornerRadius(2f, 2f)
-            )
-            drawLine(
-                color = MiProfeLime.copy(alpha = 0.85f),
-                start = Offset(px, barY - 5f),
-                end = Offset(px, barY + 5f),
-                strokeWidth = 1.4f,
-                cap = StrokeCap.Round
-            )
+/** Sombra por el lado derecho del dibujo, según hacia dónde apunte el miembro. */
+private fun shade(axis: List<Joint>, down: Boolean) = limb(axis.map {
+    if (down) Joint(it.x, it.y, -it.right * 0.30f, it.right) else Joint(it.x, it.y, it.left, -it.left * 0.30f)
+})
+
+private fun DrawScope.drawArm(p: AvatarPose, side: Float, upper: Float, lower: Float, dumbbell: Boolean) = with(p) {
+    val shoulder = Offset(centerX + side * u(shoulderF - .026f - mass * .006f), y(.795f - .030f))
+    val upperLen = u(.150f)
+    val lowerLen = u(.132f)
+    val d1 = direction(side, upper)
+    val d2 = direction(side, lower)
+    val elbow = shoulder + d1 * upperLen
+    val wrist = elbow + d2 * lowerLen
+    fun joint(at: Offset, left: Float, right: Float = left) = Joint(at.x, at.y, u(left), u(right))
+    fun at(k: Float, w: Float) = joint(shoulder + d1 * (upperLen * k), w)
+    fun af(k: Float, w: Float) = joint(elbow + d2 * (lowerLen * k), w)
+
+    val bicep = tone * .004f
+    val arm = listOf(
+        at(-.02f, upperArmF),
+        at(.35f, upperArmF * 1.08f + bicep),
+        joint(shoulder + d1 * (upperLen * .62f), upperArmF * 1.02f + bicep, upperArmF * 1.04f + bicep),
+        at(.90f, forearmF * 1.05f),
+        at(1f, forearmF)
+    )
+    drawPath(limb(arm), skinBase)
+    drawCircle(skinBase, u(forearmF), elbow)
+    drawPath(shade(arm, d1.y >= 0f), skinShadow.copy(alpha = .6f))
+
+    // Antebrazo y mano
+    val forearm = listOf(af(0f, forearmF), af(.28f, forearmF * 1.16f), af(.62f, forearmF * .92f), af(1.02f, forearmF * .68f))
+    drawPath(limb(forearm), skinBase)
+    drawCircle(skinBase, u(forearmF), elbow)
+    drawPath(shade(forearm, d2.y >= 0f), skinShadow.copy(alpha = .6f))
+    drawHand(p, wrist, -side * lower, side, dumbbell)
+    if (side < 0) {
+        // Reloj
+        val center = elbow + d2 * (lowerLen * .90f)
+        val half = Offset(d2.y, -d2.x) * u(forearmF * .80f)
+        line(Path().apply {
+            moveTo(center.x - half.x, center.y - half.y)
+            lineTo(center.x + half.x, center.y + half.y)
+        }, ShortsBase, u(.013f), StrokeCap.Butt)
+        drawCircle(MiProfeLime, u(.0085f), center)
+    }
+
+    // Manga con caída y dobladillo
+    val cloth = listOf(
+        at(0f, upperArmF * 1.02f), at(.14f, upperArmF * 1.20f + .002f),
+        at(.34f, upperArmF * 1.30f + .004f), at(.54f, upperArmF * 1.24f + .006f)
+    )
+    drawPath(limb(cloth), shirt)
+    drawCircle(shirt, u(upperArmF * 1.02f), Offset(cloth[0].x, cloth[0].y))
+    drawPath(shade(cloth.drop(1), d1.y >= 0f), shirtDark.copy(alpha = .62f))
+    val hem = shoulder + d1 * (upperLen * .50f)
+    val half = Offset(-d1.y, d1.x) * u(upperArmF * 1.20f + .005f)
+    line(Path().apply {
+        moveTo(hem.x + half.x, hem.y + half.y)
+        quadraticTo(hem.x + d1.x * u(.012f), hem.y + d1.y * u(.012f), hem.x - half.x, hem.y - half.y)
+    }, shirtDark, u(.006f))
+}
+
+private fun DrawScope.drawHand(p: AvatarPose, wrist: Offset, degrees: Float, side: Float, dumbbell: Boolean) = with(p) {
+    val scale = 1f + mass * .12f + tone * .05f - fem * .06f
+    // x positiva hacia el cuerpo (pulgar); las fracciones son de la altura.
+    fun pts(vararg v: Float) = List(v.size / 2) { Offset(v[it * 2] * -side * u(scale), v[it * 2 + 1] * u(scale)) }
+    fun crease(vararg v: Float) = line(curve(pts(*v)), skinShadow, u(.0035f))
+
+    withTransform({
+        translate(wrist.x, wrist.y)
+        rotate(degrees, Offset.Zero)
+    }) {
+        if (dumbbell) {
+            drawDumbbell(p)
+            drawPath(curve(pts(-.011f, -.007f, -.0195f, .006f, -.0205f, .022f, -.012f, .034f, .004f, .036f, .0165f, .028f, .0185f, .012f, .011f, -.007f), closed = true), skinBase)
+            crease(-.0105f, .019f, -.0105f, .033f)
+            crease(-.002f, .019f, -.002f, .035f)
+            crease(.0065f, .019f, .0065f, .033f)
+            line(curve(pts(.017f, .010f, .006f, .0165f, -.008f, .0155f)), skinLight, u(.0105f))
+            line(curve(pts(.014f, .018f, .004f, .0225f, -.010f, .021f)), skinShadow, u(.003f))
+        } else {
+            drawPath(curve(pts(-.010f, -.006f, -.0165f, .010f, -.0165f, .028f, -.011f, .046f, -.001f, .052f, .009f, .046f, .0125f, .030f, .013f, .012f, .010f, -.006f), closed = true), skinBase)
+            drawPath(curve(pts(.006f, 0f, .016f, .010f, .021f, .024f, .018f, .033f, .011f, .028f, .007f, .018f), closed = true), skinBase)
+            crease(-.006f, .030f, -.005f, .047f)
+            crease(.003f, .030f, .004f, .046f)
+            crease(.010f, .015f, .0115f, .026f)
         }
-        drawCircle(color = skinBase, radius = forearmW * 0.48f, center = rightWrist)
-    } else {
-        drawOval(
-            color = skinBase,
-            topLeft = Offset(rightWrist.x - forearmW * 0.42f, rightWrist.y + 1f),
-            size = Size(forearmW * 0.84f, forearmW * 1.04f)
-        )
     }
 }
 
-/** Dibuja un segmento de extremidad contorneado (más ancho en la base y más estrecho en la articulación). */
-internal fun DrawScope.drawLimbCapsule(
-    start: Offset,
-    end: Offset,
-    startWidth: Float,
-    endWidth: Float,
-    fillColor: Color,
-    shadowColor: Color
-) {
-    val dx = end.x - start.x
-    val dy = end.y - start.y
-    val len = hypot(dx, dy).coerceAtLeast(1f)
-    val nx = -dy / len
-    val ny = dx / len
-    val r1 = startWidth * 0.5f
-    val r2 = endWidth * 0.5f
-
-    val path = Path().apply {
-        moveTo(start.x + nx * r1, start.y + ny * r1)
-        lineTo(end.x + nx * r2, end.y + ny * r2)
-        lineTo(end.x - nx * r2, end.y - ny * r2)
-        lineTo(start.x - nx * r1, start.y - ny * r1)
-        close()
-    }
-    drawPath(path = path, color = fillColor)
-    drawCircle(color = fillColor, radius = r1, center = start)
-    drawCircle(color = fillColor, radius = r2, center = end)
-    // Sombra sutil en un borde para dar volumen
-    drawLine(
-        color = shadowColor.copy(alpha = 0.28f),
-        start = Offset(start.x + nx * r1 * 0.72f, start.y + ny * r1 * 0.72f),
-        end = Offset(end.x + nx * r2 * 0.72f, end.y + ny * r2 * 0.72f),
-        strokeWidth = (minOf(startWidth, endWidth) * 0.20f).coerceAtLeast(1.2f),
-        cap = StrokeCap.Round
+private fun DrawScope.drawDumbbell(p: AvatarPose) = with(p) {
+    val axis = u(.014f)
+    line(Path().apply {
+        moveTo(-u(.058f), axis)
+        lineTo(u(.058f), axis)
+    }, DumbbellMetal, u(.014f))
+    fun block(x: Float, height: Float, color: Color, radius: Float) = drawRoundRect(
+        color, Offset(u(x), axis - u(height) / 2f), Size(u(.017f), u(height)), CornerRadius(u(radius))
     )
+    block(-.066f, .060f, PlateOuter, .006f)
+    block(-.050f, .074f, PlateInner, .006f)
+    block(.049f, .060f, PlateOuter, .006f)
+    block(.033f, .074f, PlateInner, .006f)
+    block(-.050f, .012f, MiProfeLime, 0f)
+    block(.033f, .012f, MiProfeLime, 0f)
 }

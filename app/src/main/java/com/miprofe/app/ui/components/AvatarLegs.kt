@@ -1,152 +1,120 @@
 package com.miprofe.app.ui.components
 
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import com.miprofe.app.ui.theme.MiProfeLime
 
+// Alturas como fracción de la figura: cadera, rodilla y tobillo.
+private const val HipH = 0.505f
+private const val KneeH = 0.262f
+private const val AnkleH = 0.058f
+
+private val Sock = Color(0xFFF1F1F3)
+private val SockShade = Color(0xFFCDD0D6)
+private val Shoe = Color(0xFF34363D)
+private val Sole = Color(0xFFF4F4F5)
+private val SoleLine = Color(0xFFC3C6CE)
+
 internal fun DrawScope.drawAvatarLegs(p: AvatarPose) = with(p) {
-    // 2. Piernas anatómicas contorneadas (muslos, shorts/mallas, rodillas, pantorrillas, calcetines, zapatillas)
-    for (side in listOf(-1f, 1f)) {
-        val hipX = centerX + side * stanceHalfW * 0.94f
-        val kneeX = centerX + side * stanceHalfW * 1.00f
-        val ankleX = centerX + side * stanceHalfW * 1.04f
+    drawLeg(p, -1f)
+    drawLeg(p, 1f)
+    drawShorts(p)
+}
 
-        // Pantorrilla (piel)
-        val calfPath = Path().apply {
-            moveTo(kneeX - kneeHalfW * 0.88f, kneeY - 2f)
-            cubicTo(
-                kneeX - calfHalfW * 1.18f, (kneeY + ankleY) * 0.44f,
-                ankleX - calfHalfW * 0.96f, (kneeY + ankleY) * 0.68f,
-                ankleX - ankleHalfW, ankleY
-            )
-            lineTo(ankleX + ankleHalfW, ankleY)
-            cubicTo(
-                ankleX + calfHalfW * 0.96f, (kneeY + ankleY) * 0.68f,
-                kneeX + calfHalfW * 1.18f, (kneeY + ankleY) * 0.44f,
-                kneeX + kneeHalfW * 0.88f, kneeY - 2f
-            )
-            close()
-        }
-        drawPath(
-            path = calfPath,
-            brush = Brush.horizontalGradient(
-                colors = if (side < 0) listOf(skinShadow, skinBase, skinLight) else listOf(skinLight, skinBase, skinShadow),
-                startX = kneeX - calfHalfW,
-                endX = kneeX + calfHalfW
-            )
-        )
+private fun DrawScope.drawLeg(p: AvatarPose, side: Float) = with(p) {
+    val extra = if (side > 0) 1f else 0f
+    val hipX = centerX + side * u(hipF * 0.5f)
+    val kneeX = centerX + side * u(hipF * 0.5f + 0.012f + extra * 0.008f)
+    val footX = centerX + side * u(hipF * 0.5f + 0.014f + extra * 0.014f)
+    fun thighX(t: Float) = hipX + (kneeX - hipX) * t
+    fun shinX(t: Float) = kneeX + (footX - kneeX) * t
+    fun thighY(t: Float) = y(HipH + (KneeH - HipH) * t)
+    fun shinY(t: Float) = y(KneeH + (AnkleH - KneeH) * t)
 
-        // Calcetín deportivo unido al tobillo y dentro de la zapatilla
-        val sockTopY = ankleY - (footY - ankleY) * 0.72f
-        val shoeTopY = groundY - 12f
-        drawRoundRect(
-            color = ShoeMidsole,
-            topLeft = Offset(ankleX - ankleHalfW * 1.02f, sockTopY),
-            size = Size(ankleHalfW * 2.04f, (shoeTopY - sockTopY + 5f).coerceAtLeast(8f)),
-            cornerRadius = CornerRadius(2.5f, 2.5f)
-        )
-        drawLine(
-            color = ShortsBase,
-            start = Offset(ankleX - ankleHalfW * 0.98f, sockTopY + 2.5f),
-            end = Offset(ankleX + ankleHalfW * 0.98f, sockTopY + 2.5f),
-            strokeWidth = 1.8f
-        )
+    // Lados externo e interno distintos: el gemelo sube más por fuera.
+    fun joint(x: Float, y: Float, outer: Float, inner: Float) =
+        if (side < 0) Joint(x, y, u(outer), u(inner)) else Joint(x, y, u(inner), u(outer))
 
-        // Muslo (piel bajo el short/malla, solapa para no dejar huecos)
-        val shortsEndY = (hipY + kneeY) * mix(0.62f, 0.50f)
-        val exposedThighPath = Path().apply {
-            moveTo(hipX - thighHalfW * 0.92f, shortsEndY - 4f)
-            lineTo(kneeX - kneeHalfW * 0.94f, kneeY + 4f)
-            lineTo(kneeX + kneeHalfW * 0.94f, kneeY + 4f)
-            lineTo(hipX + thighHalfW * 0.92f, shortsEndY - 4f)
-            close()
-        }
-        drawPath(path = exposedThighPath, color = skinBase)
+    val axis = listOf(
+        joint(thighX(0f), thighY(0f), thighF * 1.02f, thighF * 0.9f),
+        joint(thighX(0.4f), thighY(0.4f), thighF * 1.06f, thighF * 0.94f),
+        joint(thighX(0.8f), thighY(0.8f), thighF * 0.80f, thighF * 0.74f),
+        joint(thighX(1f), thighY(1f), calfF, calfF * 1.02f),
+        joint(shinX(0.16f), shinY(0.16f), calfF * 0.98f, calfF * 0.94f),
+        joint(shinX(0.38f), shinY(0.38f), calfF * 1.20f, calfF * 1.02f),
+        joint(shinX(0.62f), shinY(0.62f), calfF * 0.98f, calfF * 0.90f),
+        joint(shinX(0.88f), shinY(0.88f), calfF * 0.62f, calfF * 0.60f),
+        joint(shinX(1.05f), shinY(1.05f), calfF * 0.60f, calfF * 0.58f)
+    )
+    drawPath(limb(axis), skinBase)
+    drawPath(limb(axis.map { Joint(it.x, it.y, -it.right * 0.38f, it.right) }), skinShadow.copy(alpha = 0.55f))
+    line(Path().apply {
+        moveTo(kneeX - u(0.012f), thighY(1f) + u(0.012f))
+        relativeQuadraticTo(u(0.012f), u(0.008f), u(0.024f), 0f)
+    }, skinShadow, u(0.006f))
 
-        // Short / Malla deportiva
-        val shortsLegPath = Path().apply {
-            moveTo(hipX - thighHalfW * 1.04f, hipY - 2f)
-            cubicTo(
-                hipX - thighHalfW * 1.10f, (hipY + shortsEndY) * 0.5f,
-                hipX - thighHalfW * 0.98f, shortsEndY,
-                hipX - thighHalfW * 0.96f, shortsEndY
-            )
-            lineTo(hipX + thighHalfW * 0.96f, shortsEndY)
-            cubicTo(
-                hipX + thighHalfW * 0.98f, shortsEndY,
-                hipX + thighHalfW * 1.10f, (hipY + shortsEndY) * 0.5f,
-                hipX + thighHalfW * 1.04f, hipY - 2f
-            )
-            close()
-        }
-        drawPath(
-            path = shortsLegPath,
-            brush = Brush.horizontalGradient(
-                colors = listOf(ShortsBase, ShortsHighlight, ShortsBase),
-                startX = hipX - thighHalfW,
-                endX = hipX + thighHalfW
-            )
-        )
-        // Ribete lateral lima en el short
-        drawLine(
-            color = MiProfeLime.copy(alpha = 0.72f),
-            start = Offset(hipX + side * thighHalfW * 0.88f, hipY + 2f),
-            end = Offset(hipX + side * thighHalfW * 0.84f, shortsEndY - 2f),
-            strokeWidth = 2f,
-            cap = StrokeCap.Round
-        )
+    // Media
+    fun sock(t: Float, at: Float, left: Float, right: Float) = Joint(shinX(t), shinY(at), u(calfF * left), u(calfF * right))
+    drawPath(limb(listOf(sock(0.72f, 0.70f, 0.86f, 0.86f), sock(0.86f, 0.86f, 0.72f, 0.72f), sock(1.08f, 1.08f, 0.74f, 0.74f))), Sock)
+    drawPath(limb(listOf(sock(0.72f, 0.70f, -0.30f, 0.86f), sock(0.86f, 0.86f, -0.25f, 0.72f), sock(1.08f, 1.08f, -0.25f, 0.74f))), SockShade)
+    line(Path().apply {
+        moveTo(shinX(0.76f) - u(calfF * 0.80f), shinY(0.765f))
+        quadraticTo(shinX(0.76f), shinY(0.79f), shinX(0.76f) + u(calfF * 0.80f), shinY(0.765f))
+    }, MiProfeLime, u(0.0075f))
 
-        // Zapatilla deportiva firme en el suelo, proporcional al tobillo
-        val shoeLen = (ankleHalfW * 3.1f).coerceIn(22f, 40f)
-        val shoeStartX = if (side < 0) ankleX - shoeLen * 0.68f else ankleX - shoeLen * 0.32f
-        val shoePath = Path().apply {
-            moveTo(shoeStartX + 2f, groundY - 3.5f)
-            lineTo(shoeStartX + shoeLen - 2f, groundY - 3.5f)
-            cubicTo(
-                shoeStartX + shoeLen, groundY - 3.5f,
-                shoeStartX + shoeLen, groundY - 11f,
-                shoeStartX + shoeLen * (if (side > 0) 0.62f else 0.74f), groundY - 12f
-            )
-            lineTo(shoeStartX + shoeLen * (if (side < 0) 0.38f else 0.26f), groundY - 12f)
-            cubicTo(
-                shoeStartX, groundY - 11f,
-                shoeStartX, groundY - 3.5f,
-                shoeStartX + 2f, groundY - 3.5f
-            )
-            close()
-        }
-        drawPath(path = shoePath, color = Color(0xFF2B2D33))
-        drawRoundRect(
-            color = ShoeMidsole,
-            topLeft = Offset(shoeStartX, groundY - 4f),
-            size = Size(shoeLen, 4f),
-            cornerRadius = CornerRadius(2f, 2f)
-        )
-        drawRoundRect(
-            color = MiProfeLime,
-            topLeft = Offset(shoeStartX + shoeLen * 0.28f, groundY - 8.5f),
-            size = Size(shoeLen * 0.44f, 2.2f),
-            cornerRadius = CornerRadius(1.2f, 1.2f)
-        )
+    // Tenis en tres cuartos, punta hacia afuera.
+    val grow = 1f + mass * 0.16f
+    fun shoe(vararg points: Float) = List(points.size / 2) {
+        Offset(footX + side * u(points[it * 2] * grow), y(points[it * 2 + 1]))
     }
+    drawPath(curve(shoe(-.036f, .012f, -.038f, .036f, -.030f, .060f, -.006f, .054f, .022f, .062f, .036f, .050f, .062f, .040f, .088f, .030f, .097f, .012f, .05f, .006f, 0f, .006f), closed = true), Shoe)
+    drawPath(curve(shoe(.030f, .052f, .044f, .045f, .030f, .018f, .006f, .016f), closed = true), shirt)
+    drawPath(curve(shoe(-.040f, .016f, -.02f, .0165f, .04f, .0165f, .098f, .0175f, .102f, .006f, .088f, -.002f, .03f, -.003f, -.03f, -.003f, -.042f, .004f), closed = true), Sole)
+    line(curve(shoe(-.036f, .0035f, .03f, .0025f, .094f, .0045f)), SoleLine, u(0.004f))
+    for (k in 0..2) {
+        line(curve(shoe(.012f + k * .013f, .054f - k * .005f, .024f + k * .013f, .044f - k * .005f)), Sole, u(0.0045f))
+    }
+}
 
-    // Puente de cadera del short/malla
-    drawRoundRect(
-        color = ShortsBase,
-        topLeft = Offset(centerX - hipHalfW, hipY - 4f),
-        size = Size(hipHalfW * 2f, (crotchY - hipY + 8f).coerceAtLeast(10f)),
-        cornerRadius = CornerRadius(hipHalfW * 0.32f, hipHalfW * 0.32f)
-    )
-    drawRoundRect(
-        color = MiProfeLime.copy(alpha = 0.85f),
-        topLeft = Offset(centerX - hipHalfW * 0.96f, hipY - 4f),
-        size = Size(hipHalfW * 1.92f, 4.5f),
-        cornerRadius = CornerRadius(2.5f, 2.5f)
-    )
+private fun DrawScope.drawShorts(p: AvatarPose) = with(p) {
+    val hem = y(HipH + (KneeH - HipH) * mix(0.70f, 0.52f))
+    fun legX(side: Float) = centerX + side * u(hipF * 0.5f + 0.008f)
+    val legHalf = thighF * 1.13f
+    val width = u(hipF)
+    val top = y(HipH + 0.045f)
+    val outL = Offset(legX(-1f) - u(legHalf), hem - u(0.004f))
+    val inL = Offset(legX(-1f) + u(legHalf * 0.93f), hem + u(0.006f))
+    val inR = Offset(legX(1f) - u(legHalf * 0.93f), hem + u(0.006f))
+    val outR = Offset(legX(1f) + u(legHalf), hem - u(0.004f))
+    val crotch = Offset(centerX, hem - u(0.030f))
+
+    val shorts = Path().apply {
+        moveTo(centerX - width * 0.95f, top)
+        cubicTo(centerX - width * 1.10f, top + u(0.05f), outL.x - u(0.004f), outL.y - u(0.07f), outL.x, outL.y)
+        quadraticTo((outL.x + inL.x) / 2f, hem + u(0.016f), minOf(inL.x, centerX - 1f), inL.y)
+        quadraticTo(centerX - u(0.006f), crotch.y + u(0.012f), crotch.x, crotch.y)
+        quadraticTo(centerX + u(0.006f), crotch.y + u(0.012f), maxOf(inR.x, centerX + 1f), inR.y)
+        quadraticTo((outR.x + inR.x) / 2f, hem + u(0.016f), outR.x, outR.y)
+        cubicTo(outR.x + u(0.004f), outR.y - u(0.07f), centerX + width * 1.10f, top + u(0.05f), centerX + width * 0.95f, top)
+        close()
+    }
+    drawPath(shorts, ShortsBase)
+
+    clipPath(shorts) {
+        fun fold(side: Float, a: Float, b: Float, c: Float, d: Float) = limb(listOf(
+            Joint(legX(side), y(HipH), u(legHalf * a), u(legHalf * b)),
+            Joint(legX(side), hem + u(0.044f), u(legHalf * c), u(legHalf * d))
+        ))
+        drawPath(fold(-1f, 0.55f, 0.05f, 0.5f, 0f), ShortsHighlight.copy(alpha = 0.85f))
+        drawPath(fold(1f, 0.6f, -0.05f, 0.55f, -0.1f), ShortsHighlight.copy(alpha = 0.6f))
+        for (side in listOf(-1f, 1f)) {
+            line(Path().apply {
+                moveTo(centerX + side * width, y(HipH + 0.02f))
+                lineTo(legX(side) + side * u(legHalf * 0.93f), hem + u(0.02f))
+            }, MiProfeLime, u(0.012f))
+        }
+    }
 }

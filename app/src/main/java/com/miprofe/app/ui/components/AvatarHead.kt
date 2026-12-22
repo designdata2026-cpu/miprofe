@@ -1,115 +1,87 @@
 package com.miprofe.app.ui.components
 
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import com.miprofe.app.ui.theme.MiProfeOnLime
+import androidx.compose.ui.graphics.drawscope.clipPath
 
+private val CheekRed = Color(0xFFD9503A)
+private val LipFemale = Color(0xFFA8463F)
+private val LipDepth = Color(0xFF3A1712)
+private val BrowDepth = Color(0xFF231F20)
+
+/** Orejas y cara, con el pelo corto o rapado que queda pegado a la piel. */
 internal fun DrawScope.drawAvatarHead(p: AvatarPose) = with(p) {
-    // 7. Orejas
-    val earRy = headRy * 0.24f
-    val earRx = headRx * 0.15f
+    val r = headR
     for (side in listOf(-1f, 1f)) {
-        drawOval(
-            color = skinBase,
-            topLeft = Offset(centerX + side * headRx * 0.94f - earRx, headCenterY - earRy * 0.6f),
-            size = Size(earRx * 2f, earRy * 2f)
-        )
+        val ear = head(side * .82f, .06f)
+        oval(ear, r * .15f, r * .23f, skinBase)
+        if (side > 0) oval(ear.copy(x = ear.x + r * .03f, y = ear.y + r * .02f), r * .12f, r * .19f, skinShadow.copy(alpha = .6f))
+        line(curve(head(floatArrayOf(side * .86f, -.06f, side * .90f, .05f, side * .84f, .16f))), skinShadow, r * .045f)
     }
 
-    // 8. Cabeza (ovalada/mandíbula suave en mujer; mejillas más llenas con peso)
-    drawOval(
-        color = skinBase,
-        topLeft = Offset(centerX - headRx, headCenterY - headRy),
-        size = Size(headRx * 2f, headRy * 2f)
-    )
-    // Ligero brillo superior en la piel
-    drawOval(
-        color = skinLight.copy(alpha = 0.38f),
-        topLeft = Offset(centerX - headRx * 0.68f, headCenterY - headRy * 0.72f),
-        size = Size(headRx * 1.36f, headRy * 0.96f)
-    )
-    // Rubor suave en mejillas
-    for (side in listOf(-1f, 1f)) {
-        drawOval(
-            color = CheekTint.copy(alpha = mix(0.12f, 0.26f)),
-            topLeft = Offset(centerX + side * headRx * 0.42f - headRx * 0.20f, headCenterY + headRy * 0.08f),
-            size = Size(headRx * 0.40f, headRy * 0.22f)
-        )
+    val cheek = .78f + softness * .07f + mass * .02f
+    val jaw = mix(.60f, .50f) + softness * .13f + tone * mix(.04f, 0f)
+    val chin = mix(.27f, .20f) + softness * .05f
+    val face = curve(head(floatArrayOf(
+        0f, -1f, .46f, -.88f, .76f, -.48f, .81f, -.05f, cheek, .32f, jaw, .72f, chin, .965f, 0f, 1.0f,
+        -chin, .965f, -jaw, .72f, -cheek, .32f, -.81f, -.05f, -.76f, -.48f, -.46f, -.88f
+    )), closed = true)
+    drawPath(face, skinBase)
+
+    clipPath(face) {
+        fun area(vararg points: Float) = curve(head(points), closed = true)
+        drawPath(area(.44f, -1.1f, .60f, -.4f, .60f, .2f, .38f, .72f, .02f, 1.08f, 1.2f, 1.1f, 1.2f, -1f), skinShadow.copy(alpha = .42f))
+        val blush = blend(skinBase, CheekRed, .42f).copy(alpha = mix(.38f, .6f))
+        oval(head(-.46f, .36f), r * .20f, r * .13f, blush)
+        oval(head(.46f, .36f), r * .20f, r * .13f, blush)
+        if (pelo == "rapado") {
+            drawPath(area(
+                -1.0f, .06f, -1.1f, -1.2f, 1.1f, -1.2f, 1.0f, .06f, .77f, .04f, .70f, -.34f, .52f, -.56f - recede * .2f,
+                .2f, -.58f - recede * .26f, -.2f, -.58f - recede * .26f, -.52f, -.56f - recede * .2f, -.70f, -.34f, -.77f, .04f
+            ), hairColor.copy(alpha = .62f))
+        }
+        if (pelo == "corto") {
+            drawPath(area(-1.0f, .16f, -1.1f, -1f, 1.1f, -1f, 1.0f, .16f, .78f, .12f, .70f, -.3f, .60f, -.7f, -.60f, -.7f, -.70f, -.3f, -.78f, .12f), hairColor.copy(alpha = .72f))
+        }
     }
 }
 
 internal fun DrawScope.drawAvatarFace(p: AvatarPose) = with(p) {
-    // 10. Cejas, ojos con brillo, pestañas sutiles (mujer), nariz y sonrisa
-    val browY = headCenterY - headRy * 0.16f
-    val browStroke = if (isFemale) 1.9f else 2.6f
+    val r = headR
+    fun strand(vararg points: Float) = curve(head(points))
+    val eyeY = .03f
+    val brow = if (pelo == "rapado" || gray < .5f) blend(hairColor, BrowDepth, .25f) else hairColor
+
     for (side in listOf(-1f, 1f)) {
-        val bx = centerX + side * headRx * 0.34f
-        drawLine(
-            color = hairColor,
-            start = Offset(bx - headRx * 0.16f, browY + (if (isFemale) 1.2f else 0.4f)),
-            end = Offset(bx + headRx * 0.16f, browY + (if (isFemale && side > 0) 1.2f else 0f)),
-            strokeWidth = browStroke,
-            cap = StrokeCap.Round
-        )
-        val eyeX = centerX + side * headRx * 0.33f
-        val eyeY = headCenterY + headRy * 0.02f
-        val eyeR = (2.7f + youth * 0.6f)
+        val x = side * .33f
+        drawPath(curve(head(floatArrayOf(
+            side * .16f, -.285f, x, -.325f - fem * .02f, side * .51f, -.215f,
+            side * .34f, -.255f + fem * .012f, side * .17f, -.225f - fem * .01f
+        )), closed = true), brow)
+
+        val eye = head(x, eyeY)
+        val rx = r * (.082f + youth * .008f)
+        val ry = r * (.118f + youth * .010f)
+        oval(eye, rx, ry, FaceInk)
+        oval(eye.copy(x = eye.x - rx * .30f, y = eye.y - ry * .36f), rx * .36f, ry * .32f, Color.White)
         if (isFemale) {
-            // Arco de pestaña superior
-            drawArc(
-                color = MiProfeOnLime,
-                startAngle = 195f,
-                sweepAngle = 150f,
-                useCenter = false,
-                topLeft = Offset(eyeX - eyeR * 1.45f, eyeY - eyeR * 1.45f),
-                size = Size(eyeR * 2.9f, eyeR * 2.1f),
-                style = Stroke(width = 1.6f, cap = StrokeCap.Round)
-            )
+            line(strand(x - .135f, eyeY - .03f, x - .05f, eyeY - .135f, x + .06f, eyeY - .135f, x + .135f, eyeY - .03f), FaceInk, r * .045f)
+            line(strand(side * .455f, eyeY - .045f, side * .53f, eyeY - .115f), FaceInk, r * .042f)
         }
-        drawCircle(color = MiProfeOnLime, radius = eyeR, center = Offset(eyeX, eyeY))
-        drawCircle(color = Color.White, radius = eyeR * 0.36f, center = Offset(eyeX - eyeR * 0.32f, eyeY - eyeR * 0.32f))
     }
 
-    // Nariz minimalista
-    drawArc(
-        color = skinShadow,
-        startAngle = 30f,
-        sweepAngle = 120f,
-        useCenter = false,
-        topLeft = Offset(centerX - headRx * 0.12f, headCenterY + headRy * 0.14f),
-        size = Size(headRx * 0.24f, headRy * 0.16f),
-        style = Stroke(width = 1.7f, cap = StrokeCap.Round)
-    )
+    // Nariz y boca
+    line(strand(.02f, .16f, .085f, .29f, 0f, .335f, -.06f, .315f), skinInk.copy(alpha = .75f), r * .05f)
+    line(strand(-.23f, .52f, -.10f, .605f, .08f, .615f, .25f, .505f), if (isFemale) LipFemale else blend(skinInk, LipDepth, .45f), r * .062f)
+    line(strand(.25f, .505f, .285f, .485f), skinInk, r * .04f)
 
-    // Sonrisa
-    drawArc(
-        color = if (isFemale) Color(0xFFB35C5C) else MiProfeOnLime,
-        startAngle = 18f,
-        sweepAngle = 144f,
-        useCenter = false,
-        topLeft = Offset(centerX - headRx * 0.28f, headCenterY + headRy * 0.26f),
-        size = Size(headRx * 0.56f, headRy * 0.30f),
-        style = Stroke(width = 2.1f, cap = StrokeCap.Round)
-    )
-
-    // Arrugas y líneas de expresión a partir de ~38 años
-    if (wrinkles > 0.02f) {
-        val ink = wrinkleInk.copy(alpha = 0.55f * wrinkles)
-        drawLine(
-            ink,
-            Offset(centerX - headRx * 0.34f, headCenterY - headRy * 0.34f),
-            Offset(centerX + headRx * 0.34f, headCenterY - headRy * 0.34f),
-            1.4f,
-            StrokeCap.Round
-        )
-        for (s in listOf(-1f, 1f)) {
-            drawLine(ink, Offset(centerX + s * headRx * 0.54f, headCenterY - headRy * 0.04f), Offset(centerX + s * headRx * 0.72f, headCenterY - headRy * 0.14f), 1.6f, StrokeCap.Round)
-            drawLine(ink, Offset(centerX + s * headRx * 0.54f, headCenterY + headRy * 0.06f), Offset(centerX + s * headRx * 0.74f, headCenterY + headRy * 0.08f), 1.6f, StrokeCap.Round)
-            drawLine(ink, Offset(centerX + s * headRx * 0.40f, headCenterY + headRy * 0.28f), Offset(centerX + s * headRx * 0.52f, headCenterY + headRy * 0.54f), 1.6f, StrokeCap.Round)
+    if (wrinkles > .02f) {
+        val ink = skinInk.copy(alpha = .7f * wrinkles)
+        line(strand(-.30f, -.50f, 0f, -.54f, .30f, -.50f), ink, r * .03f)
+        for (side in listOf(-1f, 1f)) {
+            line(strand(side * .33f, .35f, side * .43f, .47f, side * .42f, .60f), ink, r * .035f)
+            line(strand(side * .56f, .02f, side * .68f, -.03f), ink, r * .03f)
+            line(strand(side * .56f, .08f, side * .68f, .10f), ink, r * .03f)
         }
     }
 }

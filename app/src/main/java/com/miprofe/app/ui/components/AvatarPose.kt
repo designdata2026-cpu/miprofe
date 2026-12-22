@@ -1,10 +1,16 @@
 package com.miprofe.app.ui.components
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import com.miprofe.app.domain.model.AvatarStyle
 import com.miprofe.app.ui.theme.MiProfeBlue
+import kotlin.math.hypot
 
 internal class SkinTone(val key: String, val label: String, val light: Color, val base: Color, val shadow: Color, val ink: Color)
 internal class HairTone(val key: String, val label: String, val color: Color, val shine: Color)
@@ -34,34 +40,42 @@ internal val ShirtColors = listOf(
     ShirtTone("gris", "Gris", Color(0xFF6B7280), Color(0xFF444A55), Color(0xFF8B93A1))
 )
 
-internal val CheekTint = Color(0xFFE08B78)
-internal val ShortsBase = Color(0xFF27282D)
+internal val FaceInk = Color(0xFF171717)
+internal val ShortsBase = Color(0xFF25262B)
 internal val ShortsHighlight = Color(0xFF3A3C43)
-internal val ShoeMidsole = Color(0xFFF1F1F3)
 internal val DumbbellMetal = Color(0xFFCBD2DC)
-internal val PlateDark = Color(0xFF1F242C)
-internal val PlateAccent = Color(0xFF0055D4)
 
-/** Medidas en píxeles de la figura para un lienzo y un instante de la animación. */
+/** Cuadro de diseño de la figura: x de 20 a 220, y de 14 a 258. */
+internal const val AvatarBoxLeft = 20f
+internal const val AvatarBoxTop = 14f
+internal const val AvatarBoxWidth = 200f
+internal const val AvatarBoxHeight = 244f
+
+/** Mezcla en sRGB; `lerp` de Compose mezcla en Oklab y daría otros tonos. */
+internal fun blend(a: Color, b: Color, t: Float) = Color(
+    a.red + (b.red - a.red) * t,
+    a.green + (b.green - a.green) * t,
+    a.blue + (b.blue - a.blue) * t
+)
+
+/** Medidas de la figura en unidades del cuadro de diseño; todo sale de `tall`, su altura. */
 internal class AvatarPose(
-    val w: Float,
-    val h: Float,
-    val heightFactor: Float,
+    heightFactor: Float,
     val mass: Float,
     val softness: Float,
-    val athleticTone: Float,
-    val ageF: Float,
-    val breath: Float,
+    val tone: Float,
+    ageF: Float,
     /** 0 figura de hombre, 1 de mujer, 0,5 neutra. */
     val fem: Float,
     style: AvatarStyle,
     val isAthletic: Boolean,
-    val isMuscular: Boolean,
-    val isCardio: Boolean
+    val holdsDumbbell: Boolean,
+    /** Brazo y antebrazo izquierdos, brazo y antebrazo derechos: grados desde abajo hacia afuera. */
+    val angles: FloatArray
 ) {
-    /** Rasgos propios de la figura de mujer (pestañas, cejas, labios). */
+    /** Rasgos propios de la figura de mujer (pestañas, labios). */
     val isFemale = fem == 1f
-    val pelo = style.pelo
+    val pelo = style.pelo.ifBlank { "corto" }
 
     fun mix(male: Float, female: Float) = male * (1f - fem) + female * fem
 
@@ -69,17 +83,12 @@ internal class AvatarPose(
     val skinLight = skinTone.light
     val skinBase = skinTone.base
     val skinShadow = skinTone.shadow
-    val wrinkleInk = skinTone.ink
+    val skinInk = skinTone.ink
 
     private val shirtTone = ShirtColors.firstOrNull { it.key == style.ropa } ?: ShirtColors[0]
     val shirt = shirtTone.base
     val shirtDark = shirtTone.dark
     val shirtLight = shirtTone.light
-
-    private val hairTone = HairColors.firstOrNull { it.key == style.colorPelo }
-    val centerX = w * 0.54f
-    val groundY = h * 0.90f
-    val breathLift = breath * 2.8f
 
     // Factores de edad: juventud (<25), canas (>35), arrugas (>38), leve encorvamiento (>45).
     val youth = (1f - ageF / 0.18f).coerceIn(0f, 1f)
@@ -87,84 +96,91 @@ internal class AvatarPose(
     val gray = ((ageF - 0.36f) / 0.48f).coerceIn(0f, 1f)
     val wrinkles = ((ageF - 0.42f) / 0.42f).coerceIn(0f, 1f)
     val recede = mix(((ageF - 0.46f) / 0.54f).coerceIn(0f, 1f), 0f)
-    val hairColor = hairTone?.color ?: lerp(HairColors[0].color, HairColors[4].color, gray)
-    val hairShade = hairTone?.shine ?: lerp(HairColors[0].shine, HairColors[4].shine, gray)
 
-    // Proporciones generales acotadas para que nunca se salga del lienzo incluso a 135 kg / 145 cm.
-    val bodyScaleH = (0.74f + heightFactor * 0.26f) * (1f - youth * 0.05f - elder * 0.03f)
-    val charH = h * 0.80f * bodyScaleH
-    val refW = minOf(w * 0.90f, h * 0.76f)
-    val maxHalfSpan = w * 0.34f
+    private val hairTone = HairColors.firstOrNull { it.key == style.colorPelo }
+    val hairColor = hairTone?.color ?: blend(HairColors[0].color, HairColors[4].color, gray)
+    val hairShade = hairTone?.shine ?: blend(HairColors[0].shine, HairColors[4].shine, gray)
 
-    val headRy = (refW * 0.095f) * (1f + youth * 0.09f)
-    val headRx = headRy * (0.90f + mass * 0.07f + softness * 0.09f)
+    val tall = 206f * (0.82f + heightFactor * 0.18f) * (1f - elder * 0.02f)
+    val centerX = 120f
+    val groundY = 246f
 
-    // Hombros siempre equilibrados con el torso para evitar efecto de "pera" o pads flotantes.
-    val shoulderHalfW = (
-        mix(refW * 0.158f, refW * 0.136f) +
-            mass * refW * (0.056f + athleticTone * 0.020f) +
-            softness * refW * 0.024f +
-            athleticTone * refW * mix(0.026f, 0.014f)
-        ).coerceAtMost(maxHalfSpan * 0.88f) * (1f - youth * 0.08f - elder * 0.04f)
+    /** Fracción de la altura convertida a unidades. */
+    fun u(f: Float) = tall * f
 
-    val chestHalfW = shoulderHalfW * mix(0.95f, 0.93f)
-    val waistHalfW = (
-        mix(refW * 0.112f, refW * 0.086f) +
-            mass * refW * (if (isAthletic) 0.032f else 0.062f) +
-            softness * refW * mix(0.062f, 0.050f) -
-            athleticTone * refW * 0.014f
-        ).coerceIn(refW * 0.072f, maxHalfSpan * 0.90f)
+    /** Altura sobre el suelo, como fracción, convertida a coordenada vertical. */
+    fun y(f: Float) = groundY - tall * f
 
-    val hipHalfW = (
-        mix(refW * 0.116f, refW * 0.128f) +
-            mass * refW * mix(0.052f, 0.062f) +
-            softness * refW * mix(0.026f, 0.036f) +
-            athleticTone * refW * mix(0.006f, 0.010f)
-        ).coerceAtMost(maxHalfSpan * 0.92f)
+    // Anchos (mitades), como fracción de la altura.
+    val shoulderF = mix(0.121f, 0.103f) + mass * 0.034f + tone * mix(0.017f, 0.007f) + softness * 0.006f
+    val waistF = mix(0.079f, 0.066f) + mass * 0.046f + softness * 0.040f - tone * 0.008f
+    val hipF = mix(0.084f, 0.094f) + mass * 0.042f + softness * 0.026f
+    val neckF = mix(0.029f, 0.023f) + mass * 0.010f + tone * 0.006f
+    val upperArmF = 0.0215f + mass * 0.0135f + tone * 0.0065f - fem * 0.002f
+    val forearmF = 0.018f + mass * 0.0095f + tone * 0.004f - fem * 0.002f
+    val thighF = 0.040f + mass * 0.026f + tone * 0.007f + fem * 0.003f
+    val calfF = 0.027f + mass * 0.015f + tone * 0.005f
 
-    val upperArmW = (refW * 0.046f + mass * refW * 0.030f + athleticTone * refW * 0.014f).coerceAtMost(refW * 0.098f)
-    val forearmW = (refW * 0.036f + mass * refW * 0.022f + athleticTone * refW * 0.009f).coerceAtMost(upperArmW * 0.88f)
-    val thighHalfW = (refW * 0.046f + mass * refW * 0.034f + athleticTone * refW * 0.014f + mix(0f, refW * 0.007f)).coerceAtMost(hipHalfW * 0.54f)
-    val kneeHalfW = (thighHalfW * 0.78f + softness * refW * 0.008f).coerceAtMost(thighHalfW * 0.92f)
-    val calfHalfW = (refW * 0.035f + mass * refW * 0.025f + athleticTone * refW * 0.010f).coerceAtMost(thighHalfW * 0.86f)
-    val ankleHalfW = (calfHalfW * 0.68f + softness * refW * 0.010f).coerceAtMost(calfHalfW * 0.88f)
-    val neckHalfW = (headRx * (0.40f + mass * 0.16f + athleticTone * 0.10f)).coerceAtMost(headRx * 0.78f)
+    val headR = u(0.0965f) * (1f + youth * 0.05f)
+    val headY = y(0.920f) + u(0.0097f) * elder
 
-    val stoop = elder * 6f
-    val footY = groundY
-    val ankleY = footY - charH * 0.06f
-    val kneeY = footY - charH * 0.24f
-    val crotchY = footY - charH * 0.41f
-    val hipY = footY - charH * 0.45f
-    val waistY = hipY - charH * 0.11f
-    val chestY = hipY - charH * 0.24f - breathLift * 0.5f
-    val shoulderY = hipY - charH * 0.34f - breathLift + stoop
-    val headCenterY = shoulderY - headRy * 1.62f + stoop * 0.6f
+    /** Punto relativo a la cabeza, en radios. */
+    fun head(x: Float, y: Float) = Offset(centerX + x * headR, headY + y * headR)
+    fun head(points: FloatArray) = List(points.size / 2) { head(points[it * 2], points[it * 2 + 1]) }
 
-    val stanceHalfW = (hipHalfW * 0.52f).coerceAtLeast(refW * 0.068f)
-    val shadowHalfW = maxOf(shoulderHalfW, waistHalfW, hipHalfW) * 1.12f
+    /** La cabeza y el pelo de atrás giran juntos sobre la base del cuello. */
+    val headTilt = -2f
+    val headPivot = Offset(centerX, headY + headR)
+}
 
-    val bodyOutW = maxOf(shoulderHalfW, waistHalfW, hipHalfW)
-    val leftShoulder = Offset(centerX - shoulderHalfW * 0.88f, shoulderY + 8f)
-    val leftElbow = Offset(
-        (centerX - bodyOutW - upperArmW * 0.56f).coerceAtLeast(18f),
-        (shoulderY + hipY) * 0.56f
-    )
-    val leftWrist = Offset(
-        (leftElbow.x - forearmW * 0.18f).coerceAtLeast(16f),
-        hipY + 12f
-    )
+/** Curva suave (Catmull-Rom convertida a `cubicTo`). Con `join`, sigue el trazo anterior. */
+internal fun Path.smooth(points: List<Offset>, closed: Boolean = false, join: Boolean = false): Path {
+    val n = points.size
+    fun at(i: Int) = points[if (closed) (i + n) % n else i.coerceIn(0, n - 1)]
+    if (!join) moveTo(points[0].x, points[0].y)
+    for (i in 0 until if (closed) n else n - 1) {
+        val a = at(i - 1)
+        val b = at(i)
+        val c = at(i + 1)
+        val d = at(i + 2)
+        cubicTo(
+            b.x + (c.x - a.x) / 6f, b.y + (c.y - a.y) / 6f,
+            c.x - (d.x - b.x) / 6f, c.y - (d.y - b.y) / 6f,
+            c.x, c.y
+        )
+    }
+    if (closed) close()
+    return this
+}
 
-    val rightShoulder = Offset(centerX + shoulderHalfW * 0.88f, shoulderY + 8f)
-    val holdsDumbbell = isAthletic || isMuscular || isCardio
-    val curlLift = if (holdsDumbbell) breath * 10f else breath * 4f
-    val rightElbow = Offset(
-        (centerX + bodyOutW + upperArmW * 0.62f).coerceAtMost(w - 28f),
-        (shoulderY + hipY) * 0.56f
-    )
-    val rightWrist = if (holdsDumbbell) {
-        Offset((rightElbow.x + forearmW * 0.95f).coerceAtMost(w - 24f), chestY + 6f + (hipY - chestY) * 0.36f - curlLift)
-    } else {
-        Offset((rightElbow.x + forearmW * 0.18f).coerceAtMost(w - 16f), hipY + 12f)
+internal fun curve(points: List<Offset>, closed: Boolean = false) = Path().smooth(points, closed)
+
+/** Punto del eje de un miembro, con un ancho distinto a cada lado. */
+internal class Joint(val x: Float, val y: Float, val left: Float, val right: Float)
+
+/** Contorno de un miembro a partir de su eje. */
+internal fun limb(axis: List<Joint>): Path {
+    val left = ArrayList<Offset>(axis.size)
+    val right = ArrayList<Offset>(axis.size)
+    axis.forEachIndexed { i, q ->
+        val a = axis[maxOf(0, i - 1)]
+        val b = axis[minOf(axis.lastIndex, i + 1)]
+        val len = hypot(b.x - a.x, b.y - a.y).takeIf { it > 0f } ?: 1f
+        val nx = -(b.y - a.y) / len
+        val ny = (b.x - a.x) / len
+        left.add(Offset(q.x + nx * q.left, q.y + ny * q.left))
+        right.add(Offset(q.x - nx * q.right, q.y - ny * q.right))
+    }
+    right.reverse()
+    return Path().smooth(left).apply {
+        lineTo(right[0].x, right[0].y)
+        smooth(right, join = true)
+        close()
     }
 }
+
+internal fun DrawScope.line(path: Path, color: Color, width: Float, cap: StrokeCap = StrokeCap.Round) =
+    drawPath(path, color, style = Stroke(width, cap = cap, join = StrokeJoin.Round))
+
+internal fun DrawScope.oval(center: Offset, rx: Float, ry: Float, color: Color) =
+    drawOval(color, topLeft = Offset(center.x - rx, center.y - ry), size = Size(rx * 2f, ry * 2f))
