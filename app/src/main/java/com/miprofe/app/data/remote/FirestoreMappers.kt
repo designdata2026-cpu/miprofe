@@ -24,6 +24,7 @@ object FirestoreMappers {
         const val VERIFICATIONS = "coach_verificaciones"
         const val PRIVATE = "private"
         const val CONSENTS = "consentimientos"
+        const val CONFIG = "config"
     }
 
     /** Documentos de users/{uid}/private. */

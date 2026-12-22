@@ -157,6 +157,12 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Textos de la app (píldoras de carga).
+    match /config/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
     // Denegar cualquier otra colección no declarada.
     match /{document=**} {
       allow read, write: if false;

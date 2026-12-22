@@ -3,6 +3,7 @@ package com.miprofe.app
 import android.app.Application
 import com.google.firebase.FirebaseApp
 import com.miprofe.app.domain.catalog.Bmi
+import com.miprofe.app.domain.catalog.Pills
 import com.miprofe.app.domain.catalog.StudentQuestions
 import com.miprofe.app.domain.matching.Suggestions
 import org.osmdroid.config.Configuration
@@ -22,6 +23,7 @@ class MiProfeApplication : Application() {
             StudentQuestions.selfCheck()
             Bmi.selfCheck()
             Suggestions.selfCheck()
+            Pills.selfCheck()
         }
         container = AppContainer()
     }

@@ -58,7 +58,11 @@ data class MiProfeUiState(
     val health: HealthData? = null,
     val setupLoaded: Boolean = false,
     val statusMessage: String? = null,
-    val statusIsError: Boolean = false
+    val statusIsError: Boolean = false,
+    /** Aún faltan coaches por llegar: "Tus profes sugeridos" no puede calcularse todavía. */
+    val coachesLoading: Boolean = false,
+    /** Textos de config/pildoras; vacío si no cargaron. */
+    val pills: List<String> = emptyList()
 )
 
 /**
@@ -102,6 +106,8 @@ class MiProfeRepository(
         var linksKnown = false
         val linkAttempts = mutableSetOf<String>()
         var coaches: Map<String, CoachProfile>? = null
+        var usersArrived = false
+        var coachesArrived = false
         var seals: Map<String, List<CoachStudy>> = emptyMap()
     }
 
@@ -703,18 +709,34 @@ class MiProfeRepository(
 
     private fun CoroutineScope.startListeners(db: FirebaseFirestore, uid: String) {
         val cache = this@MiProfeRepository.cache
+        _uiState.update { it.copy(coachesLoading = true) }
+
+        // Si las reglas aún no abren config, se usan las píldoras fijas sin avisar.
+        launch {
+            val doc = runCatching { db.collection(Collections.CONFIG).document("pildoras").get().await() }.getOrNull()
+            val texts = (doc?.get("textos") as? List<*>)?.filterIsInstance<String>()?.filter { it.isNotBlank() }
+            if (!texts.isNullOrEmpty()) _uiState.update { it.copy(pills = texts) }
+        }
 
         // Si no hay red ni caché, no dejar la pantalla de carga para siempre.
         launch {
             delay(SESSION_RESTORE_TIMEOUT_MS)
             cache.bodyKnown = true
             cache.noticesKnown = true
-            _uiState.update { it.copy(sessionRestoring = false, setupLoaded = true) }
+            _uiState.update { it.copy(sessionRestoring = false, setupLoaded = true, coachesLoading = false) }
             publishUsers(uid)
         }
 
         launch {
-            observe(uid, db.collection(Collections.USERS).snapshotFlow()) { onUsersSnapshot(uid, it) }
+            // Con metadatos: el servidor avisa aunque confirme lo mismo que había en caché.
+            observe(uid, db.collection(Collections.USERS).snapshotFlow(MetadataChanges.INCLUDE)) { snap ->
+                onUsersSnapshot(uid, snap)
+                // La caché puede traer solo el documento propio: eso no son los coaches.
+                if (!snap.metadata.isFromCache || snap.documents.any { it.getString("rol") == UserRole.COACH.key }) {
+                    cache.usersArrived = true
+                    finishCoachLoading()
+                }
+            }
         }
 
         // ---- Lo privado propio ----
@@ -798,12 +820,16 @@ class MiProfeRepository(
 
         // ---- Coaches y sello de títulos ----
         launch {
-            observe(uid, db.collection(Collections.COACH_PROFILES).snapshotFlow()) { snap ->
+            observe(uid, db.collection(Collections.COACH_PROFILES).snapshotFlow(MetadataChanges.INCLUDE)) { snap ->
                 cache.coaches = snap.documents.associate { doc ->
                     val profile = FirestoreMappers.coachProfileFrom(doc)
                     profile.userId to profile
                 }
                 publishCoaches()
+                if (!snap.metadata.isFromCache || !snap.isEmpty) {
+                    cache.coachesArrived = true
+                    finishCoachLoading()
+                }
             }
         }
         launch {
@@ -870,6 +896,10 @@ class MiProfeRepository(
         }
     }
 
+    private fun finishCoachLoading() {
+        if (cache.usersArrived && cache.coachesArrived) _uiState.update { it.copy(coachesLoading = false) }
+    }
+
     private suspend fun <T> observe(uid: String, flow: Flow<T>, onEach: (T) -> Unit) {
         try {
             flow.collect { value -> onEach(value) }
@@ -882,6 +912,7 @@ class MiProfeRepository(
                 it.copy(
                     firebaseSynced = false,
                     sessionRestoring = false,
+                    coachesLoading = false,
                     statusMessage = failText("Sin conexión: puede que no veas los datos más recientes", e),
                     statusIsError = true
                 )
