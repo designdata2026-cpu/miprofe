@@ -31,6 +31,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.miprofe.app.domain.model.GeoLocation
 import com.miprofe.app.ui.theme.MiProfeBorder
+import com.miprofe.app.ui.theme.MiProfeCard
 import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeMono
 import com.miprofe.app.ui.theme.MiProfeTextMuted
@@ -64,6 +65,7 @@ internal fun rememberLocationRequest(
     if (explaining) {
         AlertDialog(
             onDismissRequest = { explaining = false },
+            containerColor = MiProfeCard,
             title = { Text("Antes de usar tu ubicación") },
             text = {
                 Text(
