@@ -1241,7 +1241,7 @@ class MiProfeRepository(
     )
 
     private companion object {
-        const val CONSENT_TEXT_VERSION = "borrador-1"
+        const val CONSENT_TEXT_VERSION = "borrador-2"
         const val SESSION_RESTORE_TIMEOUT_MS = 8_000L
     }
 }

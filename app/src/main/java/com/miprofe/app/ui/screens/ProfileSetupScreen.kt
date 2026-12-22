@@ -57,6 +57,7 @@ import com.miprofe.app.domain.model.TrainingModality
 import com.miprofe.app.domain.model.User
 import com.miprofe.app.domain.model.UserRole
 import com.miprofe.app.ui.components.AlertSeverity
+import com.miprofe.app.ui.components.BmiCard
 import com.miprofe.app.ui.components.DynamicGymAvatar
 import com.miprofe.app.ui.components.EmilEaseOut
 import com.miprofe.app.ui.components.LocationPickerField
@@ -76,6 +77,7 @@ import com.miprofe.app.ui.theme.MiProfeMono
 import com.miprofe.app.ui.theme.MiProfeRaised
 import com.miprofe.app.ui.theme.MiProfeSurface
 import com.miprofe.app.ui.theme.MiProfeTextMuted
+import kotlin.math.roundToInt
 
 private const val LAST_STEP = 2
 
@@ -227,6 +229,7 @@ fun ProfileSetupScreen(
                         pesoKg = pesoKg,
                         estaturaCm = estaturaCm,
                         edad = user.edad,
+                        anioNacimiento = user.anioNacimiento,
                         generoCuerpo = generoCuerpo,
                         objetivo = objetivo,
                         fotoUri = fotoUri,
@@ -388,6 +391,7 @@ private fun BodyStep(
     pesoKg: Float?,
     estaturaCm: Int?,
     edad: Int?,
+    anioNacimiento: Int?,
     generoCuerpo: String,
     objetivo: String,
     fotoUri: String,
@@ -438,7 +442,8 @@ private fun BodyStep(
                     unit = "kg",
                     value = pesoKg,
                     start = 70f,
-                    onValueChange = onPesoChange,
+                    // Kilos enteros: es lo que se ve en el campo y con lo que se calcula el IMC.
+                    onValueChange = { onPesoChange(it.roundToInt().toFloat()) },
                     valueRange = 42f..135f
                 )
                 AvatarSliderRow(
@@ -450,13 +455,16 @@ private fun BodyStep(
                     valueRange = 145f..205f
                 )
                 Text(
-                    text = "Son opcionales. Si los pones, das permiso para guardarlos: solo los ves tú y los puedes quitar en Mis datos.",
+                    text = "Con tu peso y estatura armamos tu personaje y te explicamos tu IMC. Es opcional y solo lo ves tú. " +
+                        "Si los pones, das permiso para guardarlos y los puedes quitar en Mis datos.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MiProfeTextMuted
                 )
             }
         }
     }
+
+    BmiCard(pesoKg, estaturaCm, anioNacimiento, objetivo)
 
     val (selectedBase, isAthletic) = remember(generoCuerpo) { parseBodyStyle(generoCuerpo) }
 

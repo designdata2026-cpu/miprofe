@@ -57,6 +57,10 @@ internal fun LazyListScope.profileTab(
             modifier = Modifier.fillMaxWidth()
         )
     }
+    if (coachUser.pesoKg != null && coachUser.estaturaCm != null) {
+        // El entrenador no tiene meta propia.
+        item { BmiCard(coachUser.pesoKg, coachUser.estaturaCm, coachUser.anioNacimiento, "") }
+    }
     item {
         CoachProfileEditor(
             coachUser = coachUser,

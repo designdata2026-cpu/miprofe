@@ -53,6 +53,9 @@ internal fun LazyListScope.profileTab(
             modifier = Modifier.fillMaxWidth()
         )
     }
+    if (studentUser.pesoKg != null && studentUser.estaturaCm != null) {
+        item { BmiCard(studentUser.pesoKg, studentUser.estaturaCm, studentUser.anioNacimiento, profile.objetivo) }
+    }
     item {
         StudentProfileEditor(
             studentUser = studentUser,

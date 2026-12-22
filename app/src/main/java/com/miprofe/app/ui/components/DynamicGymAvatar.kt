@@ -130,7 +130,6 @@ fun DynamicGymAvatar(
     val estatura = estaturaCm ?: 172
     val years = edad ?: 25
     val bmi = peso / ((estatura / 100f).pow(2)).coerceAtLeast(1f)
-    val bmiText = if (pesoKg != null && estaturaCm != null) "%.1f".format(bmi) else "—"
 
     val stageLabel = when {
         years < 30 -> "Joven"
@@ -275,12 +274,14 @@ fun DynamicGymAvatar(
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
-                        Text(
-                            text = if (isAthletic) "Atl. · IMC $bmiText" else "IMC $bmiText",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MiProfeMono),
-                            color = Color(0xFFA1A1A6),
-                            maxLines = 1
-                        )
+                        if (isAthletic) {
+                            Text(
+                                text = "Atlético",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFA1A1A6),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -328,8 +329,7 @@ fun DynamicGymAvatar(
                         val cells = listOf(
                             Triple("Peso", pesoKg?.let { "${it.toInt()} kg" } ?: "—", Color.White),
                             Triple("Estatura", estaturaCm?.let { "$it cm" } ?: "—", MiProfeLime),
-                            Triple("Edad", edad?.toString() ?: "—", Color.White),
-                            Triple("IMC", bmiText, Color.White)
+                            Triple("Edad", edad?.toString() ?: "—", Color.White)
                         )
                         cells.forEachIndexed { i, (label, value, color) ->
                             if (i > 0) {
