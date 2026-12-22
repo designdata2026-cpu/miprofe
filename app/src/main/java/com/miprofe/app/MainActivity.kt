@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.miprofe.app.ui.MainViewModel
+import com.miprofe.app.domain.model.AgeStatus
 import com.miprofe.app.domain.model.TrainingModality
 import com.miprofe.app.domain.model.UserRole
 import com.miprofe.app.ui.components.EmilEaseOut
@@ -29,6 +30,8 @@ import com.miprofe.app.ui.components.MiProfeToastHost
 import com.miprofe.app.ui.components.coachSchedulesToPairs
 import com.miprofe.app.ui.components.studentSchedulesToPairs
 import com.miprofe.app.ui.navigation.OnboardingNavHost
+import com.miprofe.app.ui.screens.onboarding.AgeScreen
+import com.miprofe.app.ui.screens.onboarding.UnderageScreen
 import com.miprofe.app.ui.screens.admin.AdminPanelScreen
 import com.miprofe.app.ui.screens.AuthOnboardingScreen
 import com.miprofe.app.ui.screens.coach.CoachPanelScreen
@@ -72,13 +75,18 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize()) {
                     // Mientras se restaura una sesión guardada se mantiene el splash,
                     // así no aparece un instante la pantalla de login.
-                    if (showSplash || state.sessionRestoring) {
+                    val session = state.currentUser
+                    val loading = state.sessionRestoring || (session != null &&
+                        (state.ageStatus == AgeStatus.UNKNOWN || (!session.perfilCompletado && !state.setupLoaded)))
+                    if (showSplash || loading) {
                         SplashScreen(onFinished = viewModel::onSplashFinished)
                     } else {
                         AnimatedContent(
                             targetState = state to editingBodyProfile,
                             // La pantalla saliente conserva su estado: si no, al cerrar sesión habría dos onboarding.
-                            contentKey = { (s, editing) -> Triple(s.currentUser?.id, s.currentUser?.perfilCompletado, editing) },
+                            contentKey = { (s, editing) ->
+                                listOf(s.currentUser?.id, s.currentUser?.perfilCompletado, s.ageStatus, editing)
+                            },
                             transitionSpec = {
                                 fadeIn(tween(durationMillis = 200, easing = EmilEaseOut)) togetherWith
                                     fadeOut(tween(durationMillis = 150, easing = EmilEaseOut))
@@ -87,16 +95,26 @@ class MainActivity : ComponentActivity() {
                         ) { (shown, editing) ->
                             val user = shown.currentUser
                             if (user == null) {
-                                OnboardingNavHost { role, onChooseRole ->
+                                OnboardingNavHost { role, birthYear, onChooseRole ->
                                     AuthOnboardingScreen(
                                         state = shown,
                                         role = role,
+                                        birthYear = birthYear,
                                         onChooseRole = onChooseRole,
                                         onDemoSignIn = viewModel::signInWithDemoUser,
                                         onLogin = viewModel::loginWithEmail,
                                         onRegister = viewModel::registerWithEmail
                                     )
                                 }
+                            } else if (shown.ageStatus == AgeStatus.NEEDED) {
+                                AgeScreen(
+                                    intro = "Necesitamos confirmar tu año de nacimiento, porque MiProfe es para mayores de 18. Solo lo ves tú.",
+                                    onAdult = { viewModel.confirmAge(it) },
+                                    onUnderage = { viewModel.declareUnderage() },
+                                    onSignOut = viewModel::signOut
+                                )
+                            } else if (shown.ageStatus == AgeStatus.UNDERAGE) {
+                                UnderageScreen(onDelete = viewModel::deleteAccount)
                             } else if (!user.perfilCompletado || editing) {
                                 val sp = shown.studentProfiles[user.id]
                                 val cp = shown.coachProfiles[user.id]
@@ -107,27 +125,14 @@ class MainActivity : ComponentActivity() {
                                 }
                                 ProfileSetupScreen(
                                     user = user,
+                                    progress = shown.setupProgress,
                                     initialObjetivo = sp?.objetivo ?: "hipertrofia",
                                     initialEspecialidades = sp?.especialidadesInteres ?: cp?.especialidades ?: listOf("hipertrofia"),
                                     initialModalidad = sp?.modalidadPreferida ?: cp?.modalidades?.firstOrNull() ?: TrainingModality.PRESENCIAL,
                                     initialPresupuestoOTarifa = sp?.presupuestoMaxCop ?: cp?.tarifas?.sesionPresencialCop ?: 60000,
                                     initialHorarios = initHorarios,
-                                    onSaveAndContinue = { foto, peso, estatura, edad, genero, ubicacion, objetivo, specs, mod, money, horarios ->
-                                        viewModel.saveProfileSetup(
-                                            userId = user.id,
-                                            fotoPerfilUri = foto,
-                                            pesoKg = peso,
-                                            estaturaCm = estatura,
-                                            edad = edad,
-                                            generoCuerpo = genero,
-                                            ubicacion = ubicacion,
-                                            objetivoPrincipal = objetivo,
-                                            especialidades = specs,
-                                            modalidad = mod,
-                                            presupuestoOTarifaCop = money,
-                                            horarios = horarios
-                                        )
-                                    },
+                                    onProgress = { step, answers -> viewModel.saveSetupProgress(step, answers) },
+                                    onSaveAndContinue = { viewModel.saveProfileSetup(user.id, it) },
                                     onCancel = if (user.perfilCompletado) viewModel::closeBodyProfileEditor else null
                                 )
                             } else {

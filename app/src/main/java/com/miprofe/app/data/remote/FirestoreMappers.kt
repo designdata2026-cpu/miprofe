@@ -1,6 +1,7 @@
 package com.miprofe.app.data.remote
 
 import com.google.firebase.firestore.DocumentSnapshot
+import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.model.*
 
 /**
@@ -18,6 +19,20 @@ object FirestoreMappers {
         const val STUDENT_PROFILES = "student_profiles"
         const val OPEN_REQUESTS = "open_requests"
         const val PROPOSALS = "connection_proposals"
+        const val LINKS = "vinculos"
+        const val VERIFICATIONS = "coach_verificaciones"
+        const val PRIVATE = "private"
+        const val CONSENTS = "consentimientos"
+    }
+
+    /** Documentos de users/{uid}/private. */
+    object Private {
+        const val CONTACT = "contacto"
+        const val BODY = "cuerpo"
+        const val LOCATION = "ubicacion"
+        const val ONBOARDING = "onboarding"
+        const val NOTICES = "avisos"
+        val ALL = listOf(CONTACT, BODY, LOCATION, ONBOARDING, NOTICES, "salud")
     }
 
     // ---------- Helpers de lectura ----------
@@ -46,53 +61,160 @@ object FirestoreMappers {
     fun userToMap(user: User): Map<String, Any?> = mapOf(
         "id" to user.id,
         "nombre" to user.nombre,
-        "email" to user.email,
-        "telefono_contacto" to user.telefonoContacto,
         "rol" to user.rol.key,
         "estado_verificacion" to user.estadoVerificacion.key,
-        "ubicacion_base" to mapOf(
-            "latitud" to user.ubicacionBase.latitud,
-            "longitud" to user.ubicacionBase.longitud,
-            "barrio" to user.ubicacionBase.barrio,
-            "ciudad" to user.ubicacionBase.ciudad
-        ),
+        "zona_id" to GymCatalogs.zoneIdOf(user.ubicacionBase.barrio).orEmpty(),
         "fecha_registro" to user.fechaRegistro,
         "activo" to user.activo,
         "foto_perfil_uri" to user.fotoPerfilUri,
-        "peso_kg" to user.pesoKg,
-        "estatura_cm" to user.estaturaCm,
-        "edad" to user.edad,
         "genero_cuerpo" to user.generoCuerpo,
         "perfil_completado" to user.perfilCompletado
     )
 
-    fun userFrom(doc: DocumentSnapshot): User? {
+    /**
+     * [includeContact] e [includeBody] leen además los campos de antes de separar los datos,
+     * para cuentas sin migrar. Solo se escribe en el sitio nuevo.
+     */
+    fun userFrom(doc: DocumentSnapshot, includeContact: Boolean = false, includeBody: Boolean = false): User? {
         val nombre = doc.getString("nombre") ?: return null
-        val email = doc.getString("email").orEmpty()
-        val loc = doc.mapField("ubicacion_base")
+        val old = doc.mapField("ubicacion_base")
+        val zone = GymCatalogs.zoneById(doc.getString("zona_id"))
+            ?: GymCatalogs.zoneById(old?.string("barrio")?.let { GymCatalogs.zoneIdOf(it) })
         val defaults = GeoLocation()
+        var location = GeoLocation(
+            latitud = zone?.latitud ?: defaults.latitud,
+            longitud = zone?.longitud ?: defaults.longitud,
+            barrio = zone?.nombre.orEmpty(),
+            ciudad = zone?.ciudad.orEmpty()
+        )
+        if (includeBody && old != null) {
+            location = location.copy(
+                latitud = old.double("latitud") ?: location.latitud,
+                longitud = old.double("longitud") ?: location.longitud
+            )
+        }
         return User(
-            id = doc.getString("id") ?: doc.id,
+            id = doc.id,
             nombre = nombre,
-            email = email,
-            telefonoContacto = doc.getString("telefono_contacto").orEmpty(),
+            email = if (includeContact) doc.getString("email").orEmpty() else "",
+            telefonoContacto = if (includeContact) doc.getString("telefono_contacto").orEmpty() else "",
             rol = UserRole.fromKey(doc.getString("rol")),
             estadoVerificacion = VerificationStatus.fromKey(doc.getString("estado_verificacion")),
-            ubicacionBase = GeoLocation(
-                latitud = loc?.double("latitud") ?: defaults.latitud,
-                longitud = loc?.double("longitud") ?: defaults.longitud,
-                barrio = loc?.string("barrio") ?: defaults.barrio,
-                ciudad = loc?.string("ciudad") ?: defaults.ciudad
-            ),
+            ubicacionBase = location,
             fechaRegistro = doc.getLong("fecha_registro") ?: nowSeconds(),
             activo = doc.getBoolean("activo") ?: true,
             fotoPerfilUri = doc.getString("foto_perfil_uri").orEmpty(),
-            pesoKg = (doc.getDouble("peso_kg") ?: 70.0).toFloat(),
-            estaturaCm = (doc.getLong("estatura_cm") ?: 170L).toInt(),
-            edad = (doc.getLong("edad") ?: 25L).toInt(),
+            pesoKg = if (includeBody) doc.getDouble("peso_kg")?.toFloat() else null,
+            estaturaCm = if (includeBody) doc.getLong("estatura_cm")?.toInt() else null,
             generoCuerpo = doc.getString("genero_cuerpo") ?: "neutro",
             perfilCompletado = doc.getBoolean("perfil_completado") ?: false
         )
+    }
+
+    // ---------- users/{uid}/private ----------
+
+    fun contactToMap(user: User): Map<String, Any?> =
+        mapOf("email" to user.email, "telefono" to user.telefonoContacto)
+
+    fun User.withContact(data: Map<String, Any?>): User =
+        copy(email = data.string("email").orEmpty(), telefonoContacto = data.string("telefono").orEmpty())
+
+    /** Sin año de nacimiento no hay documento: las reglas exigen mayoría de edad. Las medidas omitidas no se escriben. */
+    fun bodyToMap(user: User): Map<String, Any>? {
+        val year = user.anioNacimiento ?: return null
+        return buildMap {
+            put("anio_nacimiento", year)
+            put("mayor_de_edad", true)
+            user.pesoKg?.let { put("peso_kg", it) }
+            user.estaturaCm?.let { put("estatura_cm", it) }
+            put("actualizado_en", nowSeconds())
+        }
+    }
+
+    fun User.withBody(data: Map<String, Any?>): User = copy(
+        anioNacimiento = data.int("anio_nacimiento"),
+        pesoKg = data.double("peso_kg")?.toFloat(),
+        estaturaCm = data.int("estatura_cm")
+    )
+
+    /** true si el punto es solo el centro de la zona: no hay nada privado que guardar. */
+    fun isZoneCenter(location: GeoLocation): Boolean {
+        val zone = GymCatalogs.zoneById(GymCatalogs.zoneIdOf(location.barrio)) ?: return true
+        return zone.latitud == location.latitud && zone.longitud == location.longitud
+    }
+
+    fun locationToMap(location: GeoLocation): Map<String, Any?> =
+        mapOf("latitud" to location.latitud, "longitud" to location.longitud)
+
+    fun User.withLocation(data: Map<String, Any?>): User = copy(
+        ubicacionBase = ubicacionBase.copy(
+            latitud = data.double("latitud") ?: ubicacionBase.latitud,
+            longitud = data.double("longitud") ?: ubicacionBase.longitud
+        )
+    )
+
+    // ---------- private/onboarding ----------
+
+    fun setupToMap(rol: UserRole, step: Int, answers: SetupAnswers, finished: Boolean): Map<String, Any> {
+        val names = listOf("cuerpo", "entrenamiento", "horarios")
+        val skipped = listOfNotNull(
+            "foto".takeIf { answers.fotoPerfilUri.isBlank() },
+            "peso".takeIf { answers.pesoKg == null },
+            "estatura".takeIf { answers.estaturaCm == null }
+        )
+        return buildMap {
+            put("version", 1)
+            put("rol", rol.key)
+            put("paso", step)
+            put("completados", if (finished) names else names.take(step))
+            put("omitidos", skipped)
+            put("actualizado_en", nowSeconds())
+            // Al terminar las respuestas ya viven en sus documentos.
+            if (!finished) put("respuestas", buildMap<String, Any> {
+                put("foto", answers.fotoPerfilUri)
+                answers.pesoKg?.let { put("peso_kg", it) }
+                answers.estaturaCm?.let { put("estatura_cm", it) }
+                put("genero", answers.generoCuerpo)
+                put("zona", answers.ubicacion.barrio)
+                put("latitud", answers.ubicacion.latitud)
+                put("longitud", answers.ubicacion.longitud)
+                put("objetivo", answers.objetivo)
+                put("especialidades", answers.especialidades)
+                put("modalidad", answers.modalidad.key)
+                put("presupuesto", answers.presupuestoCop)
+                put("horarios", answers.horarios.map { mapOf("dia" to it.first, "franja" to it.second) })
+            })
+        }
+    }
+
+    fun setupFrom(doc: DocumentSnapshot): SetupProgress? {
+        if (!doc.exists()) return null
+        val answers = doc.mapField("respuestas")?.let { r ->
+            val zone = GymCatalogs.zoneById(GymCatalogs.zoneIdOf(r.string("zona").orEmpty()))
+            SetupAnswers(
+                fotoPerfilUri = r.string("foto").orEmpty(),
+                pesoKg = r.double("peso_kg")?.toFloat(),
+                estaturaCm = r.int("estatura_cm"),
+                generoCuerpo = r.string("genero") ?: "neutro",
+                ubicacion = GeoLocation(
+                    latitud = r.double("latitud") ?: GeoLocation().latitud,
+                    longitud = r.double("longitud") ?: GeoLocation().longitud,
+                    barrio = zone?.nombre.orEmpty(),
+                    ciudad = zone?.ciudad.orEmpty()
+                ),
+                objetivo = r.string("objetivo") ?: "hipertrofia",
+                especialidades = (r["especialidades"] as? List<*>)?.filterIsInstance<String>().orEmpty(),
+                modalidad = TrainingModality.fromKey(r.string("modalidad")),
+                presupuestoCop = r.int("presupuesto") ?: 60000,
+                horarios = (r["horarios"] as? List<*>).orEmpty().mapNotNull { raw ->
+                    val slot = raw as? Map<*, *>
+                    val day = slot?.get("dia") as? String
+                    val hours = slot?.get("franja") as? String
+                    if (day != null && hours != null) day to hours else null
+                }.toSet()
+            )
+        }
+        return SetupProgress((doc.getLong("paso") ?: 0L).toInt(), answers)
     }
 
     // ---------- coach_profiles ----------
@@ -111,8 +233,7 @@ object FirestoreMappers {
             mapOf(
                 "institucion" to it.institucion,
                 "titulo" to it.titulo,
-                "ano" to it.ano,
-                "verificado" to it.verificado
+                "ano" to it.ano
             )
         },
         "casos_exito" to profile.casosExito.map {
@@ -125,7 +246,6 @@ object FirestoreMappers {
             mapOf("tipo" to it.tipo, "url" to it.url)
         },
         "metodologia" to profile.metodologia,
-        "direccion_referencia" to profile.direccionReferencia,
         "zonas_cobertura" to profile.zonasCobertura,
         "modalidades" to profile.modalidades.map { it.key },
         "disponibilidad_horaria" to profile.disponibilidadHoraria.map {
@@ -158,8 +278,8 @@ object FirestoreMappers {
                 CoachStudy(
                     institucion = it.string("institucion").orEmpty(),
                     titulo = it.string("titulo").orEmpty(),
-                    ano = it.int("ano") ?: 2020,
-                    verificado = it.bool("verificado") ?: false
+                    // El sello no se lee de aquí (el coach puede escribirlo): sale de coach_verificaciones.
+                    ano = it.int("ano") ?: 2020
                 )
             },
             casosExito = doc.mapListField("casos_exito").map {
@@ -172,7 +292,6 @@ object FirestoreMappers {
                 MediaItem(tipo = it.string("tipo") ?: "imagen", url = it.string("url").orEmpty())
             },
             metodologia = doc.getString("metodologia").orEmpty(),
-            direccionReferencia = doc.getString("direccion_referencia").orEmpty(),
             zonasCobertura = doc.stringListField("zonas_cobertura"),
             modalidades = doc.stringListField("modalidades")
                 .map { TrainingModality.fromKey(it) }
@@ -200,6 +319,14 @@ object FirestoreMappers {
             totalResenas = (doc.getLong("total_resenas") ?: 0L).toInt()
         )
     }
+
+    // ---------- coach_verificaciones ----------
+
+    /** Copia de los títulos que revisó el admin. */
+    fun reviewedStudiesFrom(doc: DocumentSnapshot): List<CoachStudy> =
+        doc.mapListField("estudios_verificados").map {
+            CoachStudy(it.string("institucion").orEmpty(), it.string("titulo").orEmpty(), it.int("ano") ?: 2020)
+        }
 
     // ---------- student_profiles ----------
 

@@ -5,7 +5,7 @@ private const val MAX_AGE = 100
 
 enum class AgeResult { INVALID, ASK_BIRTHDAY, ADULT, UNDERAGE }
 
-/** [hadBirthday] solo cuenta si este año cumple la edad mínima. El año no se guarda en ningún lado. */
+/** [hadBirthday] solo cuenta si este año cumple la edad mínima. */
 fun checkAge(birthYear: String, currentYear: Int, hadBirthday: Boolean? = null): AgeResult {
     val year = birthYear.takeIf { it.length == 4 }?.toIntOrNull() ?: return AgeResult.INVALID
     val turning = currentYear - year

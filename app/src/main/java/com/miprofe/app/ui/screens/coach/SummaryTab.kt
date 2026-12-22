@@ -157,7 +157,7 @@ internal fun LazyListScope.summaryTab(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${suggestion.profile.nivelExperiencia.label} · ${suggestion.user.pesoKg.toInt()} kg · ${suggestion.user.estaturaCm} cm",
+                                text = suggestion.profile.nivelExperiencia.label,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MiProfeTextMuted,
                                 maxLines = 1

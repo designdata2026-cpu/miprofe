@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.miprofe.app.ui.components.DeleteAccountDialog
 import com.miprofe.app.ui.components.MiProfePrimaryButton
 import com.miprofe.app.ui.components.MiProfeSecondaryButton
 import com.miprofe.app.ui.theme.MiProfeErrorFg
@@ -24,7 +25,12 @@ import com.miprofe.app.ui.theme.MiProfeSurface
 import java.time.Year
 
 @Composable
-fun AgeScreen(onAdult: () -> Unit, onUnderage: () -> Unit) {
+fun AgeScreen(
+    onAdult: (birthYear: Int) -> Unit,
+    onUnderage: () -> Unit,
+    intro: String? = null,
+    onSignOut: (() -> Unit)? = null
+) {
     var year by rememberSaveable { mutableStateOf("") }
     var askBirthday by rememberSaveable { mutableStateOf(false) }
     var invalid by rememberSaveable { mutableStateOf(false) }
@@ -33,13 +39,14 @@ fun AgeScreen(onAdult: () -> Unit, onUnderage: () -> Unit) {
         when (checkAge(year, Year.now().value, hadBirthday)) {
             AgeResult.INVALID -> invalid = true
             AgeResult.ASK_BIRTHDAY -> askBirthday = true
-            AgeResult.ADULT -> onAdult()
+            AgeResult.ADULT -> onAdult(year.toInt())
             AgeResult.UNDERAGE -> onUnderage()
         }
     }
 
     OnboardingColumn {
         Title("¿En qué año naciste?")
+        intro?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MiProfeInk, textAlign = TextAlign.Center) }
         OutlinedTextField(
             value = year,
             onValueChange = {
@@ -79,13 +86,15 @@ fun AgeScreen(onAdult: () -> Unit, onUnderage: () -> Unit) {
                 onClick = { answer() }
             )
         }
+        onSignOut?.let { TextButton(onClick = it) { Text("Cerrar sesión") } }
     }
 }
 
-/** Cierre para menores: no hay registro y la única salida es cerrar la app. */
+/** Cierre para menores. Si ya tenía cuenta, además puede eliminarla. */
 @Composable
-fun UnderageScreen() {
+fun UnderageScreen(onDelete: (suspend (password: String) -> Result<Unit>)? = null) {
     val activity = LocalContext.current as? Activity
+    var deleting by rememberSaveable { mutableStateOf(false) }
     OnboardingColumn {
         Title("Por ahora MiProfe es para mayores de 18. Gracias por tu interés, te esperamos más adelante.")
         MiProfePrimaryButton(
@@ -94,7 +103,11 @@ fun UnderageScreen() {
             modifier = Modifier.fillMaxWidth(),
             onClick = { activity?.finishAndRemoveTask() }
         )
+        if (onDelete != null) {
+            TextButton(onClick = { deleting = true }) { Text("Eliminar mi cuenta", color = MiProfeErrorFg) }
+        }
     }
+    if (deleting && onDelete != null) DeleteAccountDialog(onDismiss = { deleting = false }, onDelete = onDelete)
 }
 
 @Composable

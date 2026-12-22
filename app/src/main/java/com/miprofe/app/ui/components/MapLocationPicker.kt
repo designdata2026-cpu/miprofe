@@ -80,7 +80,7 @@ fun LocationPickerField(
                         color = MiProfeTextMuted
                     )
                     Text(
-                        text = "${location.barrio}, ${location.ciudad}",
+                        text = if (location.barrio.isBlank()) "Sin zona" else "${location.barrio}, ${location.ciudad}",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MiProfeInk

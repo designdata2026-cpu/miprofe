@@ -22,7 +22,7 @@ private const val UNDERAGE = "underage"
  * El rol va en la ruta, así sobrevive a rotar y a que Android cierre la app.
  */
 @Composable
-fun OnboardingNavHost(auth: @Composable (role: UserRole?, onChooseRole: () -> Unit) -> Unit) {
+fun OnboardingNavHost(auth: @Composable (role: UserRole?, birthYear: Int?, onChooseRole: () -> Unit) -> Unit) {
     val navController = rememberNavController()
 
     NavHost(
@@ -41,15 +41,16 @@ fun OnboardingNavHost(auth: @Composable (role: UserRole?, onChooseRole: () -> Un
             composable("age/{role}") { entry ->
                 val role = entry.arguments?.getString("role")
                 AgeScreen(
-                    onAdult = { navController.navigate("auth?role=$role") { launchSingleTop = true } },
+                    onAdult = { year -> navController.navigate("auth?role=$role&year=$year") { launchSingleTop = true } },
                     // Se vacía la pila: atrás no vuelve a la pregunta.
                     onUnderage = { navController.navigate(UNDERAGE) { popUpTo(WELCOME) { inclusive = true } } }
                 )
             }
             composable(UNDERAGE) { UnderageScreen() }
-            composable("auth?role={role}") { entry ->
+            composable("auth?role={role}&year={year}") { entry ->
                 val role = entry.arguments?.getString("role")?.let { name -> UserRole.entries.find { it.name == name } }
-                auth(role) { navController.popBackStack(WELCOME, inclusive = false) }
+                val year = entry.arguments?.getString("year")?.toIntOrNull()
+                auth(role, year) { navController.popBackStack(WELCOME, inclusive = false) }
             }
         }
     }

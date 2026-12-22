@@ -1,5 +1,8 @@
 package com.miprofe.app.data.remote
 
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import kotlinx.coroutines.channels.awaitClose
@@ -12,6 +15,18 @@ import kotlinx.coroutines.flow.callbackFlow
  */
 fun Query.snapshotFlow(): Flow<QuerySnapshot> = callbackFlow {
     val registration = addSnapshotListener { snapshot, error ->
+        if (error != null) {
+            close(error)
+            return@addSnapshotListener
+        }
+        if (snapshot != null) trySend(snapshot)
+    }
+    awaitClose { registration.remove() }
+}
+
+/** Igual para un documento; avisa también cuando el servidor confirma lo que solo era local. */
+fun DocumentReference.snapshotFlow(): Flow<DocumentSnapshot> = callbackFlow {
+    val registration = addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
         if (error != null) {
             close(error)
             return@addSnapshotListener

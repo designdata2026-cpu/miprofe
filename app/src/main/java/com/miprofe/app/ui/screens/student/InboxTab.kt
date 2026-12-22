@@ -96,11 +96,12 @@ internal fun LazyListScope.inboxTab(
                     color = MiProfeInk
                 )
 
-                if (unlocked && otherUser != null) {
+                // El contacto solo llega con vínculo; puede tardar un instante tras aceptar.
+                if (unlocked && otherUser != null && otherUser.email.isNotBlank()) {
                     MiProfeAlertBanner(
                         severity = AlertSeverity.SUCCESS,
                         title = "Contacto desbloqueado",
-                        message = "${otherUser.telefonoContacto} · ${otherUser.email}"
+                        message = listOf(otherUser.telefonoContacto, otherUser.email).filter { it.isNotBlank() }.joinToString(" · ")
                     )
                 } else {
                     MiProfeAlertBanner(

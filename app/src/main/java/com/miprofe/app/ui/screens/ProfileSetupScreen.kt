@@ -51,7 +51,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.domain.catalog.GymCatalogs
-import com.miprofe.app.domain.model.GeoLocation
+import com.miprofe.app.domain.model.SetupAnswers
+import com.miprofe.app.domain.model.SetupProgress
 import com.miprofe.app.domain.model.TrainingModality
 import com.miprofe.app.domain.model.User
 import com.miprofe.app.domain.model.UserRole
@@ -91,43 +92,37 @@ private val stepHints = listOf(
 @Composable
 fun ProfileSetupScreen(
     user: User,
+    progress: SetupProgress?,
     initialObjetivo: String,
     initialEspecialidades: List<String>,
     initialModalidad: TrainingModality,
     initialPresupuestoOTarifa: Int,
     initialHorarios: Set<Pair<String, String>>,
-    onSaveAndContinue: (
-        fotoPerfilUri: String,
-        pesoKg: Float,
-        estaturaCm: Int,
-        edad: Int,
-        generoCuerpo: String,
-        ubicacion: GeoLocation,
-        objetivo: String,
-        especialidades: List<String>,
-        modalidad: TrainingModality,
-        presupuestoOTarifaCop: Int,
-        horarios: Set<Pair<String, String>>
-    ) -> Unit,
+    onProgress: (step: Int, answers: SetupAnswers) -> Unit,
+    onSaveAndContinue: (SetupAnswers) -> Unit,
     onCancel: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    var fotoUri by remember(user) { mutableStateOf(user.fotoPerfilUri) }
-    var pesoKg by remember(user) { mutableFloatStateOf(user.pesoKg) }
-    var estaturaCm by remember(user) { mutableIntStateOf(user.estaturaCm) }
-    var edad by remember(user) { mutableIntStateOf(user.edad) }
-    var generoCuerpo by remember(user) { mutableStateOf(user.generoCuerpo) }
-    var ubicacion by remember(user) { mutableStateOf(user.ubicacionBase) }
-    var objetivo by remember(initialObjetivo) { mutableStateOf(initialObjetivo) }
-    var especialidades by remember(initialEspecialidades) {
-        mutableStateOf(initialEspecialidades.toSet().ifEmpty { setOf("hipertrofia") })
+    // Si se cerró a medias, se retoma lo guardado; al editar un perfil ya completo, lo actual.
+    val saved = progress?.takeIf { !user.perfilCompletado }
+    val answers = saved?.respuestas
+    var fotoUri by remember(user.id) { mutableStateOf(answers?.fotoPerfilUri ?: user.fotoPerfilUri) }
+    var pesoKg by remember(user.id) { mutableStateOf(if (answers != null) answers.pesoKg else user.pesoKg) }
+    var estaturaCm by remember(user.id) { mutableStateOf(if (answers != null) answers.estaturaCm else user.estaturaCm) }
+    var generoCuerpo by remember(user.id) { mutableStateOf(answers?.generoCuerpo ?: user.generoCuerpo) }
+    var ubicacion by remember(user.id) { mutableStateOf(answers?.ubicacion ?: user.ubicacionBase) }
+    var objetivo by remember(user.id) { mutableStateOf(answers?.objetivo ?: initialObjetivo) }
+    var especialidades by remember(user.id) {
+        mutableStateOf((answers?.especialidades ?: initialEspecialidades).toSet().ifEmpty { setOf("hipertrofia") })
     }
-    var modalidad by remember(initialModalidad) { mutableStateOf(initialModalidad) }
-    var moneyText by remember(initialPresupuestoOTarifa) { mutableStateOf(initialPresupuestoOTarifa.toString()) }
-    var horarios by remember(initialHorarios) {
-        mutableStateOf(initialHorarios.ifEmpty { setOf("LUN" to "17:00-21:00", "MIE" to "17:00-21:00") })
+    var modalidad by remember(user.id) { mutableStateOf(answers?.modalidad ?: initialModalidad) }
+    var moneyText by remember(user.id) { mutableStateOf((answers?.presupuestoCop ?: initialPresupuestoOTarifa).toString()) }
+    var horarios by remember(user.id) {
+        mutableStateOf(
+            answers?.horarios ?: initialHorarios.ifEmpty { setOf("LUN" to "17:00-21:00", "MIE" to "17:00-21:00") }
+        )
     }
-    var step by rememberSaveable { mutableIntStateOf(0) }
+    var step by rememberSaveable { mutableIntStateOf(saved?.paso?.coerceIn(0, LAST_STEP) ?: 0) }
     val scroll = rememberScrollState()
     val focusManager = LocalFocusManager.current
 
@@ -152,7 +147,25 @@ fun ProfileSetupScreen(
         else -> true
     }
 
-    BackHandler(enabled = step > 0) { step -= 1 }
+    fun currentAnswers() = SetupAnswers(
+        fotoPerfilUri = fotoUri,
+        pesoKg = pesoKg,
+        estaturaCm = estaturaCm,
+        generoCuerpo = generoCuerpo,
+        ubicacion = ubicacion,
+        objetivo = objetivo,
+        especialidades = especialidades.toList().ifEmpty { listOf("hipertrofia") },
+        modalidad = modalidad,
+        presupuestoCop = moneyText.toIntOrNull() ?: initialPresupuestoOTarifa,
+        horarios = horarios
+    )
+
+    fun goTo(next: Int) {
+        step = next
+        if (!user.perfilCompletado) onProgress(next, currentAnswers())
+    }
+
+    BackHandler(enabled = step > 0) { goTo(step - 1) }
     LaunchedEffect(step) { scroll.scrollTo(0) }
 
     Column(
@@ -210,13 +223,12 @@ fun ProfileSetupScreen(
                     0 -> BodyStep(
                         pesoKg = pesoKg,
                         estaturaCm = estaturaCm,
-                        edad = edad,
+                        edad = user.edad,
                         generoCuerpo = generoCuerpo,
                         objetivo = objetivo,
                         fotoUri = fotoUri,
                         onPesoChange = { pesoKg = it },
                         onEstaturaChange = { estaturaCm = it },
-                        onEdadChange = { edad = it },
                         onGeneroChange = { generoCuerpo = it },
                         onPickPhoto = {
                             photoPickerLauncher.launch(
@@ -333,7 +345,7 @@ fun ProfileSetupScreen(
             if (step > 0) {
                 MiProfeSecondaryButton(
                     text = "Atrás",
-                    onClick = { step -= 1 },
+                    onClick = { goTo(step - 1) },
                     height = 50.dp,
                     modifier = Modifier.weight(1f)
                 )
@@ -354,21 +366,9 @@ fun ProfileSetupScreen(
                 onClick = {
                     focusManager.clearFocus()
                     if (step < LAST_STEP) {
-                        step += 1
+                        goTo(step + 1)
                     } else {
-                        onSaveAndContinue(
-                            fotoUri,
-                            pesoKg,
-                            estaturaCm,
-                            edad,
-                            generoCuerpo,
-                            ubicacion,
-                            objetivo,
-                            especialidades.toList().ifEmpty { listOf("hipertrofia") },
-                            modalidad,
-                            moneyText.toIntOrNull() ?: initialPresupuestoOTarifa,
-                            horarios
-                        )
+                        onSaveAndContinue(currentAnswers())
                     }
                 }
             )
@@ -378,15 +378,14 @@ fun ProfileSetupScreen(
 
 @Composable
 private fun BodyStep(
-    pesoKg: Float,
-    estaturaCm: Int,
-    edad: Int,
+    pesoKg: Float?,
+    estaturaCm: Int?,
+    edad: Int?,
     generoCuerpo: String,
     objetivo: String,
     fotoUri: String,
     onPesoChange: (Float) -> Unit,
     onEstaturaChange: (Int) -> Unit,
-    onEdadChange: (Int) -> Unit,
     onGeneroChange: (String) -> Unit,
     onPickPhoto: () -> Unit
 ) {
@@ -431,22 +430,22 @@ private fun BodyStep(
                     label = "Peso",
                     unit = "kg",
                     value = pesoKg,
+                    start = 70f,
                     onValueChange = onPesoChange,
                     valueRange = 42f..135f
                 )
                 AvatarSliderRow(
                     label = "Estatura",
                     unit = "cm",
-                    value = estaturaCm.toFloat(),
+                    value = estaturaCm?.toFloat(),
+                    start = 170f,
                     onValueChange = { onEstaturaChange(it.toInt()) },
                     valueRange = 145f..205f
                 )
-                AvatarSliderRow(
-                    label = "Edad",
-                    unit = "años",
-                    value = edad.toFloat(),
-                    onValueChange = { onEdadChange(it.toInt()) },
-                    valueRange = 18f..70f
+                Text(
+                    text = "Son opcionales. Si los pones, das permiso para guardarlos: solo los ves tú y los puedes quitar en Mis datos.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MiProfeTextMuted
                 )
             }
         }
@@ -532,15 +531,18 @@ private fun FieldLabel(text: String) {
 private fun AvatarSliderRow(
     label: String,
     unit: String,
-    value: Float,
+    value: Float?,
+    /** Dónde queda el control mientras no hay dato; no se guarda. */
+    start: Float,
     onValueChange: (Float) -> Unit,
     valueRange: ClosedFloatingPointRange<Float>
 ) {
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
-    var text by remember { mutableStateOf(value.toInt().toString()) }
-    LaunchedEffect(value, focused) { if (!focused) text = value.toInt().toString() }
+    val shown = value?.toInt()?.toString() ?: "—"
+    var text by remember { mutableStateOf(shown) }
+    LaunchedEffect(value, focused) { if (!focused) text = shown }
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
@@ -604,7 +606,7 @@ private fun AvatarSliderRow(
             }
         }
         MiProfeSlider(
-            value = value,
+            value = value ?: start,
             onValueChange = {
                 if (focused) focusManager.clearFocus()
                 onValueChange(it)

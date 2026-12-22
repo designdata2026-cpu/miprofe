@@ -37,7 +37,7 @@ internal fun LazyListScope.profileTab(
             objetivo = profile.objetivo,
             fotoPerfilUri = studentUser.fotoPerfilUri,
             title = studentUser.nombre,
-            subtitle = "${studentUser.ubicacionBase.barrio} · ${studentUser.edad} años",
+            subtitle = listOfNotNull(studentUser.ubicacionBase.barrio, studentUser.edad?.let { "$it años" }).joinToString(" · "),
             compact = false,
             onEditClick = onOpenAvatarSetup,
             modifier = Modifier.fillMaxWidth()
@@ -50,6 +50,15 @@ internal fun LazyListScope.profileTab(
             objetivos = state.objetivosCatalog,
             especialidades = state.especialidadesCatalog,
             onSave = viewModel.updateProfile
+        )
+    }
+    item {
+        MyDataCard(
+            user = studentUser,
+            onCorrect = viewModel.correctMyData,
+            onRemoveMeasures = viewModel.removeMeasures,
+            onRemoveLocation = viewModel.removeExactLocation,
+            onDelete = viewModel::deleteAccount
         )
     }
 }

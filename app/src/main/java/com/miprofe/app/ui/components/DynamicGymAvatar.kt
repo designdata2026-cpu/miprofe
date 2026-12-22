@@ -124,13 +124,13 @@ fun bodyStyleLabel(generoCuerpo: String): String {
  */
 @Composable
 fun DynamicGymAvatar(
-    pesoKg: Float,
-    estaturaCm: Int,
+    pesoKg: Float?,
+    estaturaCm: Int?,
     generoCuerpo: String,
     objetivo: String,
     fotoPerfilUri: String,
     modifier: Modifier = Modifier,
-    edad: Int = 25,
+    edad: Int? = null,
     title: String? = null,
     subtitle: String? = null,
     compact: Boolean = true,
@@ -151,13 +151,17 @@ fun DynamicGymAvatar(
         } else null
     }
 
-    val bmi = pesoKg / ((estaturaCm / 100f).pow(2)).coerceAtLeast(1f)
+    // Sin medidas se dibuja una figura media, pero no se muestra ningún número.
+    val peso = pesoKg ?: 72f
+    val estatura = estaturaCm ?: 172
+    val years = edad ?: 25
+    val bmi = peso / ((estatura / 100f).pow(2)).coerceAtLeast(1f)
+    val bmiText = if (pesoKg != null && estaturaCm != null) "%.1f".format(bmi) else "—"
 
     val stageLabel = when {
-        edad < 18 -> "Adolescente"
-        edad < 30 -> "Joven"
-        edad < 45 -> "Adulto"
-        edad < 60 -> "Maduro"
+        years < 30 -> "Joven"
+        years < 45 -> "Adulto"
+        years < 60 -> "Maduro"
         else -> "Senior"
     }
 
@@ -167,7 +171,7 @@ fun DynamicGymAvatar(
     val isCardio = objetivo == "perdida_grasa" || objetivo == "acondicionamiento_funcional" || objetivo == "funcional"
 
     val spec = tween<Float>(durationMillis = 160, easing = EmilEaseOut)
-    val heightFactor by animateFloatAsState(((estaturaCm - 140) / 70f).coerceIn(0f, 1f), spec, label = "avatar_height")
+    val heightFactor by animateFloatAsState(((estatura - 140) / 70f).coerceIn(0f, 1f), spec, label = "avatar_height")
     // Escalado continuo en todo el rango (42-135 kg) sin zona muerta ni tope en ~98 kg.
     val massTarget = ((bmi - 14f) / 28f).coerceIn(0f, 1.35f)
     val softnessTarget = ((bmi - 19f) / 22f).coerceIn(0f, 1.25f) * (if (isAthletic) 0.30f else 1f)
@@ -179,7 +183,7 @@ fun DynamicGymAvatar(
     val mass by animateFloatAsState(massTarget, spec, label = "avatar_mass")
     val softness by animateFloatAsState(softnessTarget, spec, label = "avatar_softness")
     val athleticTone by animateFloatAsState(athleticTarget, spec, label = "avatar_athletic")
-    val ageF by animateFloatAsState(((edad - 15) / 55f).coerceIn(0f, 1f), spec, label = "avatar_age")
+    val ageF by animateFloatAsState(((years - 15) / 55f).coerceIn(0f, 1f), spec, label = "avatar_age")
 
     val infinite = rememberInfiniteTransition(label = "avatar_idle")
     val reduceMotion = remember(context) {
@@ -288,7 +292,7 @@ fun DynamicGymAvatar(
                             border = BorderStroke(1.dp, MiProfeLime.copy(alpha = 0.30f))
                         ) {
                             Text(
-                                text = stageLabel,
+                                text = if (edad != null) stageLabel else "—",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
                                 color = MiProfeLime,
@@ -297,7 +301,7 @@ fun DynamicGymAvatar(
                             )
                         }
                         Text(
-                            text = if (isAthletic) "Atl. · IMC ${"%.1f".format(bmi)}" else "IMC ${"%.1f".format(bmi)}",
+                            text = if (isAthletic) "Atl. · IMC $bmiText" else "IMC $bmiText",
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = MiProfeMono),
                             color = Color(0xFFA1A1A6),
                             maxLines = 1
@@ -345,10 +349,10 @@ fun DynamicGymAvatar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val cells = listOf(
-                            Triple("Peso", "${pesoKg.toInt()} kg", Color.White),
-                            Triple("Estatura", "$estaturaCm cm", MiProfeLime),
-                            Triple("Edad", "$edad", Color.White),
-                            Triple("IMC", "%.1f".format(bmi), Color.White)
+                            Triple("Peso", pesoKg?.let { "${it.toInt()} kg" } ?: "—", Color.White),
+                            Triple("Estatura", estaturaCm?.let { "$it cm" } ?: "—", MiProfeLime),
+                            Triple("Edad", edad?.toString() ?: "—", Color.White),
+                            Triple("IMC", bmiText, Color.White)
                         )
                         cells.forEachIndexed { i, (label, value, color) ->
                             if (i > 0) {

@@ -19,6 +19,7 @@ import com.miprofe.app.domain.model.CoachSearchResult
 import com.miprofe.app.domain.model.StudentProfile
 import com.miprofe.app.domain.model.TrainingModality
 import com.miprofe.app.domain.model.User
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -36,7 +37,7 @@ inline fun <reified VM : ViewModel> panelViewModel(
     }
 )
 
-class StudentViewModel(repository: MiProfeRepository, userId: String) : ViewModel() {
+class StudentViewModel(private val repository: MiProfeRepository, userId: String) : ViewModel() {
 
     // null = sin filtro propio, se usa la preferencia del perfil.
     var modalityOverride by mutableStateOf<TrainingModality?>(null)
@@ -57,6 +58,13 @@ class StudentViewModel(repository: MiProfeRepository, userId: String) : ViewMode
     val publishOpenRequest = repository::publishOpenRequest
     val sendProposal = repository::sendConnectionProposal
     val respondToProposal = repository::respondToProposal
+    val correctMyData = repository::correctMyData
+    val removeMeasures = repository::removeMeasures
+    val removeExactLocation = repository::removeExactLocation
+
+    // En el scope del ViewModel: al borrar, la pantalla se va antes de que termine.
+    suspend fun deleteAccount(password: String): Result<Unit> =
+        viewModelScope.async { repository.deleteAccount(password) }.await()
 
     init {
         // Al cambiar el perfil, modalidad y presupuesto vuelven a sus nuevas preferencias.
@@ -98,12 +106,19 @@ class StudentViewModel(repository: MiProfeRepository, userId: String) : ViewMode
     }
 }
 
-class CoachViewModel(repository: MiProfeRepository) : ViewModel() {
+class CoachViewModel(private val repository: MiProfeRepository) : ViewModel() {
     var proposalsFilterIndex by mutableIntStateOf(0)
 
     val updateProfile = repository::updateCoachProfile
     val sendProposal = repository::sendConnectionProposal
     val respondToProposal = repository::respondToProposal
+    val correctMyData = repository::correctMyData
+    val removeMeasures = repository::removeMeasures
+    val removeExactLocation = repository::removeExactLocation
+
+    // En el scope del ViewModel: al borrar, la pantalla se va antes de que termine.
+    suspend fun deleteAccount(password: String): Result<Unit> =
+        viewModelScope.async { repository.deleteAccount(password) }.await()
 }
 
 class AdminViewModel(repository: MiProfeRepository) : ViewModel() {

@@ -54,7 +54,6 @@ import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.miprofe.app.BuildConfig
 import com.miprofe.app.data.repository.MiProfeUiState
-import com.miprofe.app.domain.model.GeoLocation
 import com.miprofe.app.domain.model.UserRole
 import com.miprofe.app.ui.components.AlertSeverity
 import com.miprofe.app.ui.components.AnimatedMiProfeLogo
@@ -79,10 +78,11 @@ import kotlinx.coroutines.launch
 fun AuthOnboardingScreen(
     state: MiProfeUiState,
     role: UserRole?,
+    birthYear: Int?,
     onChooseRole: () -> Unit,
     onDemoSignIn: (String) -> Unit,
     onLogin: suspend (String, String) -> Result<*>,
-    onRegister: suspend (String, String, String, String, UserRole, GeoLocation) -> Result<*>
+    onRegister: suspend (String, String, String, String, UserRole, Int) -> Result<*>
 ) {
     val scope = rememberCoroutineScope()
     var isRegisterMode by rememberSaveable { mutableStateOf(role != null) }
@@ -117,7 +117,6 @@ fun AuthOnboardingScreen(
     val emailError = submitted && !emailOk
     val passwordError = submitted && !passwordOk
 
-    // La ubicación se pide después, en el perfil: aquí va la del valor por defecto.
     val submit: () -> Unit = submit@{
         submitted = true
         errorText = null
@@ -125,8 +124,8 @@ fun AuthOnboardingScreen(
         if (!valid || busy) return@submit
         busy = true
         scope.launch {
-            val res = if (isRegisterMode && role != null) {
-                onRegister(nombre, email, password, telefono, role, GeoLocation())
+            val res = if (isRegisterMode && role != null && birthYear != null) {
+                onRegister(nombre, email, password, telefono, role, birthYear)
             } else {
                 onLogin(email, password)
             }

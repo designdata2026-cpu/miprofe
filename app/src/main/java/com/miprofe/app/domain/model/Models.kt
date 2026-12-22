@@ -105,20 +105,42 @@ data class GeoLocation(
 data class User(
     val id: String = "",
     val nombre: String = "",
+    /** Correo y teléfono solo llegan para uno mismo, para quien tiene vínculo y para el admin. */
     val email: String = "",
     val telefonoContacto: String = "",
     val rol: UserRole = UserRole.ALUMNO,
     val estadoVerificacion: VerificationStatus = VerificationStatus.PENDIENTE,
+    /** De los demás solo se conoce la zona (su centro); el punto exacto es privado. */
     val ubicacionBase: GeoLocation = GeoLocation(),
     val fechaRegistro: Long = System.currentTimeMillis() / 1000L,
     val activo: Boolean = true,
     val fotoPerfilUri: String = "",
-    val pesoKg: Float = 72f,
-    val estaturaCm: Int = 172,
-    val edad: Int = 25,
+    val pesoKg: Float? = null,
+    val estaturaCm: Int? = null,
+    val anioNacimiento: Int? = null,
     val generoCuerpo: String = "neutro", // masculino | femenino | neutro
     val perfilCompletado: Boolean = true
+) {
+    val edad: Int? get() = anioNacimiento?.let { java.time.Year.now().value - it }
+}
+
+enum class AgeStatus { UNKNOWN, NEEDED, OK, UNDERAGE }
+
+/** Respuestas de "Tu perfil": lo que se guarda al avanzar de paso y al terminar. */
+data class SetupAnswers(
+    val fotoPerfilUri: String,
+    val pesoKg: Float?,
+    val estaturaCm: Int?,
+    val generoCuerpo: String,
+    val ubicacion: GeoLocation,
+    val objetivo: String,
+    val especialidades: List<String>,
+    val modalidad: TrainingModality,
+    val presupuestoCop: Int,
+    val horarios: Set<Pair<String, String>>
 )
+
+data class SetupProgress(val paso: Int, val respuestas: SetupAnswers?)
 
 data class CoachStudy(
     val institucion: String = "",

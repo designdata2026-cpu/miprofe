@@ -48,9 +48,9 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
         password: String,
         telefono: String,
         rol: UserRole,
-        ubicacion: GeoLocation
+        anioNacimiento: Int
     ): Result<User> =
-        outlivingScreen { repository.registerWithEmail(nombre, email, password, telefono, rol, ubicacion) }
+        outlivingScreen { repository.registerWithEmail(nombre, email, password, telefono, rol, anioNacimiento) }
 
     // Al autenticar, el splash saca el formulario de pantalla y cancela su corrutina a medias:
     // sin esto quedaba una cuenta sin perfil, o el inicio de sesión se deshacía solo.
@@ -63,36 +63,18 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
     }
 
     // ---- Perfil ----
-    fun saveProfileSetup(
-        userId: String,
-        fotoPerfilUri: String,
-        pesoKg: Float,
-        estaturaCm: Int,
-        edad: Int,
-        generoCuerpo: String,
-        ubicacion: GeoLocation,
-        objetivoPrincipal: String,
-        especialidades: List<String>,
-        modalidad: TrainingModality,
-        presupuestoOTarifaCop: Int,
-        horarios: Set<Pair<String, String>>
-    ) {
-        repository.updateUserProfileSetup(
-            userId = userId,
-            fotoPerfilUri = fotoPerfilUri,
-            pesoKg = pesoKg,
-            estaturaCm = estaturaCm,
-            edad = edad,
-            generoCuerpo = generoCuerpo,
-            ubicacion = ubicacion,
-            objetivoPrincipal = objetivoPrincipal,
-            especialidades = especialidades,
-            modalidad = modalidad,
-            presupuestoOTarifaCop = presupuestoOTarifaCop,
-            horarios = horarios
-        )
+    fun saveProfileSetup(userId: String, answers: SetupAnswers) {
+        repository.updateUserProfileSetup(userId, answers)
         _editingBodyProfile.value = false
     }
+
+    val saveSetupProgress = repository::saveSetupProgress
+    val confirmAge = repository::confirmAge
+    val declareUnderage = repository::declareUnderage
+
+    /** Sobrevive a la pantalla: al borrar, la sesión se cierra y la saca de la composición. */
+    suspend fun deleteAccount(password: String): Result<Unit> =
+        outlivingScreen { repository.deleteAccount(password) }
 
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {

@@ -64,6 +64,15 @@ internal fun LazyListScope.profileTab(
             onSave = viewModel.updateProfile
         )
     }
+    item {
+        MyDataCard(
+            user = coachUser,
+            onCorrect = viewModel.correctMyData,
+            onRemoveMeasures = viewModel.removeMeasures,
+            onRemoveLocation = viewModel.removeExactLocation,
+            onDelete = viewModel::deleteAccount
+        )
+    }
 }
 
 
