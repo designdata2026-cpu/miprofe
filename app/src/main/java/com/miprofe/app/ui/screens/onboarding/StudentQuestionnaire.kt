@@ -1,8 +1,6 @@
 package com.miprofe.app.ui.screens.onboarding
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -22,7 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.catalog.StudentQuestions
 import com.miprofe.app.domain.matching.MatchingEngine
@@ -34,6 +31,7 @@ import com.miprofe.app.ui.components.MiProfeSecondaryButton
 import com.miprofe.app.ui.components.ScheduleMatrixPicker
 import com.miprofe.app.ui.components.ZonePicker
 import com.miprofe.app.ui.components.fetchBestGpsLocation
+import com.miprofe.app.ui.components.rememberLocationRequest
 import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeSurface
@@ -520,10 +518,11 @@ private fun ZoneStep(
         }
     }
 
-    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.any { it }) locate()
-        else gpsMessage = "Sin permiso de ubicación. Elige la zona de la lista."
-    }
+    val askLocation = rememberLocationRequest(
+        chooseLabel = "Elegir de la lista",
+        onGranted = { locate() },
+        onDenied = { gpsMessage = "Sin permiso de ubicación. Elige la zona de la lista." }
+    )
 
     Question(
         "¿Por dónde te buscamos?",
@@ -537,8 +536,9 @@ private fun ZoneStep(
         gpsMessage = null
     })
     Text(
-        "Si eliges de la lista, solo se guarda la zona. Si usas tu ubicación, el punto exacto se guarda en tu " +
-            "cuenta: los coaches solo ven la zona y puedes borrarlo en Mis datos con \"Quitar mi punto exacto\".",
+        "Si eliges de la lista, solo se guarda la zona. Si usas tu ubicación, el punto que entregue tu teléfono " +
+            "(exacto o aproximado) se guarda en tu cuenta: los coaches solo ven la zona y puedes borrarlo en " +
+            "Mis datos con \"Quitar mi punto exacto\".",
         style = MaterialTheme.typography.bodySmall,
         color = MiProfeTextMuted
     )
@@ -546,11 +546,7 @@ private fun ZoneStep(
         text = "Usar mi ubicación (opcional)",
         height = 48.dp,
         modifier = Modifier.fillMaxWidth(),
-        onClick = {
-            val wanted = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            if (wanted.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) locate()
-            else permissions.launch(wanted)
-        }
+        onClick = askLocation
     )
     gpsMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted) }
     Buttons(enabled = zone.isNotBlank(), onSkip = null) {

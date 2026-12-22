@@ -8,6 +8,7 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +44,48 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import java.util.Locale
+
+/**
+ * Pide la ubicación: la primera vez explica para qué antes del diálogo del sistema.
+ * Con el permiso ya dado va directo.
+ */
+@Composable
+internal fun rememberLocationRequest(
+    chooseLabel: String,
+    onGranted: () -> Unit,
+    onDenied: () -> Unit
+): () -> Unit {
+    val context = LocalContext.current
+    var explaining by rememberSaveable { mutableStateOf(false) }
+    val wanted = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.any { it }) onGranted() else onDenied()
+    }
+    if (explaining) {
+        AlertDialog(
+            onDismissRequest = { explaining = false },
+            title = { Text("Antes de usar tu ubicación") },
+            text = {
+                Text(
+                    "La usamos para proponerte tu zona. Es opcional y la ubicación aproximada basta. " +
+                        "Los demás, incluidos los entrenadores, solo ven tu zona."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { explaining = false; launcher.launch(wanted) }) {
+                    Text("Continuar", color = MiProfeInk)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { explaining = false }) { Text(chooseLabel, color = MiProfeInk) }
+            }
+        )
+    }
+    return {
+        if (wanted.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) onGranted()
+        else explaining = true
+    }
+}
 
 @Composable
 fun LocationPickerField(
@@ -165,17 +209,11 @@ fun MapLocationPickerDialog(
         )
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { perms ->
-        val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) {
-            requestCurrentGps()
-        } else {
-            gpsError = "Permiso de ubicación denegado. Puedes tocar el mapa manualmente."
-        }
-    }
+    val askLocation = rememberLocationRequest(
+        chooseLabel = "Elegir en el mapa",
+        onGranted = { requestCurrentGps() },
+        onDenied = { gpsError = "Permiso de ubicación denegado. Puedes tocar el mapa manualmente." }
+    )
 
     MiProfeDialog(onDismissRequest = onDismiss, fullHeight = true) { close ->
             Column(
@@ -204,26 +242,7 @@ fun MapLocationPickerDialog(
                         text = "Mi GPS",
                         icon = Icons.Default.MyLocation,
                         height = 40.dp,
-                        onClick = {
-                            val hasFine = ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.ACCESS_FINE_LOCATION
-                            ) == PackageManager.PERMISSION_GRANTED
-                            val hasCoarse = ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (hasFine || hasCoarse) {
-                                requestCurrentGps()
-                            } else {
-                                permissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            }
-                        }
+                        onClick = askLocation
                     )
                 }
 
@@ -347,11 +366,16 @@ internal fun fetchBestGpsLocation(
     val lastNet = runCatching { lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
     val bestLast = listOfNotNull(lastGps, lastNet).minByOrNull { it.accuracy }
 
-    val provider = when {
-        lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-        lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-        else -> null
+    // Solo con permiso aproximado el proveedor es el de red; antes de Android 12 el GPS ni se puede pedir.
+    val precise = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+    val providers = when {
+        precise -> listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+        else -> listOf(LocationManager.NETWORK_PROVIDER)
     }
+    val provider = providers.firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
     if (provider == null) {
         onResult(bestLast)
         return
