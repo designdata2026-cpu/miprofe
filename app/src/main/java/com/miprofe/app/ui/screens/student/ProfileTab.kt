@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.data.repository.MiProfeUiState
+import com.miprofe.app.domain.catalog.StudentQuestions
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.StudentViewModel
 import com.miprofe.app.ui.components.*
@@ -26,8 +27,13 @@ internal fun LazyListScope.profileTab(
     studentUser: User,
     profile: StudentProfile,
     viewModel: StudentViewModel,
-    onOpenAvatarSetup: () -> Unit
+    onOpenAvatarSetup: () -> Unit,
+    onOpenStep: (String) -> Unit
 ) {
+    val missing = StudentQuestions.missing(profile, state.health, studentUser.ubicacionBase.barrio)
+    if (missing.isNotEmpty()) {
+        item { CompleteProfileCard(missing, onOpenStep) }
+    }
     item {
         DynamicGymAvatar(
             pesoKg = studentUser.pesoKg,
@@ -58,8 +64,36 @@ internal fun LazyListScope.profileTab(
             onCorrect = viewModel.correctMyData,
             onRemoveMeasures = viewModel.removeMeasures,
             onRemoveLocation = viewModel.removeExactLocation,
-            onDelete = viewModel::deleteAccount
+            onDelete = viewModel::deleteAccount,
+            health = state.health,
+            onEditHealth = { onOpenStep(StudentQuestions.MOLESTIAS) },
+            onRemoveHealth = viewModel.removeHealth
         )
+    }
+}
+
+private val stepNames = mapOf(
+    StudentQuestions.ANTIGUEDAD to "Hace cuánto entrenas",
+    StudentQuestions.LUGAR to "Dónde entrenas",
+    StudentQuestions.META to "Tu meta principal",
+    StudentQuestions.DISCIPLINA to "Tu disciplina",
+    StudentQuestions.PROFE to "Qué profe buscas y presupuesto",
+    StudentQuestions.MOLESTIAS to "Algo que cuidar (opcional, solo lo ves tú)",
+    StudentQuestions.HORARIOS to "Cuándo puedes",
+    StudentQuestions.ZONA to "Tu zona"
+)
+
+@Composable
+private fun CompleteProfileCard(missing: List<String>, onOpenStep: (String) -> Unit) {
+    SectionCard(title = "Completa tu perfil", subtitle = "Toca lo que quieras responder", showHeaderDivider = true) {
+        missing.forEach { step ->
+            MiProfeSecondaryButton(
+                text = stepNames.getValue(step),
+                height = 44.dp,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onOpenStep(step) }
+            )
+        }
     }
 }
 
@@ -76,7 +110,7 @@ private fun StudentProfileEditor(
     var specs by remember(profile) { mutableStateOf(profile.especialidadesInteres.toSet()) }
     var level by remember(profile) { mutableStateOf(profile.nivelExperiencia) }
     var selectedLocation by remember(studentUser) { mutableStateOf(studentUser.ubicacionBase) }
-    var budgetText by remember(profile) { mutableStateOf(profile.presupuestoMaxCop.toString()) }
+    var budgetText by remember(profile) { mutableStateOf(profile.presupuestoMaxCop?.toString().orEmpty()) }
     var modality by remember(profile) { mutableStateOf(profile.modalidadPreferida) }
     var horarios by remember(profile) { mutableStateOf(studentSchedulesToPairs(profile.horariosDisponibles)) }
 
@@ -126,7 +160,7 @@ private fun StudentProfileEditor(
             StudentLevel.entries.forEach { lv ->
                 FilterChip(
                     selected = level == lv,
-                    onClick = { level = lv },
+                    onClick = { level = lv.takeIf { it != level } },
                     label = { Text(lv.label) }
                 )
             }
@@ -148,7 +182,7 @@ private fun StudentProfileEditor(
             items(TrainingModality.entries) { m ->
                 FilterChip(
                     selected = modality == m,
-                    onClick = { modality = m },
+                    onClick = { modality = m.takeIf { it != modality } },
                     label = { Text(m.label) }
                 )
             }
@@ -183,11 +217,11 @@ private fun StudentProfileEditor(
             onClick = {
                 val updated = profile.copy(
                     objetivo = objetivo,
-                    especialidadesInteres = specs.toList().ifEmpty { listOf("hipertrofia") },
+                    especialidadesInteres = specs.toList(),
                     nivelExperiencia = level,
-                    zonasPreferidas = listOf(selectedLocation.barrio),
+                    zonasPreferidas = listOf(selectedLocation.barrio).filter { it.isNotBlank() },
                     horariosDisponibles = pairsToStudentSchedules(horarios),
-                    presupuestoMaxCop = budgetText.toIntOrNull() ?: profile.presupuestoMaxCop,
+                    presupuestoMaxCop = budgetText.toIntOrNull(),
                     modalidadPreferida = modality
                 )
                 onSave(updated, selectedLocation)

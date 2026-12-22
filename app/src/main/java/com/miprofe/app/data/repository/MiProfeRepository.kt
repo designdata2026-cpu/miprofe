@@ -53,6 +53,8 @@ data class MiProfeUiState(
     val ageStatus: AgeStatus = AgeStatus.UNKNOWN,
     /** Paso guardado de "Tu perfil"; [setupLoaded] evita pintar la pantalla antes de leerlo. */
     val setupProgress: SetupProgress? = null,
+    /** Molestias del alumno en sesión; nunca las de otra persona. */
+    val health: HealthData? = null,
     val setupLoaded: Boolean = false,
     val statusMessage: String? = null,
     val statusIsError: Boolean = false
@@ -227,12 +229,7 @@ class MiProfeRepository(
             especialidades = listOf("hipertrofia"),
             disponibilidadHoraria = listOf(DaySchedule("LUN", listOf("17:00-21:00")))
         ) else null
-        val newStudent = if (rol == UserRole.ALUMNO) StudentProfile(
-            userId = newUser.id,
-            objetivo = "hipertrofia",
-            especialidadesInteres = listOf("hipertrofia"),
-            horariosDisponibles = listOf(StudentSchedule("LUN", "17:00-21:00"))
-        ) else null
+        val newStudent = if (rol == UserRole.ALUMNO) StudentProfile(userId = newUser.id) else null
 
         cache.body = FirestoreMappers.bodyToMap(newUser)
         cache.contact = FirestoreMappers.contactToMap(newUser)
@@ -264,6 +261,7 @@ class MiProfeRepository(
         return Result.success(newUser)
     }
 
+    /** "Tu perfil" del coach; el alumno usa el cuestionario. */
     fun updateUserProfileSetup(userId: String, answers: SetupAnswers) {
         val before = _uiState.value.currentUser?.takeIf { it.id == userId } ?: return
         val updated = before.copy(
@@ -276,16 +274,6 @@ class MiProfeRepository(
         )
         val specialties = answers.especialidades.ifEmpty { listOf("hipertrofia") }
         val zone = answers.ubicacion.barrio
-        val student = _uiState.value.studentProfiles[userId]?.let { sp ->
-            sp.copy(
-                objetivo = answers.objetivo,
-                especialidadesInteres = specialties,
-                modalidadPreferida = answers.modalidad,
-                presupuestoMaxCop = answers.presupuestoCop,
-                horariosDisponibles = answers.horarios.map { StudentSchedule(it.first, it.second) },
-                zonasPreferidas = (sp.zonasPreferidas + zone).distinct()
-            )
-        }
         val coach = _uiState.value.coachProfiles[userId]?.let { cp ->
             cp.copy(
                 especialidades = specialties,
@@ -300,14 +288,12 @@ class MiProfeRepository(
             state.copy(
                 users = state.users.map { if (it.id == userId) updated else it },
                 currentUser = updated,
-                studentProfiles = student?.let { state.studentProfiles + (userId to it) } ?: state.studentProfiles,
                 coachProfiles = coach?.let { state.coachProfiles + (userId to it) } ?: state.coachProfiles,
                 statusMessage = "Perfil guardado"
             )
         }
         scope.launch {
             persistOwnData(before, updated)
-            student?.let { persistStudentProfileToFirestore(it) }
             coach?.let { persistCoachProfileToFirestore(it) }
             write("No se pudo guardar el avance") { db, batch ->
                 batch.set(
@@ -325,6 +311,77 @@ class MiProfeRepository(
         scope.launch {
             write("No se pudo guardar el avance. Revisa tu conexión") { db, batch ->
                 batch.set(db.privateDoc(me.id, Private.ONBOARDING), FirestoreMappers.setupToMap(me.rol, step, answers, finished = false))
+            }
+        }
+    }
+
+    /** Un "Seguir" del cuestionario: cada respuesta en su sitio y el avance en private/onboarding. */
+    fun saveStudentStep(
+        user: User,
+        profile: StudentProfile,
+        fields: Set<String>,
+        progress: SetupProgress,
+        finished: Boolean
+    ) {
+        val before = _uiState.value.currentUser?.takeIf { it.id == user.id } ?: return
+        _uiState.update { state ->
+            state.copy(
+                currentUser = user,
+                users = state.users.map { if (it.id == user.id) user else it },
+                studentProfiles = state.studentProfiles + (user.id to profile),
+                setupProgress = progress
+            )
+        }
+        scope.launch {
+            if (user != before) persistOwnData(before, user)
+            if (fields.isNotEmpty()) {
+                persist(
+                    Collections.STUDENT_PROFILES, user.id,
+                    FirestoreMappers.studentProfileToMap(profile).filterKeys { it in fields || it == "user_id" },
+                    "No se pudo guardar tu respuesta. Revisa tu conexión"
+                )
+            }
+            write("No se pudo guardar el avance. Revisa tu conexión") { db, batch ->
+                batch.set(db.privateDoc(user.id, Private.ONBOARDING), FirestoreMappers.studentSetupToMap(progress, finished))
+            }
+        }
+    }
+
+    /** Foto, medidas y personaje del alumno: no toca sus respuestas de entrenamiento. */
+    fun updateBody(userId: String, answers: SetupAnswers) {
+        val before = _uiState.value.currentUser?.takeIf { it.id == userId } ?: return
+        val updated = before.copy(
+            fotoPerfilUri = answers.fotoPerfilUri,
+            pesoKg = answers.pesoKg,
+            estaturaCm = answers.estaturaCm,
+            generoCuerpo = answers.generoCuerpo
+        )
+        applyOwn(updated, "Perfil guardado")
+        scope.launch { persistOwnData(before, updated) }
+    }
+
+    /** El permiso y el dato van en el mismo lote: nunca queda una molestia sin registro. */
+    fun saveHealth(data: HealthData) {
+        val me = _uiState.value.currentUser ?: return
+        // El permiso se registra al darlo, no en cada cambio.
+        val first = _uiState.value.health == null
+        _uiState.update { it.copy(health = data) }
+        scope.launch {
+            write("No se pudo guardar. Revisa tu conexión") { db, batch ->
+                if (first) batch.set(db.userDoc(me.id).collection(Collections.CONSENTS).document(), consentData("salud", true))
+                batch.set(db.privateDoc(me.id, Private.HEALTH), FirestoreMappers.healthToMap(data))
+            }
+        }
+    }
+
+    /** Borra las molestias y retira el permiso. */
+    fun removeHealth() {
+        val me = _uiState.value.currentUser ?: return
+        _uiState.update { it.copy(health = null, statusMessage = "Molestias borradas y permiso retirado") }
+        scope.launch {
+            write("No se pudo borrar. Revisa tu conexión") { db, batch ->
+                batch.delete(db.privateDoc(me.id, Private.HEALTH))
+                batch.set(db.userDoc(me.id).collection(Collections.CONSENTS).document(), consentData("salud", false))
             }
         }
     }
@@ -680,6 +737,11 @@ class MiProfeRepository(
             }
         }
         launch {
+            observe(uid, db.privateDoc(uid, Private.HEALTH).snapshotFlow()) { doc ->
+                _uiState.update { it.copy(health = FirestoreMappers.healthFrom(doc)) }
+            }
+        }
+        launch {
             observe(uid, db.privateDoc(uid, Private.ONBOARDING).snapshotFlow()) { doc ->
                 if (doc.exists() || !doc.metadata.isFromCache) {
                     _uiState.update { it.copy(setupProgress = FirestoreMappers.setupFrom(doc), setupLoaded = true) }
@@ -1021,18 +1083,17 @@ class MiProfeRepository(
 
     private suspend fun recordConsent(uid: String, type: String, granted: Boolean) {
         write("No se pudo registrar el permiso") { db, batch ->
-            batch.set(
-                db.userDoc(uid).collection(Collections.CONSENTS).document(),
-                mapOf(
-                    "tipo" to type,
-                    "version_texto" to CONSENT_TEXT_VERSION,
-                    "otorgado" to granted,
-                    "fecha" to FieldValue.serverTimestamp(),
-                    "version_app" to BuildConfig.VERSION_NAME
-                )
-            )
+            batch.set(db.userDoc(uid).collection(Collections.CONSENTS).document(), consentData(type, granted))
         }
     }
+
+    private fun consentData(type: String, granted: Boolean): Map<String, Any> = mapOf(
+        "tipo" to type,
+        "version_texto" to CONSENT_TEXT_VERSION,
+        "otorgado" to granted,
+        "fecha" to FieldValue.serverTimestamp(),
+        "version_app" to BuildConfig.VERSION_NAME
+    )
 
     // ---------------------------------------------------------------------
     // Edad, "Mis datos" y borrado de cuenta

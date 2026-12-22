@@ -1,6 +1,7 @@
 package com.miprofe.app.data.remote
 
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.model.*
 
@@ -32,7 +33,8 @@ object FirestoreMappers {
         const val LOCATION = "ubicacion"
         const val ONBOARDING = "onboarding"
         const val NOTICES = "avisos"
-        val ALL = listOf(CONTACT, BODY, LOCATION, ONBOARDING, NOTICES, "salud")
+        const val HEALTH = "salud"
+        val ALL = listOf(CONTACT, BODY, LOCATION, ONBOARDING, NOTICES, HEALTH)
     }
 
     // ---------- Helpers de lectura ----------
@@ -214,7 +216,13 @@ object FirestoreMappers {
                 }.toSet()
             )
         }
-        return SetupProgress((doc.getLong("paso") ?: 0L).toInt(), answers)
+        return SetupProgress(
+            paso = (doc.getLong("paso") ?: 0L).toInt(),
+            respuestas = answers,
+            pasoId = doc.getString("paso_id").orEmpty(),
+            completados = doc.stringListField("completados").toSet(),
+            omitidos = doc.stringListField("omitidos").toSet()
+        )
     }
 
     // ---------- coach_profiles ----------
@@ -334,21 +342,27 @@ object FirestoreMappers {
         "user_id" to profile.userId,
         "objetivo" to profile.objetivo,
         "especialidades_interes" to profile.especialidadesInteres,
-        "nivel_experiencia" to profile.nivelExperiencia.key,
+        "nivel_experiencia" to profile.nivelExperiencia?.key,
         "zonas_preferidas" to profile.zonasPreferidas,
         "horarios_disponibles" to profile.horariosDisponibles.map {
             mapOf("dia" to it.dia, "franja" to it.franja)
         },
         "presupuesto_max_cop" to profile.presupuestoMaxCop,
-        "modalidad_preferida" to profile.modalidadPreferida.key,
-        "tiene_coach_activo" to profile.tieneCoachActivo
+        "modalidad_preferida" to profile.modalidadPreferida?.key,
+        "tiene_coach_activo" to profile.tieneCoachActivo,
+        "antiguedad" to profile.antiguedad,
+        "lugar" to profile.lugar,
+        "disciplina_actual" to profile.disciplinaActual,
+        "disciplina_deseada" to profile.disciplinaDeseada,
+        "estilo_profe" to profile.estiloProfe,
+        "ciudad" to profile.ciudad
     )
 
     fun studentProfileFrom(doc: DocumentSnapshot): StudentProfile = StudentProfile(
         userId = doc.getString("user_id") ?: doc.id,
-        objetivo = doc.getString("objetivo") ?: "hipertrofia",
+        objetivo = doc.getString("objetivo").orEmpty(),
         especialidadesInteres = doc.stringListField("especialidades_interes"),
-        nivelExperiencia = StudentLevel.fromKey(doc.getString("nivel_experiencia")),
+        nivelExperiencia = doc.getString("nivel_experiencia")?.let(StudentLevel::fromKey),
         zonasPreferidas = doc.stringListField("zonas_preferidas"),
         horariosDisponibles = doc.mapListField("horarios_disponibles").map {
             StudentSchedule(
@@ -356,9 +370,41 @@ object FirestoreMappers {
                 franja = it.string("franja") ?: "18:00-20:00"
             )
         },
-        presupuestoMaxCop = (doc.getLong("presupuesto_max_cop") ?: 60000L).toInt(),
-        modalidadPreferida = TrainingModality.fromKey(doc.getString("modalidad_preferida")),
-        tieneCoachActivo = doc.getBoolean("tiene_coach_activo") ?: false
+        presupuestoMaxCop = doc.getLong("presupuesto_max_cop")?.toInt(),
+        modalidadPreferida = doc.getString("modalidad_preferida")?.let(TrainingModality::fromKey),
+        tieneCoachActivo = doc.getBoolean("tiene_coach_activo") ?: false,
+        antiguedad = doc.getString("antiguedad").orEmpty(),
+        lugar = doc.getString("lugar").orEmpty(),
+        disciplinaActual = doc.getString("disciplina_actual").orEmpty(),
+        disciplinaDeseada = doc.getString("disciplina_deseada").orEmpty(),
+        estiloProfe = doc.stringListField("estilo_profe"),
+        ciudad = doc.getString("ciudad").orEmpty()
+    )
+
+    // ---------- private/salud y avance del cuestionario ----------
+
+    fun healthToMap(data: HealthData): Map<String, Any> = mapOf(
+        "molestias" to data.molestias.map {
+            mapOf("zona" to it.zona, "momento" to if (it.actual) "actual" else "pasada")
+        },
+        "nota" to data.nota
+    )
+
+    fun healthFrom(doc: DocumentSnapshot): HealthData? = if (!doc.exists()) null else HealthData(
+        molestias = doc.mapListField("molestias").map {
+            Molestia(it.string("zona").orEmpty(), it.string("momento") == "actual")
+        },
+        nota = doc.getString("nota").orEmpty()
+    )
+
+    fun studentSetupToMap(progress: SetupProgress, finished: Boolean): Map<String, Any?> = mapOf(
+        "version" to 2,
+        "rol" to UserRole.ALUMNO.key,
+        "paso_id" to progress.pasoId,
+        "completados" to progress.completados.toList(),
+        "omitidos" to progress.omitidos.toList(),
+        "terminado" to finished,
+        "actualizado_en" to FieldValue.serverTimestamp()
     )
 
     // ---------- open_requests ----------

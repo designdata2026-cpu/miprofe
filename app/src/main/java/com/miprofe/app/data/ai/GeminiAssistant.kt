@@ -34,10 +34,16 @@ object GeminiAssistant {
             )
         }
 
+        val student = listOfNotNull(
+            studentProfile.objetivo.takeIf { it.isNotBlank() }?.let { "objetivo ${GymCatalogs.objetivoLabel(it)}" },
+            studentProfile.nivelExperiencia?.let { "nivel ${it.label}" },
+            studentUser.ubicacionBase.barrio.takeIf { it.isNotBlank() }?.let { "zona $it" },
+            studentProfile.presupuestoMaxCop?.let { "presupuesto $it COP" }
+        ).joinToString()
         val prompt = """
             Eres el asistente técnico de Mi Profe (vertical exclusivo de Gimnasio en el Valle de Aburrá).
             Analiza en máximo 3 líneas en español por qué este coach encaja con el alumno (sin usar nombres personales):
-            - Alumno: objetivo ${GymCatalogs.objetivoLabel(studentProfile.objetivo)}, nivel ${studentProfile.nivelExperiencia.label}, zona ${studentUser.ubicacionBase.barrio}, presupuesto ${studentProfile.presupuestoMaxCop} COP.
+            - Alumno: $student.
             - Coach: especialidades ${coachProfile.especialidades.joinToString { GymCatalogs.especialidadLabel(it) }}, experiencia ${coachProfile.anosExperiencia} años, tarifa presencial ${coachProfile.tarifas.sesionPresencialCop} COP, distancia ${"%.1f".format(distanceKm)} km.
             Sé directo, práctico y enfocado en entrenamiento de gimnasio.
         """.trimIndent()

@@ -132,18 +132,22 @@ internal fun LazyListScope.boardTab(
 internal fun OpenRequestPublisher(
     defaultObjetivo: String,
     defaultZona: String,
-    defaultBudget: Int,
-    defaultModality: TrainingModality,
+    defaultEspecialidad: String,
+    defaultHorario: String,
+    defaultBudget: Int?,
+    defaultModality: TrainingModality?,
     objetivos: List<CatalogItem>,
     especialidades: List<CatalogItem>,
     onPublish: (String, String, String, String, Int, TrainingModality, String) -> Unit
 ) {
     var objetivo by remember { mutableStateOf(defaultObjetivo) }
-    var especialidad by remember { mutableStateOf(especialidades.firstOrNull()?.key ?: "hipertrofia") }
+    var especialidad by remember { mutableStateOf(
+        especialidades.firstOrNull { it.key == defaultEspecialidad }?.key ?: especialidades.firstOrNull()?.key.orEmpty()
+    ) }
     var zona by remember { mutableStateOf(defaultZona) }
-    var horario by remember { mutableStateOf("LUN y MIE 17:00-21:00") }
-    var presupuestoText by remember { mutableStateOf(defaultBudget.toString()) }
-    var modalidad by remember { mutableStateOf(defaultModality) }
+    var horario by remember { mutableStateOf(defaultHorario) }
+    var presupuestoText by remember { mutableStateOf(defaultBudget?.toString().orEmpty()) }
+    var modalidad by remember { mutableStateOf(defaultModality ?: TrainingModality.PRESENCIAL) }
     var descripcion by remember { mutableStateOf("") }
 
     SectionCard(
@@ -240,7 +244,7 @@ internal fun OpenRequestPublisher(
         MiProfePrimaryButton(
             text = "Publicar solicitud",
             icon = Icons.Default.Campaign,
-            enabled = horario.isNotBlank() && (presupuestoText.toIntOrNull() ?: defaultBudget) > 0,
+            enabled = objetivo.isNotBlank() && horario.isNotBlank() && (presupuestoText.toIntOrNull() ?: 0) > 0,
             height = 48.dp,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
@@ -249,9 +253,9 @@ internal fun OpenRequestPublisher(
                     especialidad,
                     zona,
                     horario,
-                    presupuestoText.toIntOrNull() ?: defaultBudget,
+                    presupuestoText.toIntOrNull() ?: 0,
                     modalidad,
-                    descripcion.ifBlank { "Busco coach de gimnasio en $zona" }
+                    descripcion.ifBlank { "Busco coach de gimnasio" + if (zona.isBlank()) "" else " en $zona" }
                 )
                 descripcion = ""
             }

@@ -123,8 +123,8 @@ fun CoachPanelScreen(
     proposalTargetStudent?.let { suggestion ->
         SendProposalDialog(
             targetName = suggestion.user.nombre,
-            defaultRate = MatchingEngine.effectiveRateCop(profile, suggestion.profile.modalidadPreferida),
-            defaultSchedule = suggestion.profile.horariosDisponibles.firstOrNull()?.let { "${it.dia} ${it.franja}" } ?: "LUN 17:00-21:00",
+            defaultRate = MatchingEngine.effectiveRateCop(profile, suggestion.profile.modalidadPreferida ?: profile.modalidades.first()),
+            defaultSchedule = suggestion.profile.horariosDisponibles.firstOrNull()?.let { "${it.dia} ${it.franja}" }.orEmpty(),
             defaultDiscount = if (profile.descuentoActivo.habilitado) profile.descuentoActivo.condiciones else "",
             onDismiss = { proposalTargetStudent = null },
             onConfirm = { msg, rate, discount, schedule ->

@@ -11,6 +11,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.data.remote.FirestoreMappers
+import com.miprofe.app.domain.catalog.StudentQuestions
+import com.miprofe.app.domain.model.HealthData
 import com.miprofe.app.domain.model.User
 import com.miprofe.app.ui.screens.onboarding.AgeResult
 import com.miprofe.app.ui.screens.onboarding.checkAge
@@ -27,7 +29,11 @@ fun MyDataCard(
     onCorrect: (nombre: String, telefono: String, year: Int) -> Unit,
     onRemoveMeasures: () -> Unit,
     onRemoveLocation: () -> Unit,
-    onDelete: suspend (password: String) -> Result<Unit>
+    onDelete: suspend (password: String) -> Result<Unit>,
+    // Solo el alumno tiene molestias.
+    health: HealthData? = null,
+    onEditHealth: (() -> Unit)? = null,
+    onRemoveHealth: () -> Unit = {}
 ) {
     var nombre by remember(user.nombre) { mutableStateOf(user.nombre) }
     var telefono by remember(user.telefonoContacto) { mutableStateOf(user.telefonoContacto) }
@@ -43,6 +49,32 @@ fun MyDataCard(
         DataLine("Punto exacto en el mapa", if (hasExactLocation) "Guardado, solo lo ves tú" else "No guardado")
         DataLine("Peso", user.pesoKg?.let { "${it.toInt()} kg" } ?: "No guardado")
         DataLine("Estatura", user.estaturaCm?.let { "$it cm" } ?: "No guardado")
+        if (onEditHealth != null) {
+            DataLine(
+                "Molestias (solo las ves tú)",
+                health?.let { data ->
+                    val zones = data.molestias.joinToString { m ->
+                        val zone = StudentQuestions.zonasCuerpo.firstOrNull { it.key == m.zona }?.label ?: m.zona
+                        "$zone (${if (m.actual) "actual" else "pasada"})"
+                    }
+                    listOf(zones, data.nota).filter { it.isNotBlank() }.joinToString(". ")
+                } ?: "No guardado"
+            )
+            MiProfeSecondaryButton(
+                text = if (health == null) "Contar algo que cuidar" else "Cambiar mis molestias",
+                height = 44.dp,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onEditHealth
+            )
+            if (health != null) {
+                MiProfeSecondaryButton(
+                    text = "Borrar molestias y retirar permiso",
+                    height = 44.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onRemoveHealth
+                )
+            }
+        }
 
         OutlinedTextField(
             value = nombre,

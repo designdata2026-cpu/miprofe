@@ -39,7 +39,8 @@ internal fun LazyListScope.compareTab(
     goTo: (StudentTab) -> Unit,
     onContact: (CoachSearchResult) -> Unit
 ) {
-    val filterModality = viewModel.modalityOverride ?: profile.modalidadPreferida
+    val filterModality = if (viewModel.modalityFiltered) viewModel.modalityOverride else profile.modalidadPreferida
+    val showDistance = filterModality != TrainingModality.VIRTUAL && studentUser.ubicacionBase.barrio.isNotBlank()
     val comparedCoachIds = viewModel.comparedCoachIds
 
     item {
@@ -52,7 +53,7 @@ internal fun LazyListScope.compareTab(
                         distanciaKm = MatchingEngine.haversineKm(u.ubicacionBase, studentUser.ubicacionBase),
                         cubreZona = true,
                         coincideHorario = MatchingEngine.hasScheduleOverlap(p.disponibilidadHoraria, profile.horariosDisponibles),
-                        tarifaEfectivaCop = MatchingEngine.effectiveRateCop(p, filterModality)
+                        tarifaEfectivaCop = MatchingEngine.effectiveRateCop(p, filterModality ?: p.modalidades.first())
                     )
                 }
             }
@@ -201,8 +202,8 @@ internal fun LazyListScope.compareTab(
                                 )
                                 CompareMetricRow(
                                     label = "Distancia",
-                                    value = "${"%.1f".format(item.distanciaKm)} km",
-                                    highlight = isClosest
+                                    value = if (showDistance) "${"%.1f".format(item.distanciaKm)} km" else "No aplica",
+                                    highlight = showDistance && isClosest
                                 )
                                 CompareMetricRow(
                                     label = "Horario match",

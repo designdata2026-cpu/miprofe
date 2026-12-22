@@ -100,6 +100,8 @@ fun ProfileSetupScreen(
     initialHorarios: Set<Pair<String, String>>,
     onProgress: (step: Int, answers: SetupAnswers) -> Unit,
     onSaveAndContinue: (SetupAnswers) -> Unit,
+    // El alumno edita aquí solo foto, medidas y personaje.
+    bodyOnly: Boolean = false,
     onCancel: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -123,6 +125,7 @@ fun ProfileSetupScreen(
         )
     }
     var step by rememberSaveable { mutableIntStateOf(saved?.paso?.coerceIn(0, LAST_STEP) ?: 0) }
+    val lastStep = if (bodyOnly) 0 else LAST_STEP
     val scroll = rememberScrollState()
     val focusManager = LocalFocusManager.current
 
@@ -198,7 +201,7 @@ fun ProfileSetupScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            repeat(LAST_STEP + 1) { i ->
+            repeat(lastStep + 1) { i ->
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -358,14 +361,18 @@ fun ProfileSetupScreen(
                 )
             }
             MiProfePrimaryButton(
-                text = if (step == LAST_STEP) "Guardar y entrar" else "Siguiente",
-                icon = if (step == LAST_STEP) Icons.Default.Check else null,
+                text = when {
+                    bodyOnly -> "Guardar"
+                    step == lastStep -> "Guardar y entrar"
+                    else -> "Siguiente"
+                },
+                icon = if (step == lastStep) Icons.Default.Check else null,
                 enabled = stepValid,
                 height = 50.dp,
                 modifier = Modifier.weight(1.4f),
                 onClick = {
                     focusManager.clearFocus()
-                    if (step < LAST_STEP) {
+                    if (step < lastStep) {
                         goTo(step + 1)
                     } else {
                         onSaveAndContinue(currentAnswers())

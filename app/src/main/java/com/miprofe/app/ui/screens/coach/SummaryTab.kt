@@ -157,7 +157,7 @@ internal fun LazyListScope.summaryTab(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = suggestion.profile.nivelExperiencia.label,
+                                text = suggestion.profile.nivelExperiencia?.label ?: "Nivel sin indicar",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MiProfeTextMuted,
                                 maxLines = 1
@@ -165,7 +165,7 @@ internal fun LazyListScope.summaryTab(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = formatCopShort(suggestion.profile.presupuestoMaxCop),
+                                text = suggestion.profile.presupuestoMaxCop?.let { formatCopShort(it) } ?: "—",
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = MiProfeMono),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MiProfeInk,
@@ -183,14 +183,14 @@ internal fun LazyListScope.summaryTab(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         item {
                             MetaTagPill(
-                                text = "Meta: ${GymCatalogs.objetivoLabel(suggestion.profile.objetivo)}",
+                                text = "Meta: " + suggestion.profile.objetivo.let { if (it.isBlank()) "sin indicar" else GymCatalogs.objetivoLabel(it) },
                                 containerColor = MiProfeLime.copy(alpha = 0.28f),
                                 contentColor = MiProfeInk
                             )
                         }
                         item {
                             MetaTagPill(
-                                text = suggestion.user.ubicacionBase.barrio,
+                                text = suggestion.user.ubicacionBase.barrio.ifBlank { suggestion.profile.ciudad },
                                 icon = Icons.Default.LocationOn
                             )
                         }

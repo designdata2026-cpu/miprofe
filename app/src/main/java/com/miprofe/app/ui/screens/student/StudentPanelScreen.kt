@@ -33,6 +33,7 @@ fun StudentPanelScreen(
     studentUser: User,
     onSignOut: () -> Unit,
     onOpenAvatarSetup: () -> Unit,
+    onOpenStep: (String) -> Unit,
     viewModel: StudentViewModel = panelViewModel("student:${studentUser.id}") { StudentViewModel(it, studentUser.id) }
 ) {
     val profile = state.studentProfiles[studentUser.id] ?: StudentProfile(userId = studentUser.id)
@@ -41,8 +42,8 @@ fun StudentPanelScreen(
     var publishSheetOpen by remember { mutableStateOf(false) }
     var proposalTargetCoach by remember { mutableStateOf<CoachSearchResult?>(null) }
 
-    val filterModality = viewModel.modalityOverride ?: profile.modalidadPreferida
-    val maxBudgetText = viewModel.budgetOverride ?: profile.presupuestoMaxCop.toString()
+    val filterModality = if (viewModel.modalityFiltered) viewModel.modalityOverride else profile.modalidadPreferida
+    val maxBudgetText = viewModel.budgetOverride ?: profile.presupuestoMaxCop?.toString().orEmpty()
     val filterSpecialty = viewModel.filterSpecialty
     val minExpYears = viewModel.minExpYears
     val maxDistanceKm = viewModel.maxDistanceKm
@@ -71,7 +72,7 @@ fun StudentPanelScreen(
             studentSchedules = profile.horariosDisponibles,
             specialtyFilter = filterSpecialty,
             modality = filterModality,
-            maxBudgetCop = maxBudgetText.toIntOrNull() ?: 200000,
+            maxBudgetCop = maxBudgetText.toIntOrNull() ?: Int.MAX_VALUE,
             minExperienceYears = minExpYears,
             maxDistanceKm = maxDistanceKm
         )
@@ -118,7 +119,7 @@ fun StudentPanelScreen(
         topBar = {
             MiProfeTopBar(
                 user = studentUser,
-                subtitle = studentUser.ubicacionBase.barrio,
+                subtitle = studentUser.ubicacionBase.barrio.ifBlank { profile.ciudad },
                 onSignOut = onSignOut
             )
         }
@@ -132,7 +133,7 @@ fun StudentPanelScreen(
 
             StudentTab.BANDEJA -> inboxTab(state, studentUser, viewModel, myProposals, filteredProposals, acceptedInboxCount, navController::openTab)
 
-            StudentTab.PERFIL -> profileTab(state, studentUser, profile, viewModel, onOpenAvatarSetup)
+            StudentTab.PERFIL -> profileTab(state, studentUser, profile, viewModel, onOpenAvatarSetup, onOpenStep)
         }
     }
 
@@ -140,7 +141,7 @@ fun StudentPanelScreen(
         SendProposalDialog(
             targetName = coachRes.user.nombre,
             defaultRate = coachRes.tarifaEfectivaCop,
-            defaultSchedule = profile.horariosDisponibles.firstOrNull()?.let { "${it.dia} ${it.franja}" } ?: "LUN 17:00-21:00",
+            defaultSchedule = profile.horariosDisponibles.firstOrNull()?.let { "${it.dia} ${it.franja}" } .orEmpty(),
             defaultDiscount = if (coachRes.profile.descuentoActivo.habilitado) coachRes.profile.descuentoActivo.condiciones else "",
             onDismiss = { proposalTargetCoach = null },
             onConfirm = { msg, rate, discount, schedule ->
@@ -171,6 +172,8 @@ fun StudentPanelScreen(
                 OpenRequestPublisher(
                     defaultObjetivo = profile.objetivo,
                     defaultZona = studentUser.ubicacionBase.barrio,
+                    defaultEspecialidad = profile.disciplinaDeseada,
+                    defaultHorario = profile.horariosDisponibles.firstOrNull()?.let { "${it.dia} ${it.franja}" }.orEmpty(),
                     defaultBudget = profile.presupuestoMaxCop,
                     defaultModality = profile.modalidadPreferida,
                     objetivos = state.objetivosCatalog,
@@ -191,9 +194,10 @@ fun StudentPanelScreen(
             initialDistanceKm = maxDistanceKm,
             initialMinExpYears = minExpYears,
             defaultModalidad = profile.modalidadPreferida,
-            defaultBudgetText = profile.presupuestoMaxCop.toString(),
+            defaultBudgetText = profile.presupuestoMaxCop?.toString().orEmpty(),
             onApply = { modalidad, budget, km, yrs ->
                 viewModel.modalityOverride = modalidad
+                viewModel.modalityFiltered = true
                 viewModel.budgetOverride = budget
                 viewModel.maxDistanceKm = km
                 viewModel.minExpYears = yrs

@@ -64,18 +64,22 @@ internal fun LazyListScope.exploreTab(
     onOpenFilters: () -> Unit,
     onContact: (CoachSearchResult) -> Unit
 ) {
-    val filterModality = viewModel.modalityOverride ?: profile.modalidadPreferida
+    val filterModality = if (viewModel.modalityFiltered) viewModel.modalityOverride else profile.modalidadPreferida
+    val showDistance = filterModality != TrainingModality.VIRTUAL && studentUser.ubicacionBase.barrio.isNotBlank()
     val filterSpecialty = viewModel.filterSpecialty
     val comparedCoachIds = viewModel.comparedCoachIds
 
     item {
         AnimatedEntrance {
             MiProfePageHeader(
-                title = "Coaches cerca de ${studentUser.ubicacionBase.barrio}",
-                subtitle = "Meta: ${GymCatalogs.objetivoLabel(profile.objetivo)} · ${filterModality.label}",
+                title = if (showDistance) "Coaches cerca de ${studentUser.ubicacionBase.barrio}" else "Coaches para ti",
+                subtitle = listOfNotNull(
+                    profile.objetivo.takeIf { it.isNotBlank() }?.let { "Meta: ${GymCatalogs.objetivoLabel(it)}" },
+                    filterModality?.label ?: "Cualquier modalidad"
+                ).joinToString(" · "),
                 metrics = listOf(
                     "Coaches" to searchResults.size.toString(),
-                    "Tope" to formatCopShort(profile.presupuestoMaxCop)
+                    "Tope" to (profile.presupuestoMaxCop?.let { formatCopShort(it) } ?: "Sin tope")
                 ),
                 actionLabel = if (comparedCoachIds.isNotEmpty()) {
                     "Comparar (${comparedCoachIds.size})"
@@ -271,7 +275,8 @@ internal fun LazyListScope.exploreTab(
                         }
                         item {
                             MetaTagPill(
-                                text = "${"%.1f".format(res.distanciaKm)} km · ${res.user.ubicacionBase.barrio}",
+                                text = if (showDistance) "${"%.1f".format(res.distanciaKm)} km · ${res.user.ubicacionBase.barrio}"
+                                else res.user.ubicacionBase.barrio,
                                 icon = Icons.Default.LocationOn
                             )
                         }
@@ -439,13 +444,13 @@ internal fun LazyListScope.exploreTab(
 
 @Composable
 internal fun ExploreFiltersSheet(
-    initialModalidad: TrainingModality,
+    initialModalidad: TrainingModality?,
     initialBudgetText: String,
     initialDistanceKm: Double,
     initialMinExpYears: Int,
-    defaultModalidad: TrainingModality,
+    defaultModalidad: TrainingModality?,
     defaultBudgetText: String,
-    onApply: (TrainingModality, String, Double, Int) -> Unit,
+    onApply: (TrainingModality?, String, Double, Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     var modalidad by remember { mutableStateOf(initialModalidad) }
@@ -488,7 +493,7 @@ internal fun ExploreFiltersSheet(
                 items(TrainingModality.entries) { mod ->
                     FilterChip(
                         selected = modalidad == mod,
-                        onClick = { modalidad = mod },
+                        onClick = { modalidad = mod.takeIf { it != modalidad } },
                         label = { Text(mod.label) }
                     )
                 }

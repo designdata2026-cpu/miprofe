@@ -86,7 +86,7 @@ object MatchingEngine {
         studentLocation: GeoLocation,
         studentSchedules: List<StudentSchedule>,
         specialtyFilter: String?,
-        modality: TrainingModality,
+        modality: TrainingModality?,
         maxBudgetCop: Int,
         minExperienceYears: Int,
         maxDistanceKm: Double,
@@ -100,24 +100,26 @@ object MatchingEngine {
                     (!onlyVerified || user.estadoVerificacion == VerificationStatus.VERIFICADO)
             }
             .mapNotNull { (user, profile) ->
-                if (!profile.modalidades.contains(modality)) return@mapNotNull null
                 if (!specialtyFilter.isNullOrBlank() && !profile.especialidades.contains(specialtyFilter)) {
                     return@mapNotNull null
                 }
                 if (profile.anosExperiencia < minExperienceYears) return@mapNotNull null
 
-                val rate = effectiveRateCop(profile, modality)
-                if (rate > maxBudgetCop) return@mapNotNull null
-
-                val (covers, distance) = checksCoverage(user, profile, studentLocation, modality, maxDistanceKm)
-                if (!covers) return@mapNotNull null
+                // Sin modalidad elegida vale cualquiera de las que ofrece el coach.
+                val (rate, distance) = profile.modalidades
+                    .filter { modality == null || it == modality }
+                    .firstNotNullOfOrNull { offered ->
+                        val rate = effectiveRateCop(profile, offered)
+                        val (covers, distance) = checksCoverage(user, profile, studentLocation, offered, maxDistanceKm)
+                        (rate to distance).takeIf { rate <= maxBudgetCop && covers }
+                    } ?: return@mapNotNull null
 
                 val scheduleMatch = hasScheduleOverlap(profile.disponibilidadHoraria, studentSchedules)
                 CoachSearchResult(
                     user = user,
                     profile = profile,
                     distanciaKm = distance,
-                    cubreZona = covers,
+                    cubreZona = true,
                     coincideHorario = scheduleMatch,
                     tarifaEfectivaCop = rate
                 )

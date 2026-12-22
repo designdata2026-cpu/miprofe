@@ -140,7 +140,14 @@ data class SetupAnswers(
     val horarios: Set<Pair<String, String>>
 )
 
-data class SetupProgress(val paso: Int, val respuestas: SetupAnswers?)
+data class SetupProgress(
+    val paso: Int = 0,
+    val respuestas: SetupAnswers? = null,
+    // Cuestionario del alumno: paso por nombre, porque las ramas cambian el orden.
+    val pasoId: String = "",
+    val completados: Set<String> = emptySet(),
+    val omitidos: Set<String> = emptySet()
+)
 
 data class CoachStudy(
     val institucion: String = "",
@@ -208,15 +215,28 @@ data class StudentSchedule(
 
 data class StudentProfile(
     val userId: String = "",
-    val objetivo: String = "hipertrofia",
+    // Sin respuesta queda vacío o null: nunca se inventa.
+    val objetivo: String = "",
     val especialidadesInteres: List<String> = emptyList(),
-    val nivelExperiencia: StudentLevel = StudentLevel.PRINCIPIANTE,
+    val nivelExperiencia: StudentLevel? = null,
     val zonasPreferidas: List<String> = emptyList(),
     val horariosDisponibles: List<StudentSchedule> = emptyList(),
-    val presupuestoMaxCop: Int = 70000,
-    val modalidadPreferida: TrainingModality = TrainingModality.PRESENCIAL,
-    val tieneCoachActivo: Boolean = false
+    val presupuestoMaxCop: Int? = null,
+    val modalidadPreferida: TrainingModality? = null,
+    val tieneCoachActivo: Boolean = false,
+    val antiguedad: String = "",
+    val lugar: String = "",
+    val disciplinaActual: String = "",
+    val disciplinaDeseada: String = "",
+    val estiloProfe: List<String> = emptyList(),
+    /** Solo entrenamiento virtual: ciudad, sin zona. */
+    val ciudad: String = ""
 )
+
+/** Dato de salud: vive en private/salud y solo lo lee el alumno. */
+data class Molestia(val zona: String, val actual: Boolean)
+
+data class HealthData(val molestias: List<Molestia> = emptyList(), val nota: String = "")
 
 data class OpenRequest(
     val id: String = "",

@@ -237,7 +237,8 @@ fun DynamicGymAvatar(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = subtitle ?: "${bodyStyleLabel(generoCuerpo)} · ${GymCatalogs.objetivoLabel(objetivo)}",
+                                text = subtitle ?: listOf(bodyStyleLabel(generoCuerpo), GymCatalogs.objetivoLabel(objetivo))
+                                    .filter { it.isNotBlank() }.joinToString(" · "),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFA1A1A6),
                                 maxLines = 1,

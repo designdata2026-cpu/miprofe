@@ -31,6 +31,13 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
     val editingBodyProfile: StateFlow<Boolean> = _editingBodyProfile.asStateFlow()
 
     fun onSplashFinished() { _showSplash.value = false }
+    /** Pregunta del cuestionario abierta desde Perfil. */
+    private val _editingStep = MutableStateFlow<String?>(null)
+    val editingStep: StateFlow<String?> = _editingStep.asStateFlow()
+
+    fun openStep(step: String) { _editingStep.value = step }
+    fun closeStep() { _editingStep.value = null }
+
     fun openBodyProfileEditor() { _editingBodyProfile.value = true }
     fun closeBodyProfileEditor() { _editingBodyProfile.value = false }
 
@@ -59,16 +66,20 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
 
     fun signOut() {
         _editingBodyProfile.value = false
+        _editingStep.value = null
         repository.signOut()
     }
 
     // ---- Perfil ----
     fun saveProfileSetup(userId: String, answers: SetupAnswers) {
-        repository.updateUserProfileSetup(userId, answers)
+        if (repository.uiState.value.currentUser?.rol == UserRole.ALUMNO) repository.updateBody(userId, answers)
+        else repository.updateUserProfileSetup(userId, answers)
         _editingBodyProfile.value = false
     }
 
     val saveSetupProgress = repository::saveSetupProgress
+    val saveStudentStep = repository::saveStudentStep
+    val saveHealth = repository::saveHealth
     val confirmAge = repository::confirmAge
     val declareUnderage = repository::declareUnderage
 

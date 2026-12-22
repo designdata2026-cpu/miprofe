@@ -334,7 +334,7 @@ fun MapLocationPickerDialog(
 }
 
 @SuppressLint("MissingPermission")
-private fun fetchBestGpsLocation(
+internal fun fetchBestGpsLocation(
     context: Context,
     onResult: (Location?) -> Unit
 ) {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.miprofe.app.ui.MainViewModel
 import com.miprofe.app.domain.model.AgeStatus
+import com.miprofe.app.domain.model.StudentProfile
 import com.miprofe.app.domain.model.TrainingModality
 import com.miprofe.app.domain.model.UserRole
 import com.miprofe.app.ui.components.EmilEaseOut
@@ -31,6 +33,7 @@ import com.miprofe.app.ui.components.coachSchedulesToPairs
 import com.miprofe.app.ui.components.studentSchedulesToPairs
 import com.miprofe.app.ui.navigation.OnboardingNavHost
 import com.miprofe.app.ui.screens.onboarding.AgeScreen
+import com.miprofe.app.ui.screens.onboarding.StudentQuestionnaireScreen
 import com.miprofe.app.ui.screens.onboarding.UnderageScreen
 import com.miprofe.app.ui.screens.admin.AdminPanelScreen
 import com.miprofe.app.ui.screens.AuthOnboardingScreen
@@ -57,6 +60,7 @@ class MainActivity : ComponentActivity() {
                 val state by viewModel.uiState.collectAsState()
                 val showSplash by viewModel.showSplash.collectAsState()
                 val editingBodyProfile by viewModel.editingBodyProfile.collectAsState()
+                val editingStep by viewModel.editingStep.collectAsState()
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 var snackbarIsError by remember { mutableStateOf(false) }
@@ -81,18 +85,20 @@ class MainActivity : ComponentActivity() {
                     if (showSplash || loading) {
                         SplashScreen(onFinished = viewModel::onSplashFinished)
                     } else {
+                        // Al volver del cuestionario o del editor, el panel sigue en la pestaña donde estaba.
+                        val panelState = rememberSaveableStateHolder()
                         AnimatedContent(
-                            targetState = state to editingBodyProfile,
+                            targetState = Triple(state, editingBodyProfile, editingStep),
                             // La pantalla saliente conserva su estado: si no, al cerrar sesión habría dos onboarding.
-                            contentKey = { (s, editing) ->
-                                listOf(s.currentUser?.id, s.currentUser?.perfilCompletado, s.ageStatus, editing)
+                            contentKey = { (s, editing, step) ->
+                                listOf(s.currentUser?.id, s.currentUser?.perfilCompletado, s.ageStatus, editing, step)
                             },
                             transitionSpec = {
                                 fadeIn(tween(durationMillis = 200, easing = EmilEaseOut)) togetherWith
                                     fadeOut(tween(durationMillis = 150, easing = EmilEaseOut))
                             },
                             label = "root_screen_transition"
-                        ) { (shown, editing) ->
+                        ) { (shown, editing, step) ->
                             val user = shown.currentUser
                             if (user == null) {
                                 OnboardingNavHost { role, birthYear, onChooseRole ->
@@ -115,6 +121,17 @@ class MainActivity : ComponentActivity() {
                                 )
                             } else if (shown.ageStatus == AgeStatus.UNDERAGE) {
                                 UnderageScreen(onDelete = viewModel::deleteAccount)
+                            } else if (user.rol == UserRole.ALUMNO && (!user.perfilCompletado || step != null)) {
+                                StudentQuestionnaireScreen(
+                                    user = user,
+                                    profile = shown.studentProfiles[user.id] ?: StudentProfile(userId = user.id),
+                                    health = shown.health,
+                                    progress = shown.setupProgress,
+                                    singleStep = step,
+                                    onSave = viewModel.saveStudentStep,
+                                    onSaveHealth = viewModel.saveHealth,
+                                    onClose = viewModel::closeStep
+                                )
                             } else if (!user.perfilCompletado || editing) {
                                 val sp = shown.studentProfiles[user.id]
                                 val cp = shown.coachProfiles[user.id]
@@ -127,6 +144,7 @@ class MainActivity : ComponentActivity() {
                                     user = user,
                                     progress = shown.setupProgress,
                                     initialObjetivo = sp?.objetivo ?: "hipertrofia",
+                                    bodyOnly = user.rol == UserRole.ALUMNO,
                                     initialEspecialidades = sp?.especialidadesInteres ?: cp?.especialidades ?: listOf("hipertrofia"),
                                     initialModalidad = sp?.modalidadPreferida ?: cp?.modalidades?.firstOrNull() ?: TrainingModality.PRESENCIAL,
                                     initialPresupuestoOTarifa = sp?.presupuestoMaxCop ?: cp?.tarifas?.sesionPresencialCop ?: 60000,
@@ -136,26 +154,29 @@ class MainActivity : ComponentActivity() {
                                     onCancel = if (user.perfilCompletado) viewModel::closeBodyProfileEditor else null
                                 )
                             } else {
-                                when (user.rol) {
-                                    UserRole.ALUMNO -> StudentPanelScreen(
-                                        state = shown,
-                                        studentUser = user,
-                                        onSignOut = viewModel::signOut,
-                                        onOpenAvatarSetup = viewModel::openBodyProfileEditor
-                                    )
+                                panelState.SaveableStateProvider("panel:${user.id}") {
+                                    when (user.rol) {
+                                        UserRole.ALUMNO -> StudentPanelScreen(
+                                            state = shown,
+                                            studentUser = user,
+                                            onSignOut = viewModel::signOut,
+                                            onOpenAvatarSetup = viewModel::openBodyProfileEditor,
+                                            onOpenStep = viewModel::openStep
+                                        )
 
-                                    UserRole.COACH -> CoachPanelScreen(
-                                        state = shown,
-                                        coachUser = user,
-                                        onSignOut = viewModel::signOut,
-                                        onOpenAvatarSetup = viewModel::openBodyProfileEditor
-                                    )
+                                        UserRole.COACH -> CoachPanelScreen(
+                                            state = shown,
+                                            coachUser = user,
+                                            onSignOut = viewModel::signOut,
+                                            onOpenAvatarSetup = viewModel::openBodyProfileEditor
+                                        )
 
-                                    UserRole.ADMIN -> AdminPanelScreen(
-                                        state = shown,
-                                        adminUser = user,
-                                        onSignOut = viewModel::signOut
-                                    )
+                                        UserRole.ADMIN -> AdminPanelScreen(
+                                            state = shown,
+                                            adminUser = user,
+                                            onSignOut = viewModel::signOut
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -168,7 +189,7 @@ class MainActivity : ComponentActivity() {
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
                             .padding(
-                                bottom = if (state.currentUser?.perfilCompletado == true && !editingBodyProfile) 88.dp else 20.dp,
+                                bottom = if (state.currentUser?.perfilCompletado == true && !editingBodyProfile && editingStep == null) 88.dp else 20.dp,
                                 start = 16.dp,
                                 end = 16.dp
                             )
