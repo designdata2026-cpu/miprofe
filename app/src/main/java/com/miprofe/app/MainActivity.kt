@@ -28,12 +28,12 @@ import com.miprofe.app.ui.components.EmilEaseOut
 import com.miprofe.app.ui.components.MiProfeToastHost
 import com.miprofe.app.ui.components.coachSchedulesToPairs
 import com.miprofe.app.ui.components.studentSchedulesToPairs
-import com.miprofe.app.ui.screens.AdminPanelScreen
+import com.miprofe.app.ui.screens.admin.AdminPanelScreen
 import com.miprofe.app.ui.screens.AuthOnboardingScreen
-import com.miprofe.app.ui.screens.CoachPanelScreen
+import com.miprofe.app.ui.screens.coach.CoachPanelScreen
 import com.miprofe.app.ui.screens.ProfileSetupScreen
 import com.miprofe.app.ui.screens.SplashScreen
-import com.miprofe.app.ui.screens.StudentPanelScreen
+import com.miprofe.app.ui.screens.student.StudentPanelScreen
 import com.miprofe.app.ui.theme.MiProfeTheme
 
 class MainActivity : ComponentActivity() {
