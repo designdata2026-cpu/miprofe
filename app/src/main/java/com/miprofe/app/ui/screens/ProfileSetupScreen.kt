@@ -443,7 +443,7 @@ private fun BodyStep(
                     unit = "años",
                     value = edad.toFloat(),
                     onValueChange = { onEdadChange(it.toInt()) },
-                    valueRange = 15f..70f
+                    valueRange = 18f..70f
                 )
             }
         }
