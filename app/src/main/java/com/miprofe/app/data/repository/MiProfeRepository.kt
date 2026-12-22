@@ -18,6 +18,7 @@ import com.miprofe.app.domain.catalog.SeedData
 import com.miprofe.app.domain.model.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -155,7 +156,8 @@ class MiProfeRepository(
 
         sessionUid = uid
         _uiState.update { it.copy(sessionRestoring = it.currentUser?.id != uid) }
-        listenersJob = scope.launch { listenToFirestore(uid) }
+        // En el hilo principal: los listeners comparten [cache], que no admite varios hilos.
+        listenersJob = scope.launch(Dispatchers.Main) { listenToFirestore(uid) }
     }
 
     fun signInWithDemoUser(userId: String) {
