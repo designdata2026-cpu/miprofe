@@ -544,8 +544,6 @@ private fun ModePillButton(
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             style = MaterialTheme.typography.labelLarge,
             textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
         )
     }
