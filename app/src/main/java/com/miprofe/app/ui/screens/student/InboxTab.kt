@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.data.repository.MiProfeUiState
-import com.miprofe.app.domain.matching.MatchingEngine
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.StudentViewModel
 import com.miprofe.app.ui.components.*
@@ -66,7 +65,7 @@ internal fun LazyListScope.inboxTab(
             val otherName = if (prop.emisorId == studentUser.id) prop.receptorNombre else prop.emisorNombre
             val isIncoming = prop.receptorId == studentUser.id
             val otherUser = state.users.firstOrNull { it.id == otherId }
-            val unlocked = MatchingEngine.isContactUnlocked(studentUser.id, otherId, state.proposals)
+            val accepted = prop.estado == ProposalStatus.ACEPTADA
 
             SectionCard(
                 title = otherName,
@@ -97,13 +96,13 @@ internal fun LazyListScope.inboxTab(
                 )
 
                 // El contacto solo llega con vínculo; puede tardar un instante tras aceptar.
-                if (unlocked && otherUser != null && otherUser.email.isNotBlank()) {
+                if (accepted && otherUser != null && otherUser.email.isNotBlank()) {
                     MiProfeAlertBanner(
                         severity = AlertSeverity.SUCCESS,
                         title = "Contacto desbloqueado",
                         message = listOf(otherUser.telefonoContacto, otherUser.email).filter { it.isNotBlank() }.joinToString(" · ")
                     )
-                } else {
+                } else if (prop.estado != ProposalStatus.RECHAZADA) {
                     MiProfeAlertBanner(
                         severity = AlertSeverity.INFO,
                         icon = Icons.Default.Lock,

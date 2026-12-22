@@ -168,20 +168,4 @@ object MatchingEngine {
                 )
             }
     }
-
-    /**
-     * Restricción de exposición de datos (Sección 4.2):
-     * Datos directos de contacto permanecen bloqueados hasta que exista una ConnectionProposal aceptada.
-     */
-    fun isContactUnlocked(
-        userAId: String,
-        userBId: String,
-        proposals: List<ConnectionProposal>
-    ): Boolean {
-        return proposals.any { p ->
-            p.estado == ProposalStatus.ACEPTADA &&
-                ((p.emisorId == userAId && p.receptorId == userBId) ||
-                    (p.emisorId == userBId && p.receptorId == userAId))
-        }
-    }
 }
