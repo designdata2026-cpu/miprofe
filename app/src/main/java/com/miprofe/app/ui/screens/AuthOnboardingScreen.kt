@@ -23,7 +23,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -34,6 +33,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -73,21 +73,24 @@ import com.miprofe.app.ui.theme.MiProfeTextMuted
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** [role] llega solo después de la edad mínima; sin él no se puede registrar. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthOnboardingScreen(
     state: MiProfeUiState,
+    role: UserRole?,
+    onChooseRole: () -> Unit,
     onDemoSignIn: (String) -> Unit,
     onLogin: suspend (String, String) -> Result<*>,
     onRegister: suspend (String, String, String, String, UserRole, GeoLocation) -> Result<*>
 ) {
     val scope = rememberCoroutineScope()
-    var isRegisterMode by remember { mutableStateOf(false) }
-    var nombre by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+    var isRegisterMode by rememberSaveable { mutableStateOf(role != null) }
+    var nombre by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    var telefono by remember { mutableStateOf("") }
-    var selectedRole by remember { mutableStateOf(UserRole.ALUMNO) }
+    var telefono by rememberSaveable { mutableStateOf("") }
     var submitted by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -122,8 +125,8 @@ fun AuthOnboardingScreen(
         if (!valid || busy) return@submit
         busy = true
         scope.launch {
-            val res = if (isRegisterMode) {
-                onRegister(nombre, email, password, telefono, selectedRole, GeoLocation())
+            val res = if (isRegisterMode && role != null) {
+                onRegister(nombre, email, password, telefono, role, GeoLocation())
             } else {
                 onLogin(email, password)
             }
@@ -221,7 +224,10 @@ fun AuthOnboardingScreen(
                                 ModePillButton(
                                     text = "Crear cuenta",
                                     selected = isRegisterMode,
-                                    onClick = { isRegisterMode = true; errorText = null; submitted = false },
+                                    onClick = {
+                                        if (role == null) onChooseRole()
+                                        else { isRegisterMode = true; errorText = null; submitted = false }
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -255,32 +261,19 @@ fun AuthOnboardingScreen(
                             label = "auth_mode_fields"
                         ) { register ->
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                if (register) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (register && role != null) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
                                         Text(
-                                            text = "Soy",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MiProfeInk
+                                            text = "Te registras como ${if (role == UserRole.COACH) "entrenador" else "alumno"} ·",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MiProfeInk,
+                                            modifier = Modifier.align(Alignment.CenterVertically)
                                         )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            RoleOptionCard(
-                                                title = "Alumno",
-                                                subtitle = "Busco entrenador",
-                                                selected = selectedRole == UserRole.ALUMNO,
-                                                onClick = { selectedRole = UserRole.ALUMNO },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            RoleOptionCard(
-                                                title = "Coach",
-                                                subtitle = "Entreno alumnos",
-                                                selected = selectedRole == UserRole.COACH,
-                                                onClick = { selectedRole = UserRole.COACH },
-                                                modifier = Modifier.weight(1f)
-                                            )
+                                        TextButton(onClick = onChooseRole) {
+                                            Text("Cambiar", color = MiProfeInk, fontWeight = FontWeight.Bold)
                                         }
                                     }
 
@@ -522,67 +515,6 @@ private fun DemoUserPill(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
         )
-    }
-}
-
-@Composable
-private fun RoleOptionCard(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) MiProfeRaised else MiProfeCard,
-        animationSpec = tween(160, easing = EmilEaseOut),
-        label = "role_bg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) MiProfeInk else MiProfeBorder,
-        animationSpec = tween(160, easing = EmilEaseOut),
-        label = "role_border"
-    )
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(12.dp),
-        color = bgColor,
-        border = BorderStroke(width = if (selected) 1.5.dp else 1.dp, color = borderColor),
-        modifier = modifier.pressScale(interactionSource)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MiProfeInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MiProfeTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = null,
-                    tint = MiProfeInk,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
     }
 }
 

@@ -1,0 +1,125 @@
+package com.miprofe.app.ui.screens.onboarding
+
+import android.app.Activity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.miprofe.app.ui.components.MiProfePrimaryButton
+import com.miprofe.app.ui.components.MiProfeSecondaryButton
+import com.miprofe.app.ui.theme.MiProfeErrorFg
+import com.miprofe.app.ui.theme.MiProfeInk
+import com.miprofe.app.ui.theme.MiProfeSurface
+import java.time.Year
+
+@Composable
+fun AgeScreen(onAdult: () -> Unit, onUnderage: () -> Unit) {
+    var year by rememberSaveable { mutableStateOf("") }
+    var askBirthday by rememberSaveable { mutableStateOf(false) }
+    var invalid by rememberSaveable { mutableStateOf(false) }
+
+    fun answer(hadBirthday: Boolean? = null) {
+        when (checkAge(year, Year.now().value, hadBirthday)) {
+            AgeResult.INVALID -> invalid = true
+            AgeResult.ASK_BIRTHDAY -> askBirthday = true
+            AgeResult.ADULT -> onAdult()
+            AgeResult.UNDERAGE -> onUnderage()
+        }
+    }
+
+    OnboardingColumn {
+        Title("¿En qué año naciste?")
+        OutlinedTextField(
+            value = year,
+            onValueChange = {
+                year = it.filter(Char::isDigit).take(4)
+                invalid = false
+                askBirthday = false
+            },
+            label = { Text("Año") },
+            isError = invalid,
+            supportingText = if (invalid) {
+                { Text("Escribe un año válido, con 4 cifras", color = MiProfeErrorFg) }
+            } else null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        if (askBirthday) {
+            Title("¿Ya los cumpliste?")
+            MiProfePrimaryButton(
+                text = "Sí",
+                height = 52.dp,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { answer(hadBirthday = true) }
+            )
+            MiProfeSecondaryButton(
+                text = "Todavía no",
+                height = 52.dp,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { answer(hadBirthday = false) }
+            )
+        } else {
+            MiProfePrimaryButton(
+                text = "Seguir",
+                height = 52.dp,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { answer() }
+            )
+        }
+    }
+}
+
+/** Cierre para menores: no hay registro y la única salida es cerrar la app. */
+@Composable
+fun UnderageScreen() {
+    val activity = LocalContext.current as? Activity
+    OnboardingColumn {
+        Title("Por ahora MiProfe es para mayores de 18. Gracias por tu interés, te esperamos más adelante.")
+        MiProfePrimaryButton(
+            text = "Salir",
+            height = 52.dp,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { activity?.finishAndRemoveTask() }
+        )
+    }
+}
+
+@Composable
+private fun Title(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleLarge,
+        color = MiProfeInk,
+        textAlign = TextAlign.Center
+    )
+}
+
+@Composable
+private fun OnboardingColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiProfeSurface)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        content = content
+    )
+}

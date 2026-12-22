@@ -28,6 +28,7 @@ import com.miprofe.app.ui.components.EmilEaseOut
 import com.miprofe.app.ui.components.MiProfeToastHost
 import com.miprofe.app.ui.components.coachSchedulesToPairs
 import com.miprofe.app.ui.components.studentSchedulesToPairs
+import com.miprofe.app.ui.navigation.OnboardingNavHost
 import com.miprofe.app.ui.screens.admin.AdminPanelScreen
 import com.miprofe.app.ui.screens.AuthOnboardingScreen
 import com.miprofe.app.ui.screens.coach.CoachPanelScreen
@@ -75,24 +76,30 @@ class MainActivity : ComponentActivity() {
                         SplashScreen(onFinished = viewModel::onSplashFinished)
                     } else {
                         AnimatedContent(
-                            targetState = Triple(state.currentUser?.id, state.currentUser?.perfilCompletado, editingBodyProfile),
+                            targetState = state to editingBodyProfile,
+                            // La pantalla saliente conserva su estado: si no, al cerrar sesión habría dos onboarding.
+                            contentKey = { (s, editing) -> Triple(s.currentUser?.id, s.currentUser?.perfilCompletado, editing) },
                             transitionSpec = {
                                 fadeIn(tween(durationMillis = 200, easing = EmilEaseOut)) togetherWith
                                     fadeOut(tween(durationMillis = 150, easing = EmilEaseOut))
                             },
                             label = "root_screen_transition"
-                        ) { _ ->
-                            val user = state.currentUser
+                        ) { (shown, editing) ->
+                            val user = shown.currentUser
                             if (user == null) {
-                                AuthOnboardingScreen(
-                                    state = state,
-                                    onDemoSignIn = viewModel::signInWithDemoUser,
-                                    onLogin = viewModel::loginWithEmail,
-                                    onRegister = viewModel::registerWithEmail
-                                )
-                            } else if (!user.perfilCompletado || editingBodyProfile) {
-                                val sp = state.studentProfiles[user.id]
-                                val cp = state.coachProfiles[user.id]
+                                OnboardingNavHost { role, onChooseRole ->
+                                    AuthOnboardingScreen(
+                                        state = shown,
+                                        role = role,
+                                        onChooseRole = onChooseRole,
+                                        onDemoSignIn = viewModel::signInWithDemoUser,
+                                        onLogin = viewModel::loginWithEmail,
+                                        onRegister = viewModel::registerWithEmail
+                                    )
+                                }
+                            } else if (!user.perfilCompletado || editing) {
+                                val sp = shown.studentProfiles[user.id]
+                                val cp = shown.coachProfiles[user.id]
                                 val initHorarios = when {
                                     sp != null -> studentSchedulesToPairs(sp.horariosDisponibles)
                                     cp != null -> coachSchedulesToPairs(cp.disponibilidadHoraria)
@@ -126,21 +133,21 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 when (user.rol) {
                                     UserRole.ALUMNO -> StudentPanelScreen(
-                                        state = state,
+                                        state = shown,
                                         studentUser = user,
                                         onSignOut = viewModel::signOut,
                                         onOpenAvatarSetup = viewModel::openBodyProfileEditor
                                     )
 
                                     UserRole.COACH -> CoachPanelScreen(
-                                        state = state,
+                                        state = shown,
                                         coachUser = user,
                                         onSignOut = viewModel::signOut,
                                         onOpenAvatarSetup = viewModel::openBodyProfileEditor
                                     )
 
                                     UserRole.ADMIN -> AdminPanelScreen(
-                                        state = state,
+                                        state = shown,
                                         adminUser = user,
                                         onSignOut = viewModel::signOut
                                     )
