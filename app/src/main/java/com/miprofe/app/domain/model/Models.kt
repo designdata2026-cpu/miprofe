@@ -228,6 +228,7 @@ data class ConnectionProposal(
 )
 
 data class AburraZone(
+    val id: String,
     val nombre: String,
     val ciudad: String,
     val latitud: Double,

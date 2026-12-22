@@ -54,9 +54,9 @@ fun AdminPanelScreen(
     val zoneBalance = remember(coaches, students, state.coachProfiles) {
         GymCatalogs.zonasValleAburra.map { zone ->
             val coachSupply = state.coachProfiles.values.count { cp ->
-                cp.zonasCobertura.any { it.equals(zone.nombre, ignoreCase = true) }
+                cp.zonasCobertura.any { GymCatalogs.sameZone(it, zone.nombre) }
             }
-            val studentDemand = students.count { it.ubicacionBase.barrio.equals(zone.nombre, ignoreCase = true) }
+            val studentDemand = students.count { GymCatalogs.sameZone(it.ubicacionBase.barrio, zone.nombre) }
             Triple(zone.nombre, coachSupply, studentDemand)
         }.filter { it.second > 0 || it.third > 0 }
     }

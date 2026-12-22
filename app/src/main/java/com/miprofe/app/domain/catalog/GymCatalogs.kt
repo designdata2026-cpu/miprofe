@@ -37,27 +37,62 @@ object GymCatalogs {
         "17:00-21:00"
     )
 
+    /** Comunas, corregimientos y municipios. El id se guarda en Firestore: no cambiarlo. Coordenadas aproximadas del centro. */
     val zonasValleAburra: List<AburraZone> = listOf(
-        AburraZone("El Poblado", "Medellín", 6.2089, -75.5678),
-        AburraZone("Laureles", "Medellín", 6.2442, -75.5955),
-        AburraZone("Belén", "Medellín", 6.2308, -75.6033),
-        AburraZone("Conquistadores", "Medellín", 6.2395, -75.5812),
-        AburraZone("Ciudad del Río", "Medellín", 6.2244, -75.5747),
-        AburraZone("Envigado", "Envigado", 6.1759, -75.5917),
-        AburraZone("Sabaneta", "Sabaneta", 6.1515, -75.6166),
-        AburraZone("Itagüí", "Itagüí", 6.1846, -75.5991),
-        AburraZone("Bello", "Bello", 6.3373, -75.5579)
+        AburraZone("med-popular", "Popular", "Medellín", 6.299, -75.548),
+        AburraZone("med-santa-cruz", "Santa Cruz", "Medellín", 6.297, -75.557),
+        AburraZone("med-manrique", "Manrique", "Medellín", 6.273, -75.548),
+        AburraZone("med-aranjuez", "Aranjuez", "Medellín", 6.283, -75.562),
+        AburraZone("med-castilla", "Castilla", "Medellín", 6.295, -75.575),
+        AburraZone("med-doce-de-octubre", "Doce de Octubre", "Medellín", 6.304, -75.582),
+        AburraZone("med-robledo", "Robledo", "Medellín", 6.278, -75.594),
+        AburraZone("med-villa-hermosa", "Villa Hermosa", "Medellín", 6.254, -75.547),
+        AburraZone("med-buenos-aires", "Buenos Aires", "Medellín", 6.235, -75.552),
+        AburraZone("med-la-candelaria", "La Candelaria", "Medellín", 6.249, -75.568),
+        AburraZone("med-laureles-estadio", "Laureles-Estadio", "Medellín", 6.2442, -75.5955),
+        AburraZone("med-la-america", "La América", "Medellín", 6.254, -75.605),
+        AburraZone("med-san-javier", "San Javier", "Medellín", 6.255, -75.62),
+        AburraZone("med-el-poblado", "El Poblado", "Medellín", 6.2089, -75.5678),
+        AburraZone("med-guayabal", "Guayabal", "Medellín", 6.213, -75.587),
+        AburraZone("med-belen", "Belén", "Medellín", 6.2308, -75.6033),
+        AburraZone("med-palmitas", "San Sebastián de Palmitas", "Medellín", 6.343, -75.69),
+        AburraZone("med-san-cristobal", "San Cristóbal", "Medellín", 6.28, -75.635),
+        AburraZone("med-altavista", "Altavista", "Medellín", 6.222, -75.628),
+        AburraZone("med-san-antonio-de-prado", "San Antonio de Prado", "Medellín", 6.185, -75.655),
+        AburraZone("med-santa-elena", "Santa Elena", "Medellín", 6.21, -75.498),
+        AburraZone("barbosa", "Barbosa", "Barbosa", 6.439, -75.332),
+        AburraZone("girardota", "Girardota", "Girardota", 6.378, -75.447),
+        AburraZone("copacabana", "Copacabana", "Copacabana", 6.348, -75.509),
+        AburraZone("bello", "Bello", "Bello", 6.3373, -75.5579),
+        AburraZone("itagui", "Itagüí", "Itagüí", 6.1846, -75.5991),
+        AburraZone("sabaneta", "Sabaneta", "Sabaneta", 6.1515, -75.6166),
+        AburraZone("envigado", "Envigado", "Envigado", 6.1759, -75.5917),
+        AburraZone("la-estrella", "La Estrella", "La Estrella", 6.1577, -75.6432),
+        AburraZone("caldas", "Caldas", "Caldas", 6.091, -75.6357)
     )
+
+    // Nombres que la app guardaba antes de que la lista tuviera id.
+    private val zonasAntiguas = mapOf(
+        "Laureles" to "med-laureles-estadio",
+        "Conquistadores" to "med-laureles-estadio",
+        "Ciudad del Río" to "med-el-poblado"
+    )
+
+    fun zoneById(id: String?): AburraZone? = zonasValleAburra.firstOrNull { it.id == id }
+
+    /** Id de la zona a partir de su nombre actual o antiguo; null si no está en la lista. */
+    fun zoneIdOf(name: String): String? =
+        zonasValleAburra.firstOrNull { it.nombre.equals(name, ignoreCase = true) }?.id
+            ?: zonasAntiguas.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+
+    fun sameZone(a: String, b: String): Boolean =
+        a.equals(b, ignoreCase = true) || zoneIdOf(a).let { it != null && it == zoneIdOf(b) }
 
     fun objetivoLabel(key: String): String =
         objetivosGimnasio.firstOrNull { it.key == key }?.label ?: key
 
     fun especialidadLabel(key: String): String =
         especialidadesGimnasio.firstOrNull { it.key == key }?.label ?: key
-
-    fun zoneByName(name: String): AburraZone =
-        zonasValleAburra.firstOrNull { it.nombre.equals(name, ignoreCase = true) }
-            ?: zonasValleAburra.first()
 }
 
 /**

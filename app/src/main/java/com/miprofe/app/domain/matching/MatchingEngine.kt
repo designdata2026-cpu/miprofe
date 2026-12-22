@@ -1,5 +1,6 @@
 package com.miprofe.app.domain.matching
 
+import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.model.*
 import kotlin.math.*
 
@@ -40,8 +41,7 @@ object MatchingEngine {
     ): Pair<Boolean, Double> {
         val distance = haversineKm(coachUser.ubicacionBase, studentLocation)
         val inZones = coachProfile.zonasCobertura.any {
-            it.equals(studentLocation.barrio, ignoreCase = true) ||
-                it.equals(studentLocation.ciudad, ignoreCase = true)
+            GymCatalogs.sameZone(it, studentLocation.barrio) || GymCatalogs.sameZone(it, studentLocation.ciudad)
         }
         val covers = when (modality) {
             TrainingModality.VIRTUAL -> true
@@ -150,8 +150,8 @@ object MatchingEngine {
                 if (commonSpecialties.isEmpty()) return@mapNotNull null
 
                 val zoneMatch = profile.zonasPreferidas.any { z ->
-                    coachProfile.zonasCobertura.any { it.equals(z, ignoreCase = true) }
-                } || coachProfile.zonasCobertura.any { it.equals(user.ubicacionBase.barrio, ignoreCase = true) }
+                    coachProfile.zonasCobertura.any { GymCatalogs.sameZone(it, z) }
+                } || coachProfile.zonasCobertura.any { GymCatalogs.sameZone(it, user.ubicacionBase.barrio) }
 
                 val scheduleMatch = hasScheduleOverlap(coachProfile.disponibilidadHoraria, profile.horariosDisponibles)
 
