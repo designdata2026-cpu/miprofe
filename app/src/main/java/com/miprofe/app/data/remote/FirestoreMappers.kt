@@ -68,7 +68,7 @@ object FirestoreMappers {
 
     fun userFrom(doc: DocumentSnapshot): User? {
         val nombre = doc.getString("nombre") ?: return null
-        val email = doc.getString("email") ?: return null
+        val email = doc.getString("email").orEmpty()
         val loc = doc.mapField("ubicacion_base")
         val defaults = GeoLocation()
         return User(
