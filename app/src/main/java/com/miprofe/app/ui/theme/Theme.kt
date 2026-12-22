@@ -59,6 +59,9 @@ val MiProfeTextMuted get() = tone(0xFF737373, 0xFFA1A1AA)
 val MiProfeToast get() = tone(0xFF171717, 0xFF2C2C31)
 val MiProfeStage = Color(0xFF171717)
 
+// El asa azul marino del logo no se ve sobre fondo oscuro.
+val MiProfeLogo get() = if (dark) R.drawable.logo_mi_profe_oscuro else R.drawable.logo_mi_profe
+
 // Único acento: la lima del logo. Como texto sobre fondo claro se usa la versión oscura.
 val MiProfeLime = Color(0xFF8CE000)
 val MiProfeOnLime = Color(0xFF171717)

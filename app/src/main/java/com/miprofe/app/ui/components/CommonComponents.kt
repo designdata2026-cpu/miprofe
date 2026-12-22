@@ -54,7 +54,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.miprofe.app.R
 import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.model.DaySchedule
 import com.miprofe.app.domain.model.ProposalStatus
@@ -467,7 +466,7 @@ fun UserInitialsAvatar(
 @Composable
 fun AnimatedMiProfeLogo(size: Dp = 112.dp) {
     Image(
-        painter = painterResource(id = R.drawable.logo_mi_profe),
+        painter = painterResource(id = MiProfeLogo),
         contentDescription = "Logo Mi Profe",
         contentScale = ContentScale.Fit,
         modifier = Modifier.size(size)
@@ -497,7 +496,7 @@ fun MiProfeTopBar(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Image(
-                painter = painterResource(id = R.drawable.logo_mi_profe),
+                painter = painterResource(id = MiProfeLogo),
                 contentDescription = "Logo Mi Profe",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(36.dp)
