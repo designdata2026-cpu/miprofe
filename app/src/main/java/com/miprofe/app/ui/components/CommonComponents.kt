@@ -291,7 +291,7 @@ fun MiProfePrimaryButton(
     loading: Boolean = false,
     icon: ImageVector? = null,
     containerColor: Color = MiProfeInk,
-    contentColor: Color = Color.White,
+    contentColor: Color = MiProfeOnInk,
     height: Dp = 48.dp
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -724,7 +724,7 @@ fun MiProfePageHeader(
                         Text(
                             text = actionLabel,
                             style = MaterialTheme.typography.labelLarge,
-                            color = MiProfeInk,
+                            color = MiProfeOnLime,
                             maxLines = 1,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                         )
@@ -1103,7 +1103,7 @@ fun SegmentedFilterRow(
                         text = label,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                        color = if (selected) Color.White else MiProfeInk,
+                        color = if (selected) MiProfeOnInk else MiProfeInk,
                         maxLines = 1
                     )
                     if (count != null) {
@@ -1115,7 +1115,7 @@ fun SegmentedFilterRow(
                                 text = count.toString(),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = MiProfeMono),
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MiProfeInk,
+                                color = if (selected) MiProfeOnLime else MiProfeInk,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                             )
                         }

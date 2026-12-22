@@ -4,6 +4,7 @@ import android.app.Application
 import com.google.firebase.FirebaseApp
 import com.miprofe.app.domain.catalog.StudentQuestions
 import org.osmdroid.config.Configuration
+import com.miprofe.app.ui.theme.loadThemeMode
 
 class MiProfeApplication : Application() {
 
@@ -12,6 +13,7 @@ class MiProfeApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        loadThemeMode()
         FirebaseApp.initializeApp(this)
         Configuration.getInstance().userAgentValue = packageName
         if (BuildConfig.DEBUG) StudentQuestions.selfCheck()

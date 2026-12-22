@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.components
 
+import com.miprofe.app.ui.theme.MiProfeStage
 import android.graphics.BitmapFactory
 import android.provider.Settings
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -49,7 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.ui.theme.MiProfeBlue
-import com.miprofe.app.ui.theme.MiProfeInk
+import com.miprofe.app.ui.theme.MiProfeOnLime
 import com.miprofe.app.ui.theme.MiProfeLime
 import com.miprofe.app.ui.theme.MiProfeMono
 import kotlinx.coroutines.Dispatchers
@@ -205,12 +206,12 @@ fun DynamicGymAvatar(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = MiProfeInk,
+        color = MiProfeOnLime,
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
     ) {
         Column(
             modifier = Modifier
-                .background(MiProfeInk)
+                .background(MiProfeStage)
                 .padding(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -263,14 +264,14 @@ fun DynamicGymAvatar(
                                 Icon(
                                     imageVector = Icons.Default.Edit,
                                     contentDescription = null,
-                                    tint = MiProfeInk,
+                                    tint = MiProfeOnLime,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = "Editar",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MiProfeInk
+                                    color = MiProfeOnLime
                                 )
                             }
                         }
@@ -1021,7 +1022,7 @@ private fun DrawScope.drawGymCharacter(
         if (isFemale) {
             // Arco de pestaña superior
             drawArc(
-                color = MiProfeInk,
+                color = MiProfeOnLime,
                 startAngle = 195f,
                 sweepAngle = 150f,
                 useCenter = false,
@@ -1030,7 +1031,7 @@ private fun DrawScope.drawGymCharacter(
                 style = Stroke(width = 1.6f, cap = StrokeCap.Round)
             )
         }
-        drawCircle(color = MiProfeInk, radius = eyeR, center = Offset(eyeX, eyeY))
+        drawCircle(color = MiProfeOnLime, radius = eyeR, center = Offset(eyeX, eyeY))
         drawCircle(color = Color.White, radius = eyeR * 0.36f, center = Offset(eyeX - eyeR * 0.32f, eyeY - eyeR * 0.32f))
     }
 
@@ -1047,7 +1048,7 @@ private fun DrawScope.drawGymCharacter(
 
     // Sonrisa
     drawArc(
-        color = if (isFemale) Color(0xFFB35C5C) else MiProfeInk,
+        color = if (isFemale) Color(0xFFB35C5C) else MiProfeOnLime,
         startAngle = 18f,
         sweepAngle = 144f,
         useCenter = false,

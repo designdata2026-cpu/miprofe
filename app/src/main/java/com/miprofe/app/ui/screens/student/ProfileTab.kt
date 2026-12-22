@@ -18,6 +18,7 @@ import com.miprofe.app.data.repository.MiProfeUiState
 import com.miprofe.app.domain.catalog.StudentQuestions
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.StudentViewModel
+import com.miprofe.app.ui.components.AppearanceCard
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeInk
@@ -61,6 +62,7 @@ internal fun LazyListScope.profileTab(
             onSave = viewModel.updateProfile
         )
     }
+    item { AppearanceCard() }
     item {
         MyDataCard(
             user = studentUser,

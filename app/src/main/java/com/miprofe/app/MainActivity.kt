@@ -47,13 +47,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-        )
-
         setContent {
-            MiProfeTheme {
+            MiProfeTheme { dark ->
+                // Los iconos de las barras del sistema siguen al tema de la app, no al del teléfono.
+                LaunchedEffect(dark) {
+                    val clear = android.graphics.Color.TRANSPARENT
+                    val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                }
                 // El ViewModel sobrevive a rotaciones y al cambio de tema; el repositorio
                 // vive en la Application, así que la sesión ya no se pierde.
                 val viewModel: MainViewModel = viewModel(factory = MainViewModel.Factory)

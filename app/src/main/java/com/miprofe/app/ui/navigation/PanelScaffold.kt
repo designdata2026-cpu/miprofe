@@ -1,5 +1,7 @@
 package com.miprofe.app.ui.navigation
 
+import com.miprofe.app.ui.theme.MiProfeOnLime
+import com.miprofe.app.ui.theme.MiProfeOnInk
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -65,7 +67,7 @@ fun <T : Enum<T>> PanelScaffold(
         bottomBar = {
             NavigationBar(containerColor = MiProfeCard, contentColor = MiProfeInk, tonalElevation = 0.dp) {
                 val navColors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MiProfeInk,
+                    selectedIconColor = MiProfeOnLime,
                     selectedTextColor = MiProfeInk,
                     indicatorColor = MiProfeLime,
                     unselectedIconColor = MiProfeTextMuted,
@@ -81,7 +83,7 @@ fun <T : Enum<T>> PanelScaffold(
                                     if (tab.badge > 0) {
                                         Badge(
                                             containerColor = if (tab.highlight) MiProfeLime else MiProfeInk,
-                                            contentColor = if (tab.highlight) MiProfeInk else Color.White
+                                            contentColor = if (tab.highlight) MiProfeOnLime else MiProfeOnInk
                                         ) {
                                             Text(
                                                 text = tab.badge.toString(),

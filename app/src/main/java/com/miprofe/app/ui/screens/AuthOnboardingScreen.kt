@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens
 
+import com.miprofe.app.ui.theme.MiProfeOnInk
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -540,7 +541,7 @@ private fun ModePillButton(
     ) {
         Text(
             text = text,
-            color = if (selected) Color.White else MiProfeTextMuted,
+            color = if (selected) MiProfeOnInk else MiProfeTextMuted,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             style = MaterialTheme.typography.labelLarge,
             textAlign = TextAlign.Center,

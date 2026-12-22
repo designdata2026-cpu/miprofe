@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.components
 
+import com.miprofe.app.ui.theme.MiProfeToast
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
@@ -231,7 +232,7 @@ fun MiProfeToastHost(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { current?.dismiss() },
-                color = if (isError) MiProfeErrorBg else MiProfeInk,
+                color = if (isError) MiProfeErrorBg else MiProfeToast,
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Row(
