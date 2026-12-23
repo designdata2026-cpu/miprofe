@@ -211,7 +211,7 @@ object SeedData {
                 habilitado = true,
                 tipo = DiscountType.PORCENTAJE,
                 valor = 15.0,
-                condiciones = "15% en primera sesión diagnóstica o paquete trimestral",
+                condiciones = "15% de descuento en todas las sesiones",
                 vigenciaFin = 1800000000L
             ),
             valoracionPromedio = 4.9,
@@ -245,7 +245,7 @@ object SeedData {
                 habilitado = true,
                 tipo = DiscountType.MONTO_FIJO,
                 valor = 10000.0,
-                condiciones = "$10.000 COP de descuento en sesión de valoración inicial",
+                condiciones = "$10.000 COP de descuento en todas las sesiones",
                 vigenciaFin = 1800000000L
             ),
             valoracionPromedio = 4.8,
@@ -307,7 +307,7 @@ object SeedData {
                 habilitado = true,
                 tipo = DiscountType.PORCENTAJE,
                 valor = 10.0,
-                condiciones = "10% de descuento en tu primer mes",
+                condiciones = "10% de descuento en todas las sesiones",
                 vigenciaFin = 1800000000L
             ),
             valoracionPromedio = 4.7,
@@ -386,7 +386,7 @@ object SeedData {
             solicitudOrigenId = "req_pub_8831",
             mensaje = "Hola Mateo, tengo disponibilidad en tu franja exacta (17:00-21:00) para entrenar hipertrofia y técnica de básicos.",
             ofertaTarifaCop = 55250,
-            descuentoOfrecido = "15% aplicado por primera sesión diagnóstica",
+            descuentoOfrecido = "15% de descuento en todas las sesiones",
             horarioPropuesto = "LUN y MIE 18:00-19:30",
             estado = ProposalStatus.PENDIENTE
         )

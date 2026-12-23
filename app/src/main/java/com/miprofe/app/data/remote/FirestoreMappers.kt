@@ -485,7 +485,9 @@ object FirestoreMappers {
         "descuento_ofrecido" to prop.descuentoOfrecido,
         "horario_propuesto" to prop.horarioPropuesto,
         "estado" to prop.estado.key,
-        "fecha_creacion" to prop.fechaCreacion
+        "fecha_creacion" to prop.fechaCreacion,
+        "turno_de" to prop.decideId,
+        "contraofertaron" to prop.contraofertaron
     )
 
     fun proposalFrom(doc: DocumentSnapshot): ConnectionProposal? {
@@ -504,7 +506,11 @@ object FirestoreMappers {
             descuentoOfrecido = doc.getString("descuento_ofrecido").orEmpty(),
             horarioPropuesto = doc.getString("horario_propuesto").orEmpty(),
             estado = ProposalStatus.fromKey(doc.getString("estado")),
-            fechaCreacion = doc.getLong("fecha_creacion") ?: 0L
+            fechaCreacion = doc.getLong("fecha_creacion") ?: 0L,
+            turnoDe = doc.getString("turno_de").orEmpty(),
+            contraofertaron = (doc.get("contraofertaron") as? List<*>)?.filterIsInstance<String>().orEmpty(),
+            precioAnterior = doc.getLong("precio_anterior")?.toInt(),
+            horarioAnterior = doc.getString("horario_anterior")
         )
     }
 }

@@ -4,14 +4,18 @@ import android.app.Activity
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -23,21 +27,37 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.miprofe.app.data.repository.MiProfeUiState
+import com.miprofe.app.data.repository.ProposalResult
 import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.matching.MatchingEngine
 import com.miprofe.app.domain.matching.ScheduleFit
@@ -46,11 +66,13 @@ import com.miprofe.app.ui.ProposalInbox
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.theme.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.hypot
 
 /** La bandeja de los dos roles: las propuestas de [viewer] y lo que puede hacer con cada una. */
 internal fun LazyListScope.proposalList(
@@ -70,14 +92,16 @@ internal fun LazyListScope.proposalList(
     }
 
     item {
-        val incoming = pending.filter { it.receptorId == viewer.id }
+        val incoming = pending.filter { it.awaits(viewer.id) }
         Text(
             when {
-                incoming.size == 1 && viewer.rol == UserRole.COACH ->
-                    "${incoming[0].emisorNombre.substringBefore(' ')} quiere entrenar contigo"
+                incoming.size == 1 && viewer.rol == UserRole.COACH -> {
+                    val name = incoming[0].otherName(viewer.id).substringBefore(' ')
+                    if (incoming[0].emisorId == viewer.id) "$name te propone un cambio" else "$name quiere entrenar contigo"
+                }
                 incoming.size == 1 -> "Una propuesta por responder"
                 incoming.size > 1 -> "${incoming.size} propuestas por responder"
-                pending.size == 1 -> "${pending[0].receptorNombre.substringBefore(' ')} tiene tu propuesta"
+                pending.size == 1 -> "${pending[0].otherName(viewer.id).substringBefore(' ')} tiene tu propuesta"
                 viewer.rol == UserRole.COACH -> "Propuestas"
                 else -> "Bandeja"
             },
@@ -104,7 +128,7 @@ internal fun LazyListScope.proposalList(
     items(shown, key = { it.id }) { proposal ->
         Box(Modifier.animateItem()) { ProposalCard(state, viewer, proposal, inbox) }
     }
-    if (inbox.filter != 1 && pending.any { it.emisorId == viewer.id }) {
+    if (inbox.filter != 1 && pending.any { !it.awaits(viewer.id) }) {
         item {
             Column {
                 Text(
@@ -122,8 +146,10 @@ internal fun LazyListScope.proposalList(
 @Composable
 private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: ConnectionProposal, inbox: ProposalInbox) {
     val incoming = proposal.receptorId == viewer.id
-    val otherId = if (incoming) proposal.emisorId else proposal.receptorId
-    val otherName = if (incoming) proposal.emisorNombre else proposal.receptorNombre
+    val otherId = proposal.otherId(viewer.id)
+    val otherName = proposal.otherName(viewer.id)
+    // Los términos a la vista son de quien los cambió de último o, si nadie, de quien envió.
+    val ownTerms = (proposal.contraofertaron.lastOrNull() ?: proposal.emisorId) == viewer.id
     val firstName = otherName.substringBefore(' ')
     val other = state.users.firstOrNull { it.id == otherId }
     val isCoach = viewer.rol == UserRole.COACH
@@ -189,7 +215,7 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
                 )
             }
 
-            Steps(proposal.estado, incoming, firstName)
+            Steps(proposal, viewer.id, firstName)
 
             // Precio: contra el tope del alumno o la tarifa del coach. Sin dato, sin comentario.
             var usual: Int? = null
@@ -223,16 +249,19 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
                     else "${formatCopShort(offer - it)} por encima de tu tope"
                 }
             }
+            val oldPrice = proposal.precioAnterior?.takeIf { it != offer }
             Term(
                 label = when {
-                    isCoach && incoming -> "Te ofrece"
+                    isCoach && !ownTerms -> "Te ofrece"
                     isCoach -> "Le ofreciste"
-                    incoming -> "Precio"
+                    !ownTerms -> "Precio"
                     else -> "Ofreciste"
                 },
                 value = formatCopShort(offer),
-                struck = usual?.takeIf { offer < it }?.let { formatCopShort(it) },
-                note = priceNote
+                struck = oldPrice?.let { formatCopShort(it) }
+                    ?: usual?.takeIf { offer < it }?.let { formatCopShort(it) },
+                note = listOfNotNull(oldPrice?.let { "Antes ${formatCopShort(it)}" }, priceNote)
+                    .joinToString(". ").takeIf { it.isNotEmpty() }
             )
             if (proposal.horarioPropuesto.isNotBlank()) {
                 val marked = if (isCoach) {
@@ -240,7 +269,13 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
                 } else {
                     student?.horariosDisponibles.orEmpty().map { it.dia to it.franja }.toSet()
                 }
-                Term("Horario", proposal.horarioPropuesto, note = ScheduleFit.note(proposal.horarioPropuesto, marked))
+                val oldSchedule = proposal.horarioAnterior?.takeIf { it != proposal.horarioPropuesto }
+                Term(
+                    "Horario",
+                    proposal.horarioPropuesto,
+                    note = listOfNotNull(oldSchedule?.let { "Antes $it" }, ScheduleFit.note(proposal.horarioPropuesto, marked))
+                        .joinToString(". ").takeIf { it.isNotEmpty() }
+                )
             }
             if (proposal.descuentoOfrecido.isNotBlank()) {
                 Surface(color = MiProfeSuccessBg, contentColor = MiProfeSuccessFg, shape = RoundedCornerShape(8.dp)) {
@@ -252,10 +287,22 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
                 }
             }
 
-            if (incoming && proposal.estado == ProposalStatus.PENDIENTE) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiProfePrimaryButton(text = "Aceptar", onClick = { inbox.askAccept(proposal) }, modifier = Modifier.weight(1f))
-                    MiProfeSecondaryButton(text = "Rechazar", onClick = { inbox.reject(proposal) }, modifier = Modifier.weight(1f))
+            if (proposal.awaits(viewer.id)) {
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MiProfePrimaryButton(text = "Aceptar", onClick = { inbox.askAccept(proposal) }, modifier = Modifier.weight(1f))
+                        MiProfeSecondaryButton(text = "Rechazar", onClick = { inbox.reject(proposal) }, modifier = Modifier.weight(1f))
+                    }
+                    if (viewer.id !in proposal.contraofertaron) {
+                        TextButton(onClick = { inbox.askCounter(proposal) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                "Proponer otro precio u horario",
+                                color = MiProfeInk,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
                 }
             }
             if (proposal.estado != ProposalStatus.RECHAZADA) {
@@ -288,19 +335,36 @@ private fun Term(label: String, value: String, struck: String? = null, note: Str
     }
 }
 
-/** Enviada, decide la otra persona, se ven los datos. */
+/** Enviada, decide la otra persona, se ven los datos. Con contraoferta: quién propuso, quién cambió y a quién le toca. */
 @Composable
-private fun Steps(status: ProposalStatus, incoming: Boolean, firstName: String) {
+private fun Steps(proposal: ConnectionProposal, me: String, firstName: String) {
+    val status = proposal.estado
+    val myTurn = proposal.decideId == me
     if (status == ProposalStatus.RECHAZADA) {
         Text(
-            if (incoming) "Rechazaste esta propuesta" else "$firstName no la aceptó",
+            if (myTurn) "Rechazaste esta propuesta" else "$firstName no la aceptó",
             style = MaterialTheme.typography.titleSmall,
             color = MiProfeErrorFg
         )
         return
     }
-    val done = if (status == ProposalStatus.ACEPTADA) 3 else 1
-    val labels = listOf("Enviada", if (incoming) "Tú decides" else "$firstName decide", "Se ven los datos")
+    val changer = proposal.contraofertaron.lastOrNull()
+    val accepted = status == ProposalStatus.ACEPTADA
+    val done = when {
+        accepted -> 3
+        changer == null -> 1
+        else -> 2
+    }
+    val turn = if (myTurn) "Tú decides" else "$firstName decide"
+    val labels = if (changer == null) {
+        listOf("Enviada", turn, "Se ven los datos")
+    } else {
+        listOf(
+            if (proposal.emisorId == me) "Propusiste" else "$firstName propuso",
+            if (changer == me) "Cambiaste" else "$firstName cambió",
+            if (accepted) "Se ven los datos" else turn
+        )
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         labels.forEachIndexed { i, label ->
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -397,32 +461,20 @@ private fun ContactButton(text: String, icon: ImageVector, enabled: Boolean, mod
     }
 }
 
-/** La hoja para aceptar y, cuando el servidor confirma, la celebración. */
+/** Las hojas para aceptar o contraofertar y, cuando el servidor confirma, la celebración. */
 @Composable
 internal fun ProposalFlows(state: MiProfeUiState, viewer: User, inbox: ProposalInbox) {
     val isCoach = viewer.rol == UserRole.COACH
+    // Desde dónde crece el círculo de la celebración, en coordenadas de pantalla.
+    var origin by remember { mutableStateOf(Offset.Unspecified) }
     inbox.accepting?.let { proposal ->
-        val other = state.users.firstOrNull { it.id == proposal.emisorId }
-        val firstName = proposal.emisorNombre.substringBefore(' ')
+        val other = state.users.firstOrNull { it.id == proposal.otherId(viewer.id) }
+        val firstName = proposal.otherName(viewer.id).substringBefore(' ')
+        var button by remember { mutableStateOf<LayoutCoordinates?>(null) }
         MiProfeSheet(onDismissRequest = inbox::cancelAccept) { close ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 16.dp)
-                    .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            SheetColumn {
                 HeadCircle(publicAvatar(other), 72.dp)
-                Text(
-                    "¿Entrenas ${if (isCoach) "a" else "con"} $firstName?",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiProfeInk,
-                    textAlign = TextAlign.Center
-                )
+                SheetTitle("¿Entrenas ${if (isCoach) "a" else "con"} $firstName?")
                 Text(
                     "Al aceptar, los dos podrán ver el celular y el correo del otro.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -436,78 +488,274 @@ internal fun ProposalFlows(state: MiProfeUiState, viewer: User, inbox: ProposalI
                     color = MiProfeTextMuted,
                     textAlign = TextAlign.Center
                 )
-                if (inbox.failed) {
-                    Text(
-                        "No se pudo aceptar. La propuesta sigue pendiente: revisa tu conexión e inténtalo de nuevo.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MiProfeErrorFg,
-                        textAlign = TextAlign.Center
+                val changed = inbox.problem == ProposalResult.CAMBIO
+                inbox.problem?.let {
+                    SheetError(
+                        if (changed) "La propuesta cambió mientras la mirabas. Revisa los datos nuevos antes de responder."
+                        else "No se pudo aceptar. La propuesta sigue pendiente: revisa tu conexión e inténtalo de nuevo."
                     )
                 }
-                MiProfePrimaryButton(
-                    text = "Aceptar y ver sus datos",
-                    loading = inbox.saving,
-                    onClick = inbox::accept,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (!changed) {
+                    MiProfePrimaryButton(
+                        text = "Aceptar y ver sus datos",
+                        loading = inbox.saving,
+                        onClick = {
+                            button?.takeIf { it.isAttached }?.let {
+                                origin = it.positionOnScreen() + Offset(it.size.width / 2f, it.size.height / 2f)
+                            }
+                            inbox.accept()
+                        },
+                        modifier = Modifier.fillMaxWidth().onGloballyPositioned { button = it }
+                    )
+                }
                 TextButton(onClick = { close(inbox::cancelAccept) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Todavía no", color = MiProfeTextMuted)
+                    Text(if (changed) "Ver la propuesta" else "Todavía no", color = MiProfeTextMuted)
                 }
             }
         }
     }
+    inbox.countering?.let { CounterSheet(state, viewer, it, inbox) }
     inbox.celebrating?.let { proposal ->
-        val other = state.users.firstOrNull { it.id == proposal.emisorId }
-        val firstName = proposal.emisorNombre.substringBefore(' ')
+        val other = state.users.firstOrNull { it.id == proposal.otherId(viewer.id) }
+        val firstName = proposal.otherName(viewer.id).substringBefore(' ')
         Celebration(
             title = "Listo, entrenas ${if (isCoach) "a" else "con"} $firstName",
             subtitle = proposal.horarioPropuesto,
             me = viewer,
             other = other,
+            origin = origin,
             onClose = inbox::closeCelebration
         )
     }
 }
 
+/** Otro precio u horario: muestra lo que había y pide cambiar al menos una de las dos cosas. */
 @Composable
-private fun Celebration(title: String, subtitle: String, me: User, other: User?, onClose: () -> Unit) {
+private fun CounterSheet(state: MiProfeUiState, viewer: User, proposal: ConnectionProposal, inbox: ProposalInbox) {
+    val otherId = proposal.otherId(viewer.id)
+    val other = state.users.firstOrNull { it.id == otherId }
+    val firstName = proposal.otherName(viewer.id).substringBefore(' ')
+    var price by remember(proposal.id) { mutableStateOf(proposal.ofertaTarifaCop.toString()) }
+    var schedule by remember(proposal.id) { mutableStateOf(proposal.horarioPropuesto) }
+    var attempts by remember(proposal.id) { mutableIntStateOf(0) }
+    val amount = price.toIntOrNull() ?: 0
+    val unchanged = amount == proposal.ofertaTarifaCop && schedule.trim() == proposal.horarioPropuesto.trim()
+    val before = listOf(formatCopShort(proposal.ofertaTarifaCop), proposal.horarioPropuesto)
+        .filter { it.isNotBlank() }.joinToString(", ")
+
+    MiProfeSheet(onDismissRequest = inbox::cancelCounter) { close ->
+        LaunchedEffect(inbox.countered) { if (inbox.countered) close(inbox::cancelCounter) }
+        SheetColumn {
+            HeadCircle(publicAvatar(other), 56.dp)
+            SheetTitle("Proponle algo distinto")
+            Text(
+                "$firstName propuso $before",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MiProfeTextMuted,
+                textAlign = TextAlign.Center
+            )
+            ErrorTextField(
+                value = price,
+                onValueChange = { price = it.filter(Char::isDigit) },
+                label = "Precio por sesión (COP)",
+                error = "Escribe un precio mayor a cero".takeIf { attempts > 0 && amount <= 0 },
+                attempt = attempts,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+            ErrorTextField(
+                value = schedule,
+                onValueChange = { schedule = it },
+                label = "Horario",
+                error = "Indica cuándo puedes entrenar".takeIf { attempts > 0 && schedule.isBlank() },
+                attempt = attempts
+            )
+            Text(
+                "Puedes proponer un cambio una sola vez. " +
+                    if (otherId in proposal.contraofertaron) "$firstName ya solo puede aceptar o rechazar."
+                    else "$firstName puede aceptar, rechazar o responderte con otro.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MiProfeTextMuted,
+                textAlign = TextAlign.Center
+            )
+            val changed = inbox.problem == ProposalResult.CAMBIO
+            when {
+                changed -> SheetError("La propuesta cambió mientras la mirabas. Revisa los datos nuevos.")
+                inbox.problem != null -> SheetError("No se pudo enviar tu cambio: revisa tu conexión e inténtalo de nuevo.")
+                attempts > 0 && unchanged -> SheetError("Cambia el precio o el horario")
+            }
+            if (!changed) {
+                MiProfePrimaryButton(
+                    text = "Enviar a $firstName",
+                    loading = inbox.saving,
+                    onClick = {
+                        if (amount > 0 && schedule.isNotBlank() && !unchanged) inbox.counter(amount, schedule.trim())
+                        else attempts++
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            TextButton(onClick = { close(inbox::cancelCounter) }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (changed) "Ver la propuesta" else "Cancelar", color = MiProfeTextMuted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 16.dp)
+            .navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun SheetTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MiProfeInk,
+        textAlign = TextAlign.Center
+    )
+}
+
+@Composable
+private fun SheetError(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MiProfeErrorFg, textAlign = TextAlign.Center)
+}
+
+private const val REVEAL_MS = 460
+private const val JUMP_MS = 700
+private const val JUMP_LAG_MS = 70
+private const val CONFETTI = 22
+private const val CONFETTI_MS = 2400
+
+/** El círculo lima crece desde el botón, los dos saltan y caen flechas. Sin animaciones, la pose final. */
+@Composable
+private fun Celebration(title: String, subtitle: String, me: User, other: User?, origin: Offset, onClose: () -> Unit) {
     val reduceMotion = rememberReduceMotion()
-    val enter = remember { Animatable(if (reduceMotion) 1f else 0f) }
-    LaunchedEffect(Unit) { enter.animateTo(1f, tween(600, easing = EmilEaseOut)) }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(color = MiProfeLime, contentColor = MiProfeOnLime, modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(56.dp))
-                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                Row(Modifier.fillMaxWidth()) {
-                    listOf(publicAvatar(me) to -1, publicAvatar(other) to 1).forEach { (avatar, side) ->
-                        AvatarFigure(
-                            avatar,
-                            Stance.FESTEJA,
-                            Modifier.weight(1f).height(230.dp).graphicsLayer {
-                                translationX = side * (1f - enter.value) * size.width
-                                alpha = enter.value
-                            }
-                        )
+    val reveal = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    // Milisegundos transcurridos de cada animación.
+    val jump = remember { Animatable(0f) }
+    val fall = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (reduceMotion) return@LaunchedEffect
+        reveal.animateTo(1f, tween(REVEAL_MS, easing = EmilEaseOut))
+        launch { jump.animateTo((JUMP_MS + JUMP_LAG_MS).toFloat(), tween(JUMP_MS + JUMP_LAG_MS, easing = LinearEasing)) }
+        fall.animateTo(CONFETTI_MS.toFloat(), tween(CONFETTI_MS, easing = LinearEasing))
+    }
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        FullScreenDialogWindow()
+        val view = LocalView.current
+        SideEffect {
+            (view.parent as? DialogWindowProvider)?.window?.let {
+                // Sobre el lima, los íconos de la barra de estado van oscuros.
+                WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = true
+            }
+        }
+        val lime = MiProfeLime
+        var root by remember { mutableStateOf(Offset.Zero) }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { root = it.positionOnScreen() }
+                .drawWithContent {
+                    val p = reveal.value
+                    if (p >= 1f) {
+                        drawRect(lime)
+                        drawContent()
+                    } else {
+                        val center = if (origin == Offset.Unspecified) this.center else origin - root
+                        val start = 24.dp.toPx()
+                        val radius = start + (hypot(size.width, size.height) - start) * p
+                        clipPath(Path().apply { addOval(Rect(center, radius)) }) {
+                            drawRect(lime)
+                            this@drawWithContent.drawContent()
+                        }
                     }
                 }
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    contentColor = MiProfeInk,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().rise(delayMs = 500)
+        ) {
+            CompositionLocalProvider(LocalContentColor provides MiProfeOnLime) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .systemBarsPadding()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Ya puedes escribirle", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Contact(other, unlocked = true)
-                        MiProfePrimaryButton(text = "Listo", onClick = onClose, modifier = Modifier.fillMaxWidth())
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(56.dp))
+                    Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                    Row(Modifier.fillMaxWidth()) {
+                        listOf(publicAvatar(me) to 0, publicAvatar(other) to JUMP_LAG_MS).forEach { (avatar, lag) ->
+                            AvatarFigure(
+                                avatar,
+                                Stance.FESTEJA,
+                                Modifier.weight(1f).height(230.dp).graphicsLayer {
+                                    translationY = hop(jump.value - lag).dp.toPx()
+                                }
+                            )
+                        }
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        contentColor = MiProfeInk,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth().rise(delayMs = 500)
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Ya puedes escribirle", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Contact(other, unlocked = true)
+                            MiProfePrimaryButton(text = "Listo", onClick = onClose, modifier = Modifier.fillMaxWidth())
+                        }
                     }
                 }
+            }
+            if (!reduceMotion) ArrowConfetti { fall.value }
+        }
+    }
+}
+
+/** Dos saltos, de 30 y 14 dp, repartidos en [JUMP_MS]. */
+private fun hop(ms: Float): Float {
+    val heights = floatArrayOf(0f, -30f, 0f, -14f, 0f)
+    val t = (ms / JUMP_MS).coerceIn(0f, 1f) * (heights.size - 1)
+    val i = t.toInt().coerceAtMost(heights.size - 2)
+    return heights[i] + (heights[i + 1] - heights[i]) * (t - i)
+}
+
+@Composable
+private fun ArrowConfetti(elapsed: () -> Float) {
+    val arrow = remember { PathParser().parsePathString("M8 4l40 46L8 96h26l40-46L34 4z").toPath() }
+    val easing = remember { CubicBezierEasing(0.2f, 0.6f, 0.5f, 1f) }
+    val colors = listOf(MiProfeOnLime, Color.White, Color(0xFF0066FF))
+    Canvas(Modifier.fillMaxSize()) {
+        val now = elapsed()
+        repeat(CONFETTI) { i ->
+            val t = (now - i * 22) / (1300 + i % 5 * 160)
+            if (t > 0f && t < 1f) {
+                val e = easing.transform(t)
+                val x = (i * 37 % 100) / 100f * size.width
+                val y = (-30 + e * (450 + i * 13 % 240)).dp.toPx()
+                val scale = 15.dp.toPx() / 120f
+                withTransform({
+                    translate(x, y)
+                    rotate(e * (if (i % 2 == 1) 300 else -260), Offset(60f * scale, 50f * scale))
+                    scale(scale, scale, Offset.Zero)
+                }) { drawPath(arrow, colors[i % colors.size], alpha = 1f - e) }
             }
         }
     }
@@ -515,7 +763,7 @@ private fun Celebration(title: String, subtitle: String, me: User, other: User?,
 
 /** Franja con "Deshacer". Al cerrarse, o al salir de la bandeja, el rechazo se guarda. */
 @Composable
-internal fun RejectStrip(inbox: ProposalInbox, onInbox: Boolean) {
+internal fun RejectStrip(inbox: ProposalInbox, viewerId: String, onInbox: Boolean) {
     val activity = LocalContext.current as? Activity
     // Girar el teléfono no cuenta como salir.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
@@ -536,6 +784,6 @@ internal fun RejectStrip(inbox: ProposalInbox, onInbox: Boolean) {
             TextButton(onClick = inbox::undoReject) { Text("Deshacer", color = MiProfeOnInk, fontWeight = FontWeight.Bold) }
         }
     ) {
-        Text("Rechazaste a ${proposal.emisorNombre.substringBefore(' ')}")
+        Text("Rechazaste a ${proposal.otherName(viewerId).substringBefore(' ')}")
     }
 }

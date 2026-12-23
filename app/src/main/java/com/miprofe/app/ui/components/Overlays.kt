@@ -215,20 +215,26 @@ private fun OverlayWindow(
         onDismissRequest = { back.value() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect {
-            window?.setDimAmount(0f)
-            window?.setWindowAnimations(-1)
-            // Sin esto el diálogo arranca bajo la barra de estado y deja una franja sin oscurecer.
-            window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            window?.setFlags(
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-            )
-        }
+        FullScreenDialogWindow()
         CompositionLocalProvider(LocalOverlayBack provides back) {
             content({ progress.value }, close)
         }
+    }
+}
+
+/** Dentro de un Dialog: ocupa toda la pantalla, sin velo ni animación del sistema. */
+@Composable
+internal fun FullScreenDialogWindow() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    SideEffect {
+        window?.setDimAmount(0f)
+        window?.setWindowAnimations(-1)
+        // Sin esto el diálogo arranca bajo la barra de estado y deja una franja sin oscurecer.
+        window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        window?.setFlags(
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        )
     }
 }
 

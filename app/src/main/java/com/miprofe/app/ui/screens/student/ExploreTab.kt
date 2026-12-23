@@ -98,7 +98,7 @@ internal fun LazyListScope.exploreTab(
 
     pendingProposals.firstOrNull()?.let { proposal ->
         item {
-            val sender = state.users.firstOrNull { it.id == proposal.emisorId }
+            val sender = state.users.firstOrNull { it.id == proposal.otherId(studentUser.id) }
             val others = pendingProposals.size - 1
             Surface(
                 onClick = { goTo(StudentTab.BANDEJA) },
@@ -115,7 +115,7 @@ internal fun LazyListScope.exploreTab(
                     sender?.let { HeadCircle(publicAvatar(it), 44.dp) }
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "${proposal.emisorNombre.substringBefore(' ')} te propone ${formatCopShort(proposal.ofertaTarifaCop)}",
+                            "${proposal.otherName(studentUser.id).substringBefore(' ')} te propone ${formatCopShort(proposal.ofertaTarifaCop)}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )

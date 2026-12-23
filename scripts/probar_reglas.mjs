@@ -75,6 +75,13 @@ const registration = (u, rol, year = YEAR - 30) => [
   set(`${rol === 'coach' ? 'coach' : 'student'}_profiles/${u.uid}`, { user_id: u.uid }),
 ];
 const proposal = (from, to, tipo) => ({ emisor_id: from.uid, receptor_id: to.uid, tipo, estado: 'pendiente' });
+const offer = (from, to, tipo, extra = {}) =>
+  ({ ...proposal(from, to, tipo), oferta_tarifa_cop: 60000, horario_propuesto: 'LUN', mensaje: 'hola', ...extra });
+// La contraoferta tal como la escribe la app; [extra] sirve para forzar escrituras no permitidas.
+const counter = (path, me, other, ya, before, next, extra = {}) => patch(path, {
+  oferta_tarifa_cop: next[0], horario_propuesto: next[1], turno_de: other.uid,
+  contraofertaron: [...ya.map((u) => u.uid), me.uid], precio_anterior: before[0], horario_anterior: before[1], ...extra,
+});
 const link = (student, coach, id) => set(`vinculos/${student.uid}_${coach.uid}`,
   { alumno_id: student.uid, coach_id: coach.uid, propuesta_id: id });
 
@@ -166,6 +173,71 @@ async function suite(file, strict) {
       commit(old, [set(`users/${old.uid}`, { ...profile('alumno'), email: old.email, edad: 25 })]));
     await expect('y se puede editar', true, commit(old, [patch(`users/${old.uid}`, { nombre: 'Nuevo' })]));
   }
+
+  // ---- Contraoferta ----
+  const eva = await account('eva@ejemplo.test');
+  const max = await account('max@ejemplo.test');
+  await expect('registro de alumna para contraoferta', true, commit(eva, registration(eva, 'alumno')));
+  await expect('registro de coach para contraoferta', true, commit(max, registration(max, 'coach')));
+  const create = (label, allowed, id, extra) =>
+    expect(label, allowed, commit(max, [set(`connection_proposals/${id}`, offer(max, eva, 'coach_a_alumno', extra))]));
+  await create('no nace con el turno de quien envía', false, 'n1', { turno_de: max.uid });
+  await create('no nace con contraofertas', false, 'n2', { contraofertaron: [eva.uid] });
+  await create('no nace con precio anterior', false, 'n3', { precio_anterior: 1 });
+  await create('nace con turno del receptor', true, 'q1', { turno_de: eva.uid, contraofertaron: [] });
+
+  const q1 = 'connection_proposals/q1';
+  const old = [60000, 'LUN'];
+  const answer = (user, path, estado) => commit(user, [patch(path, { estado })]);
+  await expect('quien envió no acepta lo propio', false, answer(max, q1, 'aceptada'));
+  await expect('quien envió no rechaza lo propio', false, answer(max, q1, 'rechazada'));
+  await expect('sin turno no se contraoferta', false, commit(max, [counter(q1, max, eva, [], old, [70000, 'LUN'])]));
+  await expect('un tercero no contraoferta', false, commit(sol, [counter(q1, sol, max, [], old, [50000, 'LUN'])]));
+  const bad = (label, next, extra, user = eva, other = max) =>
+    expect(label, false, commit(user, [counter(q1, user, other, [], old, next, extra)]));
+  await bad('contraoferta sin cambiar nada', old);
+  await bad('contraoferta que toca el mensaje', [50000, 'LUN'], { mensaje: 'otro' });
+  await bad('contraoferta que toca el emisor', [50000, 'LUN'], { emisor_id: eva.uid });
+  await bad('contraoferta que además acepta', [50000, 'LUN'], { estado: 'aceptada' });
+  await bad('contraoferta que no pasa el turno', [50000, 'LUN'], { turno_de: eva.uid });
+  await bad('contraoferta que no se anota', [50000, 'LUN'], { contraofertaron: [] });
+  await bad('contraoferta que anota a otro', [50000, 'LUN'], { contraofertaron: [max.uid] });
+  await bad('contraoferta que falsea el precio anterior', [50000, 'LUN'], { precio_anterior: 10 });
+  await bad('contraoferta que falsea el horario anterior', [50000, 'LUN'], { horario_anterior: 'MAR' });
+  await bad('contraoferta a precio cero', [0, 'LUN']);
+  await bad('contraoferta sin horario', [50000, '']);
+  await expect('el receptor contraoferta', true, commit(eva, [counter(q1, eva, max, [], old, [50000, 'LUN'])]));
+  await expect('tras contraofertar ya no acepta', false, answer(eva, q1, 'aceptada'));
+  await expect('segunda contraoferta sin turno', false, commit(eva, [counter(q1, eva, max, [eva], [50000, 'LUN'], [40000, 'LUN'])]));
+  await expect('aceptar no cambia el precio', false, commit(max, [patch(q1, { estado: 'aceptada', oferta_tarifa_cop: 90000 })]));
+  await expect('la otra persona responde con otra', true,
+    commit(max, [counter(q1, max, eva, [eva], [50000, 'LUN'], [55000, 'MIE'])]));
+  await expect('segunda contraoferta de la misma persona', false,
+    commit(eva, [counter(q1, eva, max, [eva, max], [55000, 'MIE'], [45000, 'MIE'])]));
+  await expect('tampoco sin anotarse dos veces', false,
+    commit(eva, [counter(q1, eva, max, [max], [55000, 'MIE'], [45000, 'MIE'])]));
+  await expect('quien ya no tiene turno no acepta', false, answer(max, q1, 'aceptada'));
+  await expect('quien tiene el turno acepta y vincula', true,
+    commit(eva, [patch(q1, { estado: 'aceptada' }), link(eva, max, 'q1')]));
+  await expect('respondida no se contraoferta', false,
+    commit(eva, [counter(q1, eva, max, [], [55000, 'MIE'], [1000, 'MIE'])]));
+
+  // Acepta quien había enviado: el vínculo es suyo.
+  const eli = await account('eli@ejemplo.test');
+  const nico = await account('nico@ejemplo.test');
+  await expect('registro de alumno (turno)', true, commit(eli, registration(eli, 'alumno')));
+  await expect('registro de coach (turno)', true, commit(nico, registration(nico, 'coach')));
+  // Sin turno_de ni contraofertaron: como las propuestas viejas.
+  const q2 = 'connection_proposals/q2';
+  await expect('propuesta vieja', true, commit(eli, [set(q2, offer(eli, nico, 'alumno_a_coach'))]));
+  await expect('vieja: quien envió no acepta', false, answer(eli, q2, 'aceptada'));
+  await expect('vieja: el receptor contraoferta', true, commit(nico, [counter(q2, nico, eli, [], old, [60000, 'VIE'])]));
+  await expect('quien envió acepta la contraoferta', true, answer(eli, q2, 'aceptada'));
+  await expect('quien perdió el turno no crea el vínculo', false, commit(nico, [link(eli, nico, 'q2')]));
+  await expect('quien aceptó sí crea el vínculo', true, commit(eli, [link(eli, nico, 'q2')]));
+  const q3 = 'connection_proposals/q3';
+  await expect('otra propuesta vieja', true, commit(leo, [set(q3, offer(leo, eli, 'coach_a_alumno'))]));
+  await expect('vieja: el receptor acepta', true, answer(eli, q3, 'aceptada'));
 
   const mine = `users/${ana.uid}`;
   await expect('ajeno no borra mi cuenta', false, commit(sol, [remove(mine)]));

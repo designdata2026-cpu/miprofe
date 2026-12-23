@@ -25,10 +25,15 @@ service cloud.firestore {
         || exists(/databases/$(database)/documents/vinculos/$(uid + '_' + request.auth.uid)));
     }
 
-    // Solo quien recibió una propuesta ya aceptada crea el vínculo entre esos dos.
+    // A quién le toca decidir una propuesta. Las anteriores a la contraoferta no traen turno: es el receptor.
+    function turno(p) {
+      return p.get('turno_de', p.receptor_id);
+    }
+
+    // Solo quien aceptó una propuesta crea el vínculo entre esos dos.
     function vinculoValido(id, d) {
       let p = getAfter(/databases/$(database)/documents/connection_proposals/$(d.propuesta_id)).data;
-      return id == d.alumno_id + '_' + d.coach_id && p.estado == 'aceptada' && request.auth.uid == p.receptor_id
+      return id == d.alumno_id + '_' + d.coach_id && p.estado == 'aceptada' && request.auth.uid == turno(p)
         && ((p.tipo == 'alumno_a_coach' && p.emisor_id == d.alumno_id && p.receptor_id == d.coach_id)
           || (p.tipo == 'coach_a_alumno' && p.emisor_id == d.coach_id && p.receptor_id == d.alumno_id));
     }
@@ -134,6 +139,28 @@ service cloud.firestore {
       allow delete: if isAdmin() || resource.data.alumno_id == request.auth.uid;
     }
 
+    function respondeSolo() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado'])
+        && request.resource.data.estado in ['aceptada', 'rechazada'];
+    }
+
+    // Una sola vez por persona: cambia precio u horario, deja lo anterior a la vista y pasa el turno.
+    function contraoferta() {
+      let antes = resource.data;
+      let d = request.resource.data;
+      let ya = antes.get('contraofertaron', []);
+      return d.diff(antes).affectedKeys().hasOnly(['oferta_tarifa_cop', 'horario_propuesto', 'turno_de',
+          'contraofertaron', 'precio_anterior', 'horario_anterior'])
+        && !(request.auth.uid in ya)
+        && d.contraofertaron == ya.concat([request.auth.uid])
+        && d.turno_de == (request.auth.uid == antes.emisor_id ? antes.receptor_id : antes.emisor_id)
+        && d.oferta_tarifa_cop is int && d.oferta_tarifa_cop > 0
+        && d.horario_propuesto is string && d.horario_propuesto.size() > 0
+        && d.precio_anterior == antes.oferta_tarifa_cop
+        && d.horario_anterior == antes.horario_propuesto
+        && (d.oferta_tarifa_cop != antes.oferta_tarifa_cop || d.horario_propuesto != antes.horario_propuesto);
+    }
+
     match /connection_proposals/{proposalId} {
       // Solo emisor, receptor o admin pueden leer la propuesta.
       allow read: if isAdmin()
@@ -143,15 +170,17 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.emisor_id == request.auth.uid
         && request.resource.data.receptor_id != request.auth.uid
-        && request.resource.data.estado == 'pendiente';
+        && request.resource.data.estado == 'pendiente'
+        && request.resource.data.get('turno_de', request.resource.data.receptor_id) == request.resource.data.receptor_id
+        && request.resource.data.get('contraofertaron', []) == []
+        && !request.resource.data.keys().hasAny(['precio_anterior', 'horario_anterior']);
 
-      // Solo el receptor puede aceptar/rechazar una propuesta pendiente, y solo puede
-      // cambiar el estado (antes podía editar también la tarifa o el mensaje).
+      // Con la propuesta pendiente, solo quien tiene el turno: la responde o contraoferta.
       allow update: if isAdmin() || (
-        resource.data.receptor_id == request.auth.uid
+        isSignedIn()
+        && turno(resource.data) == request.auth.uid
         && resource.data.estado == 'pendiente'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado'])
-        && request.resource.data.estado in ['aceptada', 'rechazada']
+        && (respondeSolo() || contraoferta())
       );
 
       allow delete: if isAdmin();

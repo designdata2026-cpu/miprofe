@@ -25,6 +25,7 @@ import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.StudentViewModel
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.navigation.PanelScaffold
+import com.miprofe.app.ui.navigation.PanelIcons
 import com.miprofe.app.ui.navigation.PanelTab
 import com.miprofe.app.ui.navigation.openTab
 import com.miprofe.app.ui.panelViewModel
@@ -89,7 +90,7 @@ fun StudentPanelScreen(
         state.proposals.filter { it.id != rejectingId && (it.emisorId == studentUser.id || it.receptorId == studentUser.id) }
     }
     val pendingProposals = remember(myProposals, studentUser.id) {
-        myProposals.filter { it.receptorId == studentUser.id && it.estado == ProposalStatus.PENDIENTE }
+        myProposals.filter { it.awaits(studentUser.id) }
             .sortedByDescending { it.fechaCreacion }
     }
     val myOpenRequests = remember(state.openRequests, studentUser.id) {
@@ -107,11 +108,11 @@ fun StudentPanelScreen(
     PanelScaffold(
         navController = navController,
         tabs = listOf(
-            PanelTab(StudentTab.EXPLORADOR, "Explorar", Icons.Default.Search),
-            PanelTab(StudentTab.COMPARADOR, "Comparar", Icons.AutoMirrored.Filled.CompareArrows, badge = comparedCoachIds.size),
-            PanelTab(StudentTab.TABLON, "Tablón", Icons.Default.Campaign),
-            PanelTab(StudentTab.BANDEJA, "Bandeja", Icons.Default.Inbox, badge = pendingProposals.size, highlight = true),
-            PanelTab(StudentTab.PERFIL, "Perfil", Icons.Default.Person)
+            PanelTab(StudentTab.EXPLORADOR, "Explorar", PanelIcons.Explorar),
+            PanelTab(StudentTab.COMPARADOR, "Comparar", PanelIcons.Comparar, badge = comparedCoachIds.size),
+            PanelTab(StudentTab.TABLON, "Tablón", PanelIcons.Megafono),
+            PanelTab(StudentTab.BANDEJA, "Bandeja", PanelIcons.Bandeja, badge = pendingProposals.size, highlight = true),
+            PanelTab(StudentTab.PERFIL, "Perfil", PanelIcons.Perfil)
         ),
         topBar = {
             // Explorar, Comparar y Tablón llevan su propio encabezado.
@@ -124,7 +125,7 @@ fun StudentPanelScreen(
                 )
             }
         },
-        bottomStrip = { RejectStrip(inbox, navController.isOn(StudentTab.BANDEJA)) }
+        bottomStrip = { RejectStrip(inbox, studentUser.id, navController.isOn(StudentTab.BANDEJA)) }
     ) { tab ->
         when (tab) {
             StudentTab.EXPLORADOR -> exploreTab(state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingProposals, navController::openTab, { filtersExpanded = true }, { proposalTargetCoach = it }, { publishSheetOpen = true })

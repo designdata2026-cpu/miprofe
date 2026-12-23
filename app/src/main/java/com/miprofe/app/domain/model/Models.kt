@@ -283,8 +283,24 @@ data class ConnectionProposal(
     val descuentoOfrecido: String = "",
     val horarioPropuesto: String = "",
     val estado: ProposalStatus = ProposalStatus.PENDIENTE,
-    val fechaCreacion: Long = System.currentTimeMillis() / 1000L
-)
+    val fechaCreacion: Long = System.currentTimeMillis() / 1000L,
+    /** Vacío en las propuestas sin contraoferta: decide el receptor. */
+    val turnoDe: String = "",
+    val contraofertaron: List<String> = emptyList(),
+    val precioAnterior: Int? = null,
+    val horarioAnterior: String? = null
+) {
+    val decideId: String get() = turnoDe.ifEmpty { receptorId }
+
+    fun otherId(me: String): String = if (emisorId == me) receptorId else emisorId
+
+    fun otherName(me: String): String = if (emisorId == me) receptorNombre else emisorNombre
+
+    fun awaits(me: String): Boolean = estado == ProposalStatus.PENDIENTE && decideId == me
+
+    fun sameTerms(other: ConnectionProposal): Boolean =
+        ofertaTarifaCop == other.ofertaTarifaCop && horarioPropuesto == other.horarioPropuesto
+}
 
 data class AburraZone(
     val id: String,

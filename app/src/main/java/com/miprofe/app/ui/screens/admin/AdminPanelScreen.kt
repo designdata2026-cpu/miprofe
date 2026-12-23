@@ -17,6 +17,7 @@ import com.miprofe.app.domain.model.VerificationStatus
 import com.miprofe.app.ui.AdminViewModel
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.navigation.PanelScaffold
+import com.miprofe.app.ui.navigation.PanelIcons
 import com.miprofe.app.ui.navigation.PanelTab
 import com.miprofe.app.ui.navigation.openTab
 import com.miprofe.app.ui.panelViewModel
@@ -64,9 +65,9 @@ fun AdminPanelScreen(
     PanelScaffold(
         navController = navController,
         tabs = listOf(
-            PanelTab(AdminTab.METRICAS, "Métricas", Icons.Default.Analytics),
-            PanelTab(AdminTab.VERIFICACION, "Verificación", Icons.Default.VerifiedUser, badge = pendingCoachesCount, highlight = true),
-            PanelTab(AdminTab.CATALOGOS, "Gobernanza", Icons.Default.Category)
+            PanelTab(AdminTab.METRICAS, "Métricas", PanelIcons.Metricas),
+            PanelTab(AdminTab.VERIFICACION, "Verificación", PanelIcons.Verificar, badge = pendingCoachesCount, highlight = true),
+            PanelTab(AdminTab.CATALOGOS, "Gobernanza", PanelIcons.Catalogos)
         ),
         topBar = {
             MiProfeTopBar(

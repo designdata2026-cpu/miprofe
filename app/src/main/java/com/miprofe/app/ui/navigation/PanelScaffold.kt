@@ -26,7 +26,11 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -41,6 +45,30 @@ import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeLime
 import com.miprofe.app.ui.theme.MiProfeMono
 import com.miprofe.app.ui.theme.MiProfeTextMuted
+
+/** Íconos de trazo de la barra, sobre una rejilla de 24. El color lo pone [Icon]. */
+object PanelIcons {
+    val Explorar = stroke("M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 20 20")
+    val Comparar = stroke("M4 8h13M14 5l3 3-3 3M20 16H7M10 13l-3 3 3 3")
+    val Megafono = stroke("M4 10v4h3l8 4V6l-8 4zM18 9.5a4 4 0 0 1 0 5M8 14v5")
+    val Bandeja = stroke("M4 5h16v14H4zM4 14h4l1.5 2.5h5L16 14h4")
+    val Perfil = stroke("M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.7 1.9 7.5 5.5")
+    val Resumen = stroke("M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z")
+    val Metricas = stroke("M5 20V11M12 20V4M19 20v-6")
+    val Verificar = stroke("M12 3l7.5 3v5.5c0 4.6-3 8-7.5 9.5-4.5-1.5-7.5-4.9-7.5-9.5V6zM8.5 12l2.5 2.5 4.5-5")
+    val Catalogos = stroke("M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01")
+
+    private fun stroke(path: String): ImageVector =
+        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+            .addPath(
+                addPathNodes(path),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            )
+            .build()
+}
 
 /** Pestaña de un panel. [highlight] pinta el contador en lima para lo que espera respuesta. */
 class PanelTab<T : Enum<T>>(

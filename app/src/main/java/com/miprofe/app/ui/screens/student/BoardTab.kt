@@ -88,7 +88,8 @@ internal fun LazyListScope.boardTab(
                 BoardHeading("Ya te respondieron")
                 answers.forEach { answer ->
                     val coach = state.users.firstOrNull { it.id == answer.emisorId } ?: return@forEach
-                    val status = if (answer.estado == ProposalStatus.PENDIENTE) "espera tu respuesta"
+                    val status = if (answer.awaits(studentUser.id)) "espera tu respuesta"
+                    else if (answer.estado == ProposalStatus.PENDIENTE) "enviaste un cambio"
                     else answer.estado.label.lowercase()
                     PersonRow(
                         coach,

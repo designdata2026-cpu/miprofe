@@ -76,6 +76,9 @@ data class MiProfeUiState(
  * La sesión sale de Firebase Auth: al abrir la app con una sesión guardada se
  * restaura sola, y mientras hay sesión se escuchan las colecciones en tiempo real.
  */
+/** OK: el servidor lo confirmó. CAMBIO: ya no es lo que se veía. FALLO: no se pudo guardar. */
+enum class ProposalResult { OK, CAMBIO, FALLO }
+
 class MiProfeRepository(
     private val auth: FirebaseAuth?,
     private val firestore: FirebaseFirestore?,
@@ -592,37 +595,40 @@ class MiProfeRepository(
     }
 
     /**
-     * Acepta una propuesta recibida y solo devuelve true cuando el servidor lo confirma.
+     * Acepta la propuesta tal como se vio en [seen] y solo da OK cuando el servidor lo confirma.
      * Va en una transacción: sin red falla en vez de quedar en cola y aplicarse después.
      *
      * Solo se tocan documentos que el usuario actual puede escribir: el estado de la propuesta,
      * el vínculo, su propia solicitud y su propio perfil de alumno. Cuando acepta el coach, la app
      * del alumno hace lo suyo al ver la propuesta aceptada (ver [reconcileAcceptedProposals]).
      */
-    suspend fun acceptProposal(proposalId: String): Boolean = scope.async { accept(proposalId) }.await()
+    suspend fun acceptProposal(seen: ConnectionProposal): ProposalResult = scope.async { accept(seen) }.await()
+
+    /** Cambia precio u horario y le pasa el turno a la otra persona. Una vez por persona. */
+    suspend fun counterProposal(seen: ConnectionProposal, priceCop: Int, schedule: String): ProposalResult =
+        scope.async { counter(seen, priceCop, schedule) }.await()
 
     private fun answerable(proposalId: String): ConnectionProposal? {
         val state = _uiState.value
         val me = state.currentUser ?: return null
         val original = state.proposals.firstOrNull { it.id == proposalId } ?: return null
-        if (original.receptorId != me.id || original.estado != ProposalStatus.PENDIENTE) {
+        if (!original.awaits(me.id)) {
             _uiState.update { it.copy(statusMessage = "Esta propuesta ya no se puede responder", statusIsError = true) }
             return null
         }
         return original
     }
 
-    private suspend fun accept(proposalId: String): Boolean {
-        // Si el servidor confirmó y la respuesta se perdió, reintentar no puede decir que sigue pendiente.
-        val alreadyMine = _uiState.value.run {
-            proposals.any { it.id == proposalId && it.receptorId == currentUser?.id && it.estado == ProposalStatus.ACEPTADA }
-        }
-        if (alreadyMine) return true
-        val original = answerable(proposalId) ?: return false
+    private suspend fun accept(seen: ConnectionProposal): ProposalResult {
         val state = _uiState.value
-        val me = state.currentUser ?: return false
+        val me = state.currentUser ?: return ProposalResult.FALLO
+        val original = state.proposals.firstOrNull { it.id == seen.id } ?: return ProposalResult.CAMBIO
+        if (!original.sameTerms(seen) || original.decideId != me.id) return ProposalResult.CAMBIO
+        // Si el servidor confirmó y la respuesta se perdió, reintentar no puede decir que sigue pendiente.
+        if (original.estado == ProposalStatus.ACEPTADA) return ProposalResult.OK
+        if (original.estado != ProposalStatus.PENDIENTE) return ProposalResult.CAMBIO
         val studentId = if (original.tipo == ProposalType.COACH_A_ALUMNO) original.receptorId else original.emisorId
-        val otherId = original.emisorId
+        val otherId = original.otherId(me.id)
         val coachId = if (studentId == me.id) otherId else me.id
         val requestToClose = original.solicitudOrigenId?.let { reqId ->
             state.openRequests.firstOrNull { it.id == reqId && it.estado == OpenRequestStatus.ABIERTA }
@@ -635,15 +641,17 @@ class MiProfeRepository(
         if (db != null) {
             val result = runCatching {
                 db.runTransaction { tx ->
-                    val proposal = db.collection(Collections.PROPOSALS).document(original.id)
-                    val estado = tx.get(proposal).getString("estado")
-                    if (estado == ProposalStatus.ACEPTADA.key) return@runTransaction true
-                    check(estado == ProposalStatus.PENDIENTE.key) { "Ya fue respondida" }
+                    val doc = db.collection(Collections.PROPOSALS).document(original.id)
+                    val now = FirestoreMappers.proposalFrom(tx.get(doc))
+                    // Nunca se acepta un precio u horario que no se vio.
+                    if (now == null || !now.sameTerms(seen) || now.decideId != me.id) return@runTransaction false
+                    if (now.estado == ProposalStatus.ACEPTADA) return@runTransaction true
+                    if (now.estado != ProposalStatus.PENDIENTE) return@runTransaction false
                     // El vínculo, que es lo que abre el contacto, va en el mismo lote que la aceptación.
                     if (otherId !in cache.linked) {
                         tx.set(db.linkDoc(studentId, coachId), linkData(studentId, coachId, original.id))
                     }
-                    tx.update(proposal, "estado", ProposalStatus.ACEPTADA.key)
+                    tx.update(doc, "estado", ProposalStatus.ACEPTADA.key)
                     myRequestToClose?.let {
                         tx.update(db.collection(Collections.OPEN_REQUESTS).document(it.id), "estado", OpenRequestStatus.CERRADA.key)
                     }
@@ -653,17 +661,18 @@ class MiProfeRepository(
                     true
                 }.await()
             }
-            result.onFailure { err ->
+            val accepted = result.getOrElse { err ->
                 _uiState.update {
                     it.copy(statusMessage = failText("No se pudo aceptar. La propuesta sigue pendiente", err), statusIsError = true)
                 }
-                return false
+                return ProposalResult.FALLO
             }
+            if (!accepted) return ProposalResult.CAMBIO
         }
 
         _uiState.update { s ->
             s.copy(
-                proposals = s.proposals.map { if (it.id == proposalId) it.copy(estado = ProposalStatus.ACEPTADA) else it },
+                proposals = s.proposals.map { if (it.id == seen.id) it.copy(estado = ProposalStatus.ACEPTADA) else it },
                 openRequests = if (requestToClose != null) {
                     s.openRequests.map { if (it.id == requestToClose.id) it.copy(estado = OpenRequestStatus.CERRADA) else it }
                 } else s.openRequests,
@@ -672,7 +681,61 @@ class MiProfeRepository(
                     ?: s.studentProfiles
             )
         }
-        return true
+        return ProposalResult.OK
+    }
+
+    private suspend fun counter(seen: ConnectionProposal, priceCop: Int, schedule: String): ProposalResult {
+        val state = _uiState.value
+        val me = state.currentUser ?: return ProposalResult.FALLO
+        val original = state.proposals.firstOrNull { it.id == seen.id } ?: return ProposalResult.CAMBIO
+        val next = seen.copy(
+            ofertaTarifaCop = priceCop,
+            horarioPropuesto = schedule,
+            turnoDe = seen.otherId(me.id),
+            contraofertaron = seen.contraofertaron + me.id,
+            precioAnterior = seen.ofertaTarifaCop,
+            horarioAnterior = seen.horarioPropuesto
+        )
+        // Ya quedó guardada y solo se perdió la respuesta.
+        fun sent(p: ConnectionProposal) = me.id in p.contraofertaron && p.sameTerms(next)
+        if (sent(original)) return ProposalResult.OK
+        fun open(p: ConnectionProposal) =
+            p.awaits(me.id) && p.sameTerms(seen) && me.id !in p.contraofertaron
+        if (!open(original)) return ProposalResult.CAMBIO
+
+        val db = activeFirestore()
+        if (db != null) {
+            val result = runCatching {
+                db.runTransaction { tx ->
+                    val doc = db.collection(Collections.PROPOSALS).document(seen.id)
+                    val now = FirestoreMappers.proposalFrom(tx.get(doc)) ?: return@runTransaction false
+                    if (sent(now)) return@runTransaction true
+                    if (!open(now)) return@runTransaction false
+                    tx.update(
+                        doc,
+                        mapOf(
+                            "oferta_tarifa_cop" to next.ofertaTarifaCop,
+                            "horario_propuesto" to next.horarioPropuesto,
+                            "turno_de" to next.turnoDe,
+                            "contraofertaron" to next.contraofertaron,
+                            "precio_anterior" to next.precioAnterior,
+                            "horario_anterior" to next.horarioAnterior
+                        )
+                    )
+                    true
+                }.await()
+            }
+            val saved = result.getOrElse { err ->
+                _uiState.update {
+                    it.copy(statusMessage = failText("No se pudo enviar tu cambio", err), statusIsError = true)
+                }
+                return ProposalResult.FALLO
+            }
+            if (!saved) return ProposalResult.CAMBIO
+        }
+
+        _uiState.update { s -> s.copy(proposals = s.proposals.map { if (it.id == seen.id) next else it }) }
+        return ProposalResult.OK
     }
 
     private fun requireAdmin(): Boolean {
@@ -1090,15 +1153,16 @@ class MiProfeRepository(
         }
     }
 
-    /** Propuestas aceptadas antes de existir los vínculos: lo crea la app de quien la recibió. */
+    /** Propuestas aceptadas antes de existir los vínculos: lo crea la app de quien la aceptó. */
     private fun createMissingLinks(uid: String) {
         val state = _uiState.value
         if (!cache.linksKnown || state.ageStatus != AgeStatus.OK) return
         val db = activeFirestore() ?: return
         state.proposals
-            .filter { it.estado == ProposalStatus.ACEPTADA && it.receptorId == uid }
+            .filter { it.estado == ProposalStatus.ACEPTADA && it.decideId == uid }
             .forEach { p ->
-                if (p.emisorId in cache.linked || !cache.linkAttempts.add(p.emisorId)) return@forEach
+                val otherId = p.otherId(uid)
+                if (otherId in cache.linked || !cache.linkAttempts.add(otherId)) return@forEach
                 val studentId = if (p.tipo == ProposalType.COACH_A_ALUMNO) p.receptorId else p.emisorId
                 val coachId = if (studentId == p.emisorId) p.receptorId else p.emisorId
                 db.linkDoc(studentId, coachId).set(linkData(studentId, coachId, p.id))

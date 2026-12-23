@@ -15,6 +15,7 @@ import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.CoachViewModel
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.navigation.PanelScaffold
+import com.miprofe.app.ui.navigation.PanelIcons
 import com.miprofe.app.ui.navigation.PanelTab
 import com.miprofe.app.ui.navigation.openTab
 import com.miprofe.app.ui.panelViewModel
@@ -52,7 +53,7 @@ fun CoachPanelScreen(
         myProposals.count { it.estado == ProposalStatus.ACEPTADA }
     }
     val pendingProposalsCount = remember(myProposals) {
-        myProposals.count { it.estado == ProposalStatus.PENDIENTE }
+        myProposals.count { it.awaits(coachUser.id) }
     }
     val studentPairs = remember(state.users, state.studentProfiles) {
         state.users.filter { it.rol == UserRole.ALUMNO }.mapNotNull { u ->
@@ -74,10 +75,10 @@ fun CoachPanelScreen(
     PanelScaffold(
         navController = navController,
         tabs = listOf(
-            PanelTab(CoachTab.RESUMEN, "Resumen", Icons.Default.Dashboard),
-            PanelTab(CoachTab.SOLICITUDES, "Solicitudes", Icons.Default.Campaign, badge = matchingOpenRequests.size),
-            PanelTab(CoachTab.PROPUESTAS, "Propuestas", Icons.Default.Inbox, badge = pendingProposalsCount, highlight = true),
-            PanelTab(CoachTab.PERFIL, "Perfil", Icons.Default.Person)
+            PanelTab(CoachTab.RESUMEN, "Resumen", PanelIcons.Resumen),
+            PanelTab(CoachTab.SOLICITUDES, "Solicitudes", PanelIcons.Megafono, badge = matchingOpenRequests.size),
+            PanelTab(CoachTab.PROPUESTAS, "Propuestas", PanelIcons.Bandeja, badge = pendingProposalsCount, highlight = true),
+            PanelTab(CoachTab.PERFIL, "Perfil", PanelIcons.Perfil)
         ),
         topBar = {
             MiProfeTopBar(
@@ -86,7 +87,7 @@ fun CoachPanelScreen(
                 onSignOut = { inbox.commitReject(); onSignOut() }
             )
         },
-        bottomStrip = { RejectStrip(inbox, navController.isOn(CoachTab.PROPUESTAS)) }
+        bottomStrip = { RejectStrip(inbox, coachUser.id, navController.isOn(CoachTab.PROPUESTAS)) }
     ) { tab ->
         when (tab) {
             CoachTab.RESUMEN -> summaryTab(coachUser, profile, viewModel, suggestedStudents, matchingOpenRequests, activeStudentsCount, pendingProposalsCount, navController::openTab, { proposalTargetStudent = it })
