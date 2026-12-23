@@ -65,7 +65,21 @@ enum class Stance(internal val angles: FloatArray) {
     CADERA(floatArrayOf(44f, -34f, 15f, 6f)),
     CRUZADO(floatArrayOf(44f, -34f, 44f, -34f)),
     TABLA(floatArrayOf(16f, -96f, 40f, -34f)),
-    FESTEJA(floatArrayOf(128f, 158f, 128f, 158f))
+    FESTEJA(floatArrayOf(128f, 158f, 128f, 158f)),
+    SALUDA(floatArrayOf(15f, 4f, 104f, 168f)),
+    CARGA(floatArrayOf(13f, 3f, 13f, 3f)),
+    HOMBRO(floatArrayOf(34f, 160f, 34f, 160f)),
+    LEVANTA(floatArrayOf(142f, 176f, 142f, 176f));
+
+    /** Las dos manos van en la barra. */
+    val barbell get() = this == CARGA || this == HOMBRO || this == LEVANTA
+}
+
+/** Ángulos de la levantada: 0 carga, 1 al hombro, 2 arriba. */
+fun liftAngles(t: Float): FloatArray {
+    val (from, to) = if (t <= 1f) Stance.CARGA to Stance.HOMBRO else Stance.HOMBRO to Stance.LEVANTA
+    val k = if (t <= 1f) t else t - 1f
+    return FloatArray(4) { from.angles[it] + (to.angles[it] - from.angles[it]) * k }
 }
 
 /** Medidas de la figura en unidades del cuadro de diseño; todo sale de `tall`, su altura. */
@@ -81,9 +95,16 @@ internal class AvatarPose(
     val isAthletic: Boolean,
     val stance: Stance,
     /** 0..1: con mancuerna, el antebrazo derecho acompaña la respiración. */
-    breath: Float = 0f
+    breath: Float = 0f,
+    /** Ángulos a medio camino entre dos poses; sin ellos, los de [stance]. */
+    override: FloatArray? = null,
+    val eyesClosed: Boolean = false,
+    val mouthOpen: Boolean = false,
+    tilt: Float? = null,
+    /** Discos a cada lado de la barra. */
+    val plates: Int = 4
 ) {
-    val angles = stance.angles.copyOf().also { if (stance == Stance.MANCUERNA) it[3] += breath * 4f }
+    val angles = (override ?: stance.angles).copyOf().also { if (stance == Stance.MANCUERNA) it[3] += breath * 4f }
 
     /** Rasgos propios de la figura de mujer (pestañas, labios). */
     val isFemale = fem == 1f
@@ -141,7 +162,11 @@ internal class AvatarPose(
     fun head(points: FloatArray) = List(points.size / 2) { head(points[it * 2], points[it * 2 + 1]) }
 
     /** La cabeza y el pelo de atrás giran juntos sobre la base del cuello. */
-    val headTilt = if (stance == Stance.TABLA) 3f else -2f
+    val headTilt = tilt ?: when (stance) {
+        Stance.SALUDA -> -4f
+        Stance.TABLA -> 3f
+        else -> -2f
+    }
     val headPivot = Offset(centerX, headY + headR)
 }
 

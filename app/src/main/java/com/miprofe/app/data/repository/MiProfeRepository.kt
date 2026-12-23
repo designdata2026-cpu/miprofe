@@ -1,5 +1,6 @@
 package com.miprofe.app.data.repository
 
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.firestore.DocumentSnapshot
@@ -77,7 +78,8 @@ data class MiProfeUiState(
 class MiProfeRepository(
     private val auth: FirebaseAuth?,
     private val firestore: FirebaseFirestore?,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val onAccountDeleted: () -> Unit = {}
 ) {
 
     private val _uiState = MutableStateFlow(
@@ -168,6 +170,18 @@ class MiProfeRepository(
         _uiState.update { it.copy(sessionRestoring = it.currentUser?.id != uid) }
         // En el hilo principal: los listeners comparten [cache], que no admite varios hilos.
         listenersJob = scope.launch(Dispatchers.Main) { listenToFirestore(uid) }
+    }
+
+    /** Correo de la sesión de Firebase, solo si es la de [userId] (el modo demo no tiene). */
+    fun accountEmail(userId: String): String? = auth?.currentUser?.takeIf { it.uid == userId }?.email
+
+    /** Responde igual exista o no la cuenta: solo falla si no hay red. */
+    suspend fun sendPasswordReset(email: String): Result<Unit> {
+        val firebaseAuth = auth ?: return Result.failure(IllegalStateException("Firebase Auth no está disponible."))
+        firebaseAuth.setLanguageCode("es")
+        val sent = runCatching { firebaseAuth.sendPasswordResetEmail(email.trim()).await() }
+        val error = sent.exceptionOrNull()
+        return if (error is FirebaseNetworkException) Result.failure(error) else Result.success(Unit)
     }
 
     fun signInWithDemoUser(userId: String) {
@@ -1249,6 +1263,7 @@ class MiProfeRepository(
                 batch.delete(db.userDoc(me.id))
             }.await()
             account.delete().await()
+            onAccountDeleted()
             signOut()
         }.onFailure {
             signOut()

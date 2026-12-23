@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El saludo de "Hola otra vez" se queda en este celular: allowBackup=false no cubre el paso a un celular nuevo. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="entrada.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="entrada.xml" />
+    </device-transfer>
+</data-extraction-rules>

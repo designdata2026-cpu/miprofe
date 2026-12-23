@@ -375,7 +375,16 @@ private fun ageFactorOf(years: Int) = ((years - 15) / 55f).coerceIn(0f, 1f)
  * El personaje solo, con la complexión media: para acompañar mensajes, sin usar las medidas de nadie.
  */
 @Composable
-fun AvatarFigure(style: AvatarStyle, stance: Stance, modifier: Modifier = Modifier) {
+fun AvatarFigure(
+    style: AvatarStyle,
+    stance: Stance,
+    modifier: Modifier = Modifier,
+    angles: FloatArray? = null,
+    eyesClosed: Boolean = false,
+    mouthOpen: Boolean = false,
+    tilt: Float? = null,
+    plates: Int = 4
+) {
     val reduceMotion = rememberReduceMotion()
     val breathAnim = rememberInfiniteTransition(label = "figure_idle").animateFloat(
         initialValue = 0f,
@@ -401,7 +410,12 @@ fun AvatarFigure(style: AvatarStyle, stance: Stance, modifier: Modifier = Modifi
                 style = style,
                 isAthletic = style.atletico,
                 stance = stance,
-                breath = breath
+                breath = breath,
+                override = angles,
+                eyesClosed = eyesClosed,
+                mouthOpen = mouthOpen,
+                tilt = tilt,
+                plates = plates
             ),
             breath
         )

@@ -4,6 +4,7 @@ import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
@@ -41,7 +42,9 @@ fun ErrorTextField(
     modifier: Modifier = Modifier,
     supporting: String? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    visualTransformation: VisualTransformation = VisualTransformation.None
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    trailingIcon: (@Composable () -> Unit)? = null
 ) {
     val reduceMotion = rememberReduceMotion()
     val shake = remember { Animatable(0f) }
@@ -67,6 +70,8 @@ fun ErrorTextField(
         } else null,
         keyboardOptions = keyboardOptions,
         visualTransformation = visualTransformation,
+        keyboardActions = keyboardActions,
+        trailingIcon = trailingIcon,
         shape = RoundedCornerShape(10.dp),
         modifier = modifier.fillMaxWidth().graphicsLayer { translationX = shake.value.dp.toPx() },
         singleLine = true

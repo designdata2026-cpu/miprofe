@@ -461,19 +461,6 @@ fun UserInitialsAvatar(
 }
 
 /**
- * Logo de Mi Profe, estático: nada en la pantalla está "en vivo" que justifique un pulso.
- */
-@Composable
-fun AnimatedMiProfeLogo(size: Dp = 112.dp) {
-    Image(
-        painter = painterResource(id = MiProfeLogo),
-        contentDescription = "Logo Mi Profe",
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.size(size)
-    )
-}
-
-/**
  * Cabecera clara: logo, nombre y contexto (rol · zona), cierre de sesión y una línea fina debajo.
  */
 @Composable

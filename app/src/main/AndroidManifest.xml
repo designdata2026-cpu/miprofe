@@ -9,6 +9,7 @@
     <application
         android:name=".MiProfeApplication"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@drawable/logo_mi_profe"
         android:label="@string/app_name"
         android:roundIcon="@drawable/logo_mi_profe"

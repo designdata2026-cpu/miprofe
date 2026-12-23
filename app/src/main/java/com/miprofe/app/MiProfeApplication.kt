@@ -25,6 +25,6 @@ class MiProfeApplication : Application() {
             Suggestions.selfCheck()
             Pills.selfCheck()
         }
-        container = AppContainer()
+        container = AppContainer(this)
     }
 }

@@ -14,23 +14,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+
+enum class Entry { IDLE, SENDING, DONE }
 
 /**
  * ViewModel de la raíz: sesión, perfil inicial y el estado de navegación
- * (splash y edición del perfil corporal) para que no se pierda al rotar.
+ * (entrada y edición del perfil corporal) para que no se pierda al rotar.
  * Cada panel tiene su propio ViewModel en PanelViewModels.kt.
  */
 class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
 
     val uiState: StateFlow<MiProfeUiState> = repository.uiState
 
-    private val _showSplash = MutableStateFlow(true)
-    val showSplash: StateFlow<Boolean> = _showSplash.asStateFlow()
+    /** Ingreso o registro en curso: la pantalla de entrada se queda hasta que el personaje termina. */
+    private val _entry = MutableStateFlow(Entry.IDLE)
+    val entry: StateFlow<Entry> = _entry.asStateFlow()
 
     private val _editingBodyProfile = MutableStateFlow(false)
     val editingBodyProfile: StateFlow<Boolean> = _editingBodyProfile.asStateFlow()
 
-    fun onSplashFinished() { _showSplash.value = false }
     /** Pregunta del cuestionario abierta desde Perfil. */
     private val _editingStep = MutableStateFlow<String?>(null)
     val editingStep: StateFlow<String?> = _editingStep.asStateFlow()
@@ -61,7 +64,7 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
     fun signInWithDemoUser(userId: String) = repository.signInWithDemoUser(userId)
 
     suspend fun loginWithEmail(email: String, password: String): Result<User> =
-        outlivingScreen { repository.loginWithEmail(email, password) }
+        enter(celebrationMs = 700) { repository.loginWithEmail(email, password) }
 
     suspend fun registerWithEmail(
         nombre: String,
@@ -71,7 +74,26 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
         rol: UserRole,
         anioNacimiento: Int
     ): Result<User> =
-        outlivingScreen { repository.registerWithEmail(nombre, email, password, telefono, rol, anioNacimiento) }
+        enter(celebrationMs = 1300) { repository.registerWithEmail(nombre, email, password, telefono, rol, anioNacimiento) }
+
+    fun accountEmail(userId: String) = repository.accountEmail(userId)
+    val sendPasswordReset: suspend (String) -> Result<Unit> = { repository.sendPasswordReset(it) }
+
+    // La espera va aquí y no en la pantalla: si el celular gira, no se queda pegada.
+    private suspend fun enter(celebrationMs: Long, block: suspend () -> Result<User>): Result<User> =
+        outlivingScreen {
+            _entry.value = Entry.SENDING
+            try {
+                block().also {
+                    if (it.isSuccess) {
+                        _entry.value = Entry.DONE
+                        delay(celebrationMs)
+                    }
+                }
+            } finally {
+                _entry.value = Entry.IDLE
+            }
+        }
 
     // Al autenticar, el splash saca el formulario de pantalla y cancela su corrutina a medias:
     // sin esto quedaba una cuenta sin perfil, o el inicio de sesión se deshacía solo.

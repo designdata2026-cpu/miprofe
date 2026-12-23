@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 
 private val CheekRed = Color(0xFFD9503A)
 private val LipFemale = Color(0xFFA8463F)
+private val MouthInside = Color(0xFF5B1F1F)
 private val LipDepth = Color(0xFF3A1712)
 private val BrowDepth = Color(0xFF231F20)
 
@@ -62,6 +63,10 @@ internal fun DrawScope.drawAvatarFace(p: AvatarPose) = with(p) {
         val eye = head(x, eyeY)
         val rx = r * (.082f + youth * .008f)
         val ry = r * (.118f + youth * .010f)
+        if (eyesClosed) {
+            line(strand(x - .11f, eyeY + .01f, x, eyeY + .075f, x + .11f, eyeY + .01f), FaceInk, r * .055f)
+            continue
+        }
         oval(eye, rx, ry, FaceInk)
         oval(eye.copy(x = eye.x - rx * .30f, y = eye.y - ry * .36f), rx * .36f, ry * .32f, Color.White)
         if (isFemale) {
@@ -72,8 +77,13 @@ internal fun DrawScope.drawAvatarFace(p: AvatarPose) = with(p) {
 
     // Nariz y boca
     line(strand(.02f, .16f, .085f, .29f, 0f, .335f, -.06f, .315f), skinInk.copy(alpha = .75f), r * .05f)
-    line(strand(-.23f, .52f, -.10f, .605f, .08f, .615f, .25f, .505f), if (isFemale) LipFemale else blend(skinInk, LipDepth, .45f), r * .062f)
-    line(strand(.25f, .505f, .285f, .485f), skinInk, r * .04f)
+    if (mouthOpen) {
+        drawPath(curve(head(floatArrayOf(-.25f, .50f, 0f, .545f, .25f, .50f, .15f, .70f, 0f, .745f, -.15f, .70f)), closed = true), MouthInside)
+        drawPath(curve(head(floatArrayOf(-.20f, .515f, 0f, .55f, .20f, .515f, .14f, .585f, -.14f, .585f)), closed = true), Color.White)
+    } else {
+        line(strand(-.23f, .52f, -.10f, .605f, .08f, .615f, .25f, .505f), if (isFemale) LipFemale else blend(skinInk, LipDepth, .45f), r * .062f)
+        line(strand(.25f, .505f, .285f, .485f), skinInk, r * .04f)
+    }
 
     if (wrinkles > .02f) {
         val ink = skinInk.copy(alpha = .7f * wrinkles)

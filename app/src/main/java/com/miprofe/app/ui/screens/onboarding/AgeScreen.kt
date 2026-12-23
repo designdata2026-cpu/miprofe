@@ -16,7 +16,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.miprofe.app.domain.model.AvatarStyle
+import com.miprofe.app.ui.components.AvatarFigure
 import com.miprofe.app.ui.components.DeleteAccountDialog
+import com.miprofe.app.ui.components.LimeField
+import com.miprofe.app.ui.components.Stance
 import com.miprofe.app.ui.components.MiProfePrimaryButton
 import com.miprofe.app.ui.components.MiProfeSecondaryButton
 import com.miprofe.app.ui.theme.MiProfeErrorFg
@@ -24,11 +28,14 @@ import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeSurface
 import java.time.Year
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AgeScreen(
     onAdult: (birthYear: Int) -> Unit,
     onUnderage: () -> Unit,
     intro: String? = null,
+    /** Personaje del rol elegido en la bienvenida: saluda sobre el campo lima. */
+    figure: AvatarStyle? = null,
     onSignOut: (() -> Unit)? = null
 ) {
     var year by rememberSaveable { mutableStateOf("") }
@@ -44,7 +51,15 @@ fun AgeScreen(
         }
     }
 
-    OnboardingColumn {
+    OnboardingColumn(
+        header = figure?.let { style ->
+            {
+                LimeField(height = if (WindowInsets.isImeVisible) 140.dp else 250.dp) {
+                    AvatarFigure(style, Stance.SALUDA, Modifier.align(Alignment.BottomCenter).fillMaxSize())
+                }
+            }
+        }
+    ) {
         Title("¿En qué año naciste?")
         intro?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MiProfeInk, textAlign = TextAlign.Center) }
         OutlinedTextField(
@@ -121,18 +136,22 @@ private fun Title(text: String) {
 }
 
 @Composable
-private fun OnboardingColumn(content: @Composable ColumnScope.() -> Unit) {
+private fun OnboardingColumn(header: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MiProfeSurface)
-            .statusBarsPadding()
+            .then(if (header == null) Modifier.statusBarsPadding() else Modifier)
             .navigationBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        content = content
-    )
+    ) {
+        header?.invoke()
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (header == null) 32.dp else 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            content = content
+        )
+    }
 }

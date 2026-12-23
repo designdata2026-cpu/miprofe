@@ -6,6 +6,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,6 +26,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.miprofe.app.ui.MainViewModel
+import com.miprofe.app.data.local.DevicePrefs
+import com.miprofe.app.data.local.Greeting
+import com.miprofe.app.ui.Entry
+import com.miprofe.app.ui.components.EmilInOut
+import com.miprofe.app.ui.components.legacyAvatarStyle
+import com.miprofe.app.ui.components.rememberReduceMotion
 import com.miprofe.app.domain.model.AgeStatus
 import com.miprofe.app.domain.model.StudentProfile
 import com.miprofe.app.domain.model.TrainingModality
@@ -60,11 +69,12 @@ class MainActivity : ComponentActivity() {
                 // vive en la Application, así que la sesión ya no se pierde.
                 val viewModel: MainViewModel = viewModel(factory = MainViewModel.Factory)
                 val state by viewModel.uiState.collectAsState()
-                val showSplash by viewModel.showSplash.collectAsState()
+                val entry by viewModel.entry.collectAsState()
                 val editingBodyProfile by viewModel.editingBodyProfile.collectAsState()
                 val showSuggestions by viewModel.showSuggestions.collectAsState()
                 val editingStep by viewModel.editingStep.collectAsState()
                 val snackbarHostState = remember { SnackbarHostState() }
+                val reduceMotion = rememberReduceMotion()
 
                 var snackbarIsError by remember { mutableStateOf(false) }
                 LaunchedEffect(state.statusMessage) {
@@ -79,22 +89,41 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // Con sesión no hay recorrido, y queda guardado lo que necesita "Hola otra vez".
+                val prefs = remember { DevicePrefs(applicationContext) }
+                val me = state.currentUser
+                LaunchedEffect(state.sessionRestoring, me?.id, me?.nombre, me?.avatar, me?.generoCuerpo) {
+                    if (state.sessionRestoring || me != null) prefs.tourSeen = true
+                    val correo = me?.let { viewModel.accountEmail(it.id) } ?: return@LaunchedEffect
+                    val figure = me.avatar ?: legacyAvatarStyle(me.generoCuerpo).let {
+                        if (it.figura == "neutro") it.copy(figura = "masculino") else it
+                    }
+                    prefs.save(Greeting(me.nombre, correo, figure))
+                }
+
                 Box(modifier = Modifier.fillMaxSize()) {
                     // Mientras se restaura una sesión guardada se mantiene el splash,
                     // así no aparece un instante la pantalla de login.
-                    val session = state.currentUser
-                    val loading = state.sessionRestoring || (session != null &&
-                        (state.ageStatus == AgeStatus.UNKNOWN || (!session.perfilCompletado && !state.setupLoaded)))
-                    if (showSplash || loading) {
-                        SplashScreen(onFinished = viewModel::onSplashFinished)
-                    } else {
+                    // Mientras el personaje celebra el ingreso, la entrada sigue en pantalla.
+                    val rootState = if (entry == Entry.IDLE) state else state.copy(currentUser = null)
+                    val session = rootState.currentUser
+                    val loading = entry == Entry.IDLE && (state.sessionRestoring || (session != null &&
+                        (state.ageStatus == AgeStatus.UNKNOWN || (!session.perfilCompletado && !state.setupLoaded))))
+                    val partsDone = listOf(
+                        session != null,
+                        state.ageStatus != AgeStatus.UNKNOWN,
+                        session?.perfilCompletado == true || state.setupLoaded,
+                        !state.sessionRestoring
+                    ).count { it }
+                    if (!loading) {
                         // Al volver del cuestionario o del editor, el panel sigue en la pestaña donde estaba.
                         val panelState = rememberSaveableStateHolder()
                         AnimatedContent(
-                            targetState = Triple(state, editingBodyProfile to showSuggestions, editingStep),
+                            targetState = Triple(rootState, editingBodyProfile to showSuggestions, editingStep),
                             // La pantalla saliente conserva su estado: si no, al cerrar sesión habría dos onboarding.
                             contentKey = { (s, flags, step) ->
-                                listOf(s.currentUser?.id, s.currentUser?.perfilCompletado, s.ageStatus, flags, step)
+                                // Sin sesión la entrada es una sola: si no, al ingresar se rehacía a media celebración.
+                                if (s.currentUser == null) "entrada" else listOf(s.currentUser?.id, s.currentUser?.perfilCompletado, s.ageStatus, flags, step)
                             },
                             transitionSpec = {
                                 fadeIn(tween(durationMillis = 200, easing = EmilEaseOut)) togetherWith
@@ -105,11 +134,16 @@ class MainActivity : ComponentActivity() {
                             val (editing, suggesting) = flags
                             val user = shown.currentUser
                             if (user == null) {
-                                OnboardingNavHost { role, birthYear, onChooseRole ->
+                                OnboardingNavHost { role, birthYear, greeting, onForget, onChooseRole ->
                                     AuthOnboardingScreen(
                                         state = shown,
                                         role = role,
                                         birthYear = birthYear,
+                                        greeting = greeting,
+                                        entry = entry,
+                                        welcomeName = state.currentUser?.nombre,
+                                        onForget = onForget,
+                                        onReset = viewModel.sendPasswordReset,
                                         onChooseRole = onChooseRole,
                                         onDemoSignIn = viewModel::signInWithDemoUser,
                                         onLogin = viewModel::loginWithEmail,
@@ -192,6 +226,15 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                    }
+
+                    // La carga sale hacia la derecha, como las flechas del logo, y deja ver el inicio.
+                    AnimatedVisibility(
+                        visible = loading,
+                        enter = EnterTransition.None,
+                        exit = if (reduceMotion) fadeOut(tween(150)) else slideOutHorizontally(tween(520, easing = EmilInOut)) { it }
+                    ) {
+                        SplashScreen(partsDone = partsDone)
                     }
 
                     MiProfeToastHost(

@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.miprofe.app.ui.theme.MiProfeLime
 import kotlin.math.cos
@@ -25,15 +26,17 @@ internal fun DrawScope.drawAvatarArms(p: AvatarPose) = with(p) {
     // En la cadera, cruzado y con la tabla la mano va cerrada y por delante de la manga.
     val leftFront = stance == Stance.CADERA || stance == Stance.CRUZADO || stance == Stance.TABLA
     val rightFront = stance == Stance.CRUZADO || stance == Stance.TABLA
-    val cheering = stance == Stance.FESTEJA
+    val cheering = stance == Stance.FESTEJA || stance.barbell
     fun left() = drawArm(
         p, -1f, open(angles[0]), angles[1],
-        fist = leftFront || cheering, front = leftFront, watch = stance != Stance.TABLA
+        fist = leftFront || cheering, front = leftFront, watch = stance != Stance.TABLA && !stance.barbell
     )
     fun right() = drawArm(
         p, 1f, open(angles[2]), angles[3],
-        fist = rightFront || cheering || dumbbell, front = rightFront, dumbbell = dumbbell
+        fist = rightFront || cheering || dumbbell, front = rightFront, dumbbell = dumbbell,
+        open = stance == Stance.SALUDA
     )
+    if (stance.barbell) drawBarbell(p, open(angles[0]), angles[1])
     if (stance == Stance.TABLA) {
         right()
         drawBoard(p)
@@ -63,7 +66,8 @@ private fun DrawScope.drawArm(
     fist: Boolean,
     front: Boolean,
     dumbbell: Boolean = false,
-    watch: Boolean = true
+    watch: Boolean = true,
+    open: Boolean = false
 ) = with(p) {
     val shoulder = Offset(centerX + side * u(shoulderF - .026f - mass * .006f), y(.795f - .030f))
     val upperLen = u(.150f)
@@ -94,7 +98,7 @@ private fun DrawScope.drawArm(
         drawPath(limb(forearm), skinBase)
         drawCircle(skinBase, u(forearmF), elbow)
         drawPath(shade(forearm, d2.y >= 0f), skinShadow.copy(alpha = .6f))
-        drawHand(p, wrist, -side * lower, side, fist, dumbbell)
+        drawHand(p, wrist, -side * lower, side, fist, dumbbell, open)
         if (side < 0 && watch) {
             // Reloj
             val center = elbow + d2 * (lowerLen * .90f)
@@ -133,7 +137,7 @@ private fun DrawScope.drawArm(
     }
 }
 
-private fun DrawScope.drawHand(p: AvatarPose, wrist: Offset, degrees: Float, side: Float, fist: Boolean, dumbbell: Boolean) = with(p) {
+private fun DrawScope.drawHand(p: AvatarPose, wrist: Offset, degrees: Float, side: Float, fist: Boolean, dumbbell: Boolean, open: Boolean) = with(p) {
     val scale = 1f + mass * .12f + tone * .05f - fem * .06f
     // x positiva hacia el cuerpo (pulgar); las fracciones son de la altura.
     fun pts(vararg v: Float) = List(v.size / 2) { Offset(v[it * 2] * -side * u(scale), v[it * 2 + 1] * u(scale)) }
@@ -143,7 +147,17 @@ private fun DrawScope.drawHand(p: AvatarPose, wrist: Offset, degrees: Float, sid
         translate(wrist.x, wrist.y)
         rotate(degrees, Offset.Zero)
     }) {
-        if (fist) {
+        if (open) {
+            drawPath(curve(pts(-.011f, -.006f, -.017f, .012f, -.018f, .026f, 0f, .032f, .017f, .026f, .016f, .008f, .010f, -.006f), closed = true), skinBase)
+            fun finger(x1: Float, y1: Float, x2: Float, y2: Float, width: Float) =
+                line(curve(pts(x1, y1, (x1 + x2) / 2f, (y1 + y2) / 2f, x2, y2)), skinBase, u(width))
+            finger(-.0135f, .024f, -.022f, .046f, .0098f)
+            finger(-.0045f, .026f, -.0065f, .054f, .0102f)
+            finger(.0045f, .026f, .0075f, .054f, .0102f)
+            finger(.0125f, .022f, .021f, .045f, .0098f)
+            finger(.012f, .006f, .029f, .021f, .0108f)
+            line(curve(pts(-.008f, .016f, .002f, .012f, .010f, .018f)), skinShadow.copy(alpha = .8f), u(.0035f))
+        } else if (fist) {
             if (dumbbell) drawDumbbell(p)
             drawPath(curve(pts(-.011f, -.007f, -.0195f, .006f, -.0205f, .022f, -.012f, .034f, .004f, .036f, .0165f, .028f, .0185f, .012f, .011f, -.007f), closed = true), skinBase)
             crease(-.0105f, .019f, -.0105f, .033f)
@@ -158,6 +172,25 @@ private fun DrawScope.drawHand(p: AvatarPose, wrist: Offset, degrees: Float, sid
             crease(.003f, .030f, .004f, .046f)
             crease(.010f, .015f, .0115f, .026f)
         }
+    }
+}
+
+private val PlateColors = listOf(MiProfeLime, Color(0xFF0066FF), Color(0xFFF4F4F5), Color(0xFF8B93A1))
+private val PlateEdge = Color(0xFF171717)
+
+/** La barra sigue a las manos en cualquier ángulo, así basta con animar los brazos. */
+private fun DrawScope.drawBarbell(p: AvatarPose, upper: Float, lower: Float) = with(p) {
+    val y = y(.795f - .030f) + direction(1f, upper).y * u(.150f) + direction(1f, lower).y * u(.132f + .016f)
+    line(Path().apply {
+        moveTo(centerX - u(.36f), y)
+        lineTo(centerX + u(.36f), y)
+    }, DumbbellMetal, u(.013f))
+    for (side in listOf(-1f, 1f)) for (i in 0 until plates.coerceAtMost(4)) {
+        val half = u(floatArrayOf(.115f, .115f, .09f, .07f)[i])
+        val topLeft = Offset(centerX + side * (u(.235f) + i * u(.026f)) - u(.011f), y - half)
+        val size = Size(u(.022f), half * 2f)
+        drawRoundRect(PlateColors[i], topLeft, size, CornerRadius(u(.007f)))
+        drawRoundRect(PlateEdge, topLeft, size, CornerRadius(u(.007f)), style = Stroke(.6f))
     }
 }
 
