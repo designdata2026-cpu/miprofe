@@ -1,6 +1,8 @@
 package com.miprofe.app.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -38,7 +40,9 @@ fun MyDataCard(
     var nombre by remember(user.nombre) { mutableStateOf(user.nombre) }
     var telefono by remember(user.telefonoContacto) { mutableStateOf(user.telefonoContacto) }
     var year by remember(user.anioNacimiento) { mutableStateOf(user.anioNacimiento?.toString().orEmpty()) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var nombreError by remember { mutableStateOf<String?>(null) }
+    var yearError by remember { mutableStateOf<String?>(null) }
+    var attempts by remember { mutableIntStateOf(0) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     val hasMeasures = user.pesoKg != null || user.estaturaCm != null
     val hasExactLocation = !FirestoreMappers.isZoneCenter(user.ubicacionBase)
@@ -76,14 +80,13 @@ fun MyDataCard(
             }
         }
 
-        OutlinedTextField(
+        ErrorTextField(
             value = nombre,
             onValueChange = { nombre = it },
-            label = { Text("Nombre o apodo") },
-            supportingText = { Text("Es el que ven los demás") },
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
+            label = "Nombre o apodo",
+            error = nombreError,
+            attempt = attempts,
+            supporting = "Es el que ven los demás"
         )
         OutlinedTextField(
             value = telefono,
@@ -94,30 +97,27 @@ fun MyDataCard(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
-        OutlinedTextField(
+        ErrorTextField(
             value = year,
             onValueChange = { year = it.filter(Char::isDigit).take(4) },
-            label = { Text("Año de nacimiento (solo lo ves tú)") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
+            label = "Año de nacimiento (solo lo ves tú)",
+            error = yearError,
+            attempt = attempts,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
         )
-        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MiProfeErrorFg) }
         MiProfePrimaryButton(
             text = "Guardar correcciones",
             height = 48.dp,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 val result = checkAge(year, Year.now().value)
-                error = when {
-                    nombre.isBlank() -> "Escribe tu nombre o apodo"
-                    result != AgeResult.ADULT && year != user.anioNacimiento?.toString() ->
-                        "Con ese año no podemos confirmar que tengas 18"
-                    else -> null
-                }
+                nombreError = if (nombre.isBlank()) "Escribe tu nombre o apodo" else null
+                yearError = if (nombreError == null && result != AgeResult.ADULT && year != user.anioNacimiento?.toString()) {
+                    "Con ese año no podemos confirmar que tengas 18"
+                } else null
                 val value = year.toIntOrNull()
-                if (error == null && value != null) onCorrect(nombre, telefono, value)
+                if (nombreError != null || yearError != null) attempts++
+                else if (value != null) onCorrect(nombre, telefono, value)
             }
         )
         if (hasMeasures) {
@@ -156,45 +156,50 @@ private fun DataLine(label: String, value: String) {
 fun DeleteAccountDialog(onDismiss: () -> Unit, onDelete: suspend (password: String) -> Result<Unit>) {
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    var attempts by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Eliminar mi cuenta") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "Se borran tu perfil, tus solicitudes del Tablón, tus datos privados y tu acceso. " +
-                        "Quedan las propuestas que enviaste o recibiste y el registro de los permisos que diste. " +
-                        "No se puede deshacer."
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it; error = null },
-                    label = { Text("Tu contraseña") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                error?.let { Text(it, color = MiProfeErrorFg) }
-            }
-        },
-        confirmButton = {
+    MiProfeDialog(onDismissRequest = onDismiss, dismissable = !busy) { close ->
+        Column(
+            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Eliminar mi cuenta", style = MaterialTheme.typography.titleLarge, color = MiProfeInk)
+            Text(
+                "Se borran tu perfil, tus solicitudes del Tablón, tus datos privados y tu acceso. " +
+                    "Quedan las propuestas que enviaste o recibiste y el registro de los permisos que diste. " +
+                    "No se puede deshacer.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MiProfeInk
+            )
+            ErrorTextField(
+                value = password,
+                onValueChange = { password = it; error = null },
+                label = "Tu contraseña",
+                error = error,
+                attempt = attempts,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(enabled = !busy, onClick = { close(onDismiss) }) { Text("Cancelar", color = MiProfeInk) }
             TextButton(
                 enabled = password.isNotBlank() && !busy,
                 onClick = {
                     busy = true
                     scope.launch {
                         onDelete(password)
-                            .onSuccess { onDismiss() }
-                            .onFailure { error = it.message }
+                            .onSuccess { close(onDismiss) }
+                            .onFailure { error = it.message; attempts++ }
                         busy = false
                     }
                 }
             ) { Text("Eliminar", color = MiProfeErrorFg) }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancelar") } }
-    )
+        }
+    }
 }

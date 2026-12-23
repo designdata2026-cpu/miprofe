@@ -104,6 +104,7 @@ private fun CoachProfileEditor(
     var discountCond by remember(profile) { mutableStateOf(profile.descuentoActivo.condiciones) }
     var metodologia by remember(profile) { mutableStateOf(profile.metodologia) }
     var horarios by remember(profile) { mutableStateOf(coachSchedulesToPairs(profile.disponibilidadHoraria)) }
+    var saveAttempted by remember { mutableStateOf(false) }
 
     SectionCard(
         title = "Perfil profesional y comercial",
@@ -188,6 +189,7 @@ private fun CoachProfileEditor(
         )
         ScheduleMatrixPicker(
             selectedSlots = horarios,
+            showWarning = saveAttempted,
             onToggleSlot = { day, slot ->
                 val pair = day to slot
                 horarios = if (horarios.contains(pair)) horarios - pair else horarios + pair
@@ -309,6 +311,7 @@ private fun CoachProfileEditor(
             height = 48.dp,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
+                saveAttempted = true
                 val updated = profile.copy(
                     especialidades = selectedSpecs.toList().ifEmpty { listOf("hipertrofia") },
                     anosExperiencia = yearsText.toIntOrNull() ?: profile.anosExperiencia,

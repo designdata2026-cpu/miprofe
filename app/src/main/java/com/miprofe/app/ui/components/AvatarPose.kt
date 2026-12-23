@@ -58,6 +58,16 @@ internal fun blend(a: Color, b: Color, t: Float) = Color(
     a.blue + (b.blue - a.blue) * t
 )
 
+/** Poses del personaje: brazo y antebrazo izquierdos, brazo y antebrazo derechos, en grados desde abajo hacia afuera. */
+enum class Stance(internal val angles: FloatArray) {
+    LIBRE(floatArrayOf(15f, 6f, 15f, 6f)),
+    MANCUERNA(floatArrayOf(15f, 4f, 20f, 138f)),
+    CADERA(floatArrayOf(44f, -34f, 15f, 6f)),
+    CRUZADO(floatArrayOf(44f, -34f, 44f, -34f)),
+    TABLA(floatArrayOf(16f, -96f, 40f, -34f)),
+    FESTEJA(floatArrayOf(128f, 158f, 128f, 158f))
+}
+
 /** Medidas de la figura en unidades del cuadro de diseño; todo sale de `tall`, su altura. */
 internal class AvatarPose(
     heightFactor: Float,
@@ -69,10 +79,12 @@ internal class AvatarPose(
     val fem: Float,
     style: AvatarStyle,
     val isAthletic: Boolean,
-    val holdsDumbbell: Boolean,
-    /** Brazo y antebrazo izquierdos, brazo y antebrazo derechos: grados desde abajo hacia afuera. */
-    val angles: FloatArray
+    val stance: Stance,
+    /** 0..1: con mancuerna, el antebrazo derecho acompaña la respiración. */
+    breath: Float = 0f
 ) {
+    val angles = stance.angles.copyOf().also { if (stance == Stance.MANCUERNA) it[3] += breath * 4f }
+
     /** Rasgos propios de la figura de mujer (pestañas, labios). */
     val isFemale = fem == 1f
     val pelo = style.pelo.ifBlank { "corto" }
@@ -129,7 +141,7 @@ internal class AvatarPose(
     fun head(points: FloatArray) = List(points.size / 2) { head(points[it * 2], points[it * 2 + 1]) }
 
     /** La cabeza y el pelo de atrás giran juntos sobre la base del cuello. */
-    val headTilt = -2f
+    val headTilt = if (stance == Stance.TABLA) 3f else -2f
     val headPivot = Offset(centerX, headY + headR)
 }
 

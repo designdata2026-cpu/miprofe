@@ -123,6 +123,7 @@ private fun StudentProfileEditor(
     var budgetText by remember(profile) { mutableStateOf(profile.presupuestoMaxCop?.toString().orEmpty()) }
     var modality by remember(profile) { mutableStateOf(profile.modalidadPreferida) }
     var horarios by remember(profile) { mutableStateOf(studentSchedulesToPairs(profile.horariosDisponibles)) }
+    var saveAttempted by remember { mutableStateOf(false) }
 
     SectionCard(
         title = "Preferencias de entrenamiento",
@@ -205,6 +206,7 @@ private fun StudentProfileEditor(
         )
         ScheduleMatrixPicker(
             selectedSlots = horarios,
+            showWarning = saveAttempted,
             onToggleSlot = { day, slot ->
                 val pair = day to slot
                 horarios = if (horarios.contains(pair)) horarios - pair else horarios + pair
@@ -225,6 +227,7 @@ private fun StudentProfileEditor(
             height = 48.dp,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
+                saveAttempted = true
                 val updated = profile.copy(
                     objetivo = objetivo,
                     especialidadesInteres = specs.toList(),

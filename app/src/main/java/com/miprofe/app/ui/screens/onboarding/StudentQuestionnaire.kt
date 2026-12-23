@@ -463,14 +463,18 @@ private fun ScheduleStep(
     }
     val pairs = slots.map { it.substringBefore('|') to it.substringAfter('|') }
     Question("¿Cuándo puedes?", optional = true, subtitle = "Días y franjas")
+    var attempted by remember { mutableStateOf(false) }
     ScheduleMatrixPicker(
+        showWarning = attempted,
         selectedSlots = pairs.toSet(),
         onToggleSlot = { day, hours ->
             val entry = "$day|$hours"
             slots = ArrayList(if (entry in slots) slots - entry else slots + entry)
         }
     )
-    Buttons(enabled = slots.isNotEmpty(), onSkip = onSkip) { onNext(pairs.map { StudentSchedule(it.first, it.second) }) }
+    Buttons(enabled = true, onSkip = onSkip) {
+        if (slots.isEmpty()) attempted = true else onNext(pairs.map { StudentSchedule(it.first, it.second) })
+    }
 }
 
 @Composable

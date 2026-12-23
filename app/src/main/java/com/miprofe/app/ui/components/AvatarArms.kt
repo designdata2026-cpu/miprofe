@@ -14,13 +14,34 @@ import kotlin.math.sin
 
 private val PlateOuter = Color(0xFF3A3F4A)
 private val PlateInner = Color(0xFF4A505D)
+private val BoardCheck = Color(0xFF5FA000)
+private val BoardText = Color(0xFFA9ADB6)
 
 internal fun DrawScope.drawAvatarArms(p: AvatarPose) = with(p) {
     // Los brazos se separan un poco cuando el tronco es más ancho.
     val spread = mass * 9f + softness * 4f
     fun open(a: Float) = if (a > 0f && a < 60f) a + spread else a
-    drawArm(p, -1f, open(angles[0]), angles[1], dumbbell = false)
-    drawArm(p, 1f, open(angles[2]), angles[3], dumbbell = holdsDumbbell)
+    val dumbbell = stance == Stance.MANCUERNA
+    // En la cadera, cruzado y con la tabla la mano va cerrada y por delante de la manga.
+    val leftFront = stance == Stance.CADERA || stance == Stance.CRUZADO || stance == Stance.TABLA
+    val rightFront = stance == Stance.CRUZADO || stance == Stance.TABLA
+    val cheering = stance == Stance.FESTEJA
+    fun left() = drawArm(
+        p, -1f, open(angles[0]), angles[1],
+        fist = leftFront || cheering, front = leftFront, watch = stance != Stance.TABLA
+    )
+    fun right() = drawArm(
+        p, 1f, open(angles[2]), angles[3],
+        fist = rightFront || cheering || dumbbell, front = rightFront, dumbbell = dumbbell
+    )
+    if (stance == Stance.TABLA) {
+        right()
+        drawBoard(p)
+        left()
+    } else {
+        left()
+        right()
+    }
 }
 
 /** Dirección de un miembro; 0° apunta abajo y crece hacia afuera. */
@@ -34,7 +55,16 @@ private fun shade(axis: List<Joint>, down: Boolean) = limb(axis.map {
     if (down) Joint(it.x, it.y, -it.right * 0.30f, it.right) else Joint(it.x, it.y, it.left, -it.left * 0.30f)
 })
 
-private fun DrawScope.drawArm(p: AvatarPose, side: Float, upper: Float, lower: Float, dumbbell: Boolean) = with(p) {
+private fun DrawScope.drawArm(
+    p: AvatarPose,
+    side: Float,
+    upper: Float,
+    lower: Float,
+    fist: Boolean,
+    front: Boolean,
+    dumbbell: Boolean = false,
+    watch: Boolean = true
+) = with(p) {
     val shoulder = Offset(centerX + side * u(shoulderF - .026f - mass * .006f), y(.795f - .030f))
     val upperLen = u(.150f)
     val lowerLen = u(.132f)
@@ -58,40 +88,52 @@ private fun DrawScope.drawArm(p: AvatarPose, side: Float, upper: Float, lower: F
     drawCircle(skinBase, u(forearmF), elbow)
     drawPath(shade(arm, d1.y >= 0f), skinShadow.copy(alpha = .6f))
 
-    // Antebrazo y mano
-    val forearm = listOf(af(0f, forearmF), af(.28f, forearmF * 1.16f), af(.62f, forearmF * .92f), af(1.02f, forearmF * .68f))
-    drawPath(limb(forearm), skinBase)
-    drawCircle(skinBase, u(forearmF), elbow)
-    drawPath(shade(forearm, d2.y >= 0f), skinShadow.copy(alpha = .6f))
-    drawHand(p, wrist, -side * lower, side, dumbbell)
-    if (side < 0) {
-        // Reloj
-        val center = elbow + d2 * (lowerLen * .90f)
-        val half = Offset(d2.y, -d2.x) * u(forearmF * .80f)
-        line(Path().apply {
-            moveTo(center.x - half.x, center.y - half.y)
-            lineTo(center.x + half.x, center.y + half.y)
-        }, ShortsBase, u(.013f), StrokeCap.Butt)
-        drawCircle(MiProfeLime, u(.0085f), center)
+    fun forearm() {
+        // Antebrazo y mano
+        val forearm = listOf(af(0f, forearmF), af(.28f, forearmF * 1.16f), af(.62f, forearmF * .92f), af(1.02f, forearmF * .68f))
+        drawPath(limb(forearm), skinBase)
+        drawCircle(skinBase, u(forearmF), elbow)
+        drawPath(shade(forearm, d2.y >= 0f), skinShadow.copy(alpha = .6f))
+        drawHand(p, wrist, -side * lower, side, fist, dumbbell)
+        if (side < 0 && watch) {
+            // Reloj
+            val center = elbow + d2 * (lowerLen * .90f)
+            val half = Offset(d2.y, -d2.x) * u(forearmF * .80f)
+            line(Path().apply {
+                moveTo(center.x - half.x, center.y - half.y)
+                lineTo(center.x + half.x, center.y + half.y)
+            }, ShortsBase, u(.013f), StrokeCap.Butt)
+            drawCircle(MiProfeLime, u(.0085f), center)
+        }
     }
 
-    // Manga con caída y dobladillo
-    val cloth = listOf(
-        at(0f, upperArmF * 1.02f), at(.14f, upperArmF * 1.20f + .002f),
-        at(.34f, upperArmF * 1.30f + .004f), at(.54f, upperArmF * 1.24f + .006f)
-    )
-    drawPath(limb(cloth), shirt)
-    drawCircle(shirt, u(upperArmF * 1.02f), Offset(cloth[0].x, cloth[0].y))
-    drawPath(shade(cloth.drop(1), d1.y >= 0f), shirtDark.copy(alpha = .62f))
-    val hem = shoulder + d1 * (upperLen * .50f)
-    val half = Offset(-d1.y, d1.x) * u(upperArmF * 1.20f + .005f)
-    line(Path().apply {
-        moveTo(hem.x + half.x, hem.y + half.y)
-        quadraticTo(hem.x + d1.x * u(.012f), hem.y + d1.y * u(.012f), hem.x - half.x, hem.y - half.y)
-    }, shirtDark, u(.006f))
+    fun sleeve() {
+        // Manga con caída y dobladillo
+        val cloth = listOf(
+            at(0f, upperArmF * 1.02f), at(.14f, upperArmF * 1.20f + .002f),
+            at(.34f, upperArmF * 1.30f + .004f), at(.54f, upperArmF * 1.24f + .006f)
+        )
+        drawPath(limb(cloth), shirt)
+        drawCircle(shirt, u(upperArmF * 1.02f), Offset(cloth[0].x, cloth[0].y))
+        drawPath(shade(cloth.drop(1), d1.y >= 0f), shirtDark.copy(alpha = .62f))
+        val hem = shoulder + d1 * (upperLen * .50f)
+        val half = Offset(-d1.y, d1.x) * u(upperArmF * 1.20f + .005f)
+        line(Path().apply {
+            moveTo(hem.x + half.x, hem.y + half.y)
+            quadraticTo(hem.x + d1.x * u(.012f), hem.y + d1.y * u(.012f), hem.x - half.x, hem.y - half.y)
+        }, shirtDark, u(.006f))
+    }
+
+    if (front) {
+        sleeve()
+        forearm()
+    } else {
+        forearm()
+        sleeve()
+    }
 }
 
-private fun DrawScope.drawHand(p: AvatarPose, wrist: Offset, degrees: Float, side: Float, dumbbell: Boolean) = with(p) {
+private fun DrawScope.drawHand(p: AvatarPose, wrist: Offset, degrees: Float, side: Float, fist: Boolean, dumbbell: Boolean) = with(p) {
     val scale = 1f + mass * .12f + tone * .05f - fem * .06f
     // x positiva hacia el cuerpo (pulgar); las fracciones son de la altura.
     fun pts(vararg v: Float) = List(v.size / 2) { Offset(v[it * 2] * -side * u(scale), v[it * 2 + 1] * u(scale)) }
@@ -101,8 +143,8 @@ private fun DrawScope.drawHand(p: AvatarPose, wrist: Offset, degrees: Float, sid
         translate(wrist.x, wrist.y)
         rotate(degrees, Offset.Zero)
     }) {
-        if (dumbbell) {
-            drawDumbbell(p)
+        if (fist) {
+            if (dumbbell) drawDumbbell(p)
             drawPath(curve(pts(-.011f, -.007f, -.0195f, .006f, -.0205f, .022f, -.012f, .034f, .004f, .036f, .0165f, .028f, .0185f, .012f, .011f, -.007f), closed = true), skinBase)
             crease(-.0105f, .019f, -.0105f, .033f)
             crease(-.002f, .019f, -.002f, .035f)
@@ -134,4 +176,30 @@ private fun DrawScope.drawDumbbell(p: AvatarPose) = with(p) {
     block(.033f, .074f, PlateInner, .006f)
     block(-.050f, .012f, MiProfeLime, 0f)
     block(.033f, .012f, MiProfeLime, 0f)
+}
+
+/** Tabla con la lista marcada, sostenida contra el pecho. */
+private fun DrawScope.drawBoard(p: AvatarPose) = with(p) {
+    val bx = centerX - u(.012f)
+    val by = y(.655f)
+    withTransform({ rotate(-7f, Offset(bx, by)) }) {
+        fun rect(x: Float, top: Float, w: Float, h: Float, radius: Float, color: Color) = drawRoundRect(
+            color, Offset(bx + u(x), by + u(top)), Size(u(w), u(h)), CornerRadius(u(radius))
+        )
+        rect(-.052f, -.066f, .104f, .134f, .010f, PlateOuter)
+        rect(-.044f, -.052f, .088f, .112f, .004f, Color.White)
+        rect(-.020f, -.073f, .040f, .017f, .005f, DumbbellMetal)
+        repeat(3) { i ->
+            val top = by - u(.028f) + u(.024f) * i
+            line(Path().apply {
+                moveTo(bx - u(.034f), top)
+                lineTo(bx - u(.029f), top + u(.005f))
+                lineTo(bx - u(.020f), top - u(.005f))
+            }, BoardCheck, u(.0055f))
+            line(Path().apply {
+                moveTo(bx - u(.010f), top)
+                lineTo(bx - u(.010f) + u(.040f - i * .007f), top)
+            }, BoardText, u(.006f))
+        }
+    }
 }

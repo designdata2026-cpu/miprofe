@@ -17,7 +17,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.components.*
-import com.miprofe.app.ui.theme.MiProfeErrorFg
 import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 
@@ -34,10 +33,10 @@ fun SendProposalDialog(
     var tarifaText by remember { mutableStateOf(defaultRate.toString()) }
     var descuento by remember { mutableStateOf(defaultDiscount) }
     var horario by remember { mutableStateOf(defaultSchedule) }
-    var attempted by remember { mutableStateOf(false) }
+    var attempts by remember { mutableIntStateOf(0) }
     val tarifa = tarifaText.toIntOrNull() ?: 0
-    val tarifaError = attempted && tarifa <= 0
-    val horarioError = attempted && horario.isBlank()
+    val tarifaError = "Escribe una tarifa mayor a cero".takeIf { attempts > 0 && tarifa <= 0 }
+    val horarioError = "Indica cuándo puedes entrenar".takeIf { attempts > 0 && horario.isBlank() }
 
     MiProfeDialog(onDismissRequest = onDismiss) { close ->
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -65,31 +64,21 @@ fun SendProposalDialog(
                     icon = Icons.Default.Lock,
                     message = "Tu contacto se comparte solo si la otra persona acepta"
                 )
-                OutlinedTextField(
+                ErrorTextField(
                     value = tarifaText,
                     onValueChange = { tarifaText = it.filter(Char::isDigit) },
-                    label = { Text("Tarifa por sesión (COP)") },
-                    isError = tarifaError,
-                    supportingText = if (tarifaError) {
-                        { Text("Escribe una tarifa mayor a cero", color = MiProfeErrorFg) }
-                    } else null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    label = "Tarifa por sesión (COP)",
+                    error = tarifaError,
+                    attempt = attempts,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next)
                 )
-                OutlinedTextField(
+                ErrorTextField(
                     value = horario,
                     onValueChange = { horario = it },
-                    label = { Text("Horario propuesto") },
-                    isError = horarioError,
-                    supportingText = if (horarioError) {
-                        { Text("Indica cuándo puedes entrenar", color = MiProfeErrorFg) }
-                    } else null,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    label = "Horario propuesto",
+                    error = horarioError,
+                    attempt = attempts,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
                 )
                 OutlinedTextField(
                     value = descuento,
@@ -123,9 +112,10 @@ fun SendProposalDialog(
                 text = "Enviar propuesta",
                 height = 42.dp,
                 onClick = {
-                    attempted = true
                     if (tarifa > 0 && horario.isNotBlank()) {
                         close { onConfirm(mensaje, tarifa, descuento, horario) }
+                    } else {
+                        attempts++
                     }
                 }
             )

@@ -148,6 +148,7 @@ fun ProfileSetupScreen(
         }
     }
 
+    var saveAttempted by remember { mutableStateOf(false) }
     val canSave = especialidades.isNotEmpty() && horarios.isNotEmpty() && ubicacion.barrio.isNotBlank()
     val stepValid = when (step) {
         1 -> especialidades.isNotEmpty()
@@ -331,6 +332,7 @@ fun ProfileSetupScreen(
                         ) {
                             ScheduleMatrixPicker(
                                 selectedSlots = horarios,
+                                showWarning = saveAttempted,
                                 onToggleSlot = { day, slot ->
                                     val pair = day to slot
                                     horarios = if (horarios.contains(pair)) horarios - pair else horarios + pair
@@ -382,12 +384,15 @@ fun ProfileSetupScreen(
                     else -> "Siguiente"
                 },
                 icon = if (step == lastStep) Icons.Default.Check else null,
-                enabled = stepValid,
+                // En el último paso se puede pulsar sin horarios, para que salga el aviso.
+                enabled = if (step == LAST_STEP) especialidades.isNotEmpty() && ubicacion.barrio.isNotBlank() else stepValid,
                 height = 50.dp,
                 modifier = Modifier.weight(1.4f),
                 onClick = {
                     focusManager.clearFocus()
-                    if (step < lastStep) {
+                    if (step == LAST_STEP && !canSave) {
+                        saveAttempted = true
+                    } else if (step < lastStep) {
                         goTo(step + 1)
                     } else {
                         onSaveAndContinue(currentAnswers())

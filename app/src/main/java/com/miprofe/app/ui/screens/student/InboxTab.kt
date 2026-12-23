@@ -20,6 +20,7 @@ import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeMono
 import com.miprofe.app.ui.theme.MiProfeSuccessBg
 import com.miprofe.app.ui.theme.MiProfeSuccessFg
+import com.miprofe.app.ui.theme.MiProfeTextMuted
 
 internal fun LazyListScope.inboxTab(
     state: MiProfeUiState,
@@ -49,14 +50,22 @@ internal fun LazyListScope.inboxTab(
             onSelect = { viewModel.inboxFilterIndex = it }
         )
     }
-    if (filteredProposals.isEmpty()) {
+    if (myProposals.isEmpty()) {
         item {
-            EmptyStateCard(
-                icon = Icons.Default.Inbox,
-                title = "Sin propuestas en esta vista",
-                subtitle = "Contacta a un coach en Explorar o publica en el Tablón para recibir ofertas",
+            CharacterEmptyState(
+                avatar = studentUser.avatar,
+                stance = Stance.MANCUERNA,
+                speech = "Todavía nadie escribe. Mientras tanto, caliento",
                 actionLabel = "Explorar coaches",
                 onAction = { goTo(StudentTab.EXPLORADOR) }
+            )
+        }
+    } else if (filteredProposals.isEmpty()) {
+        item {
+            Text(
+                text = "Sin propuestas en esta vista",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MiProfeTextMuted
             )
         }
     } else {

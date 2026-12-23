@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.admin
 
+import com.miprofe.app.domain.model.AvatarStyle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -26,8 +27,7 @@ import com.miprofe.app.ui.theme.MiProfeWarnFg
 
 internal fun LazyListScope.catalogTab(
     state: MiProfeUiState,
-    viewModel: AdminViewModel
-) {
+    viewModel: AdminViewModel, adminAvatar: AvatarStyle?) {
     item {
         var newKey by remember { mutableStateOf("") }
         var newLabel by remember { mutableStateOf("") }
@@ -105,10 +105,10 @@ internal fun LazyListScope.catalogTab(
     }
     if (state.reports.isEmpty()) {
         item {
-            EmptyStateCard(
-                icon = Icons.Default.VerifiedUser,
-                title = "Sin reportes pendientes",
-                subtitle = "No hay incidencias activas que requieran revisión"
+            CharacterEmptyState(
+                avatar = adminAvatar,
+                stance = Stance.FESTEJA,
+                speech = "Todo en orden, no hay nada por revisar"
             )
         }
     } else {

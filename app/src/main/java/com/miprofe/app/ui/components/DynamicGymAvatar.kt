@@ -2,7 +2,6 @@ package com.miprofe.app.ui.components
 
 import com.miprofe.app.ui.theme.MiProfeStage
 import android.graphics.BitmapFactory
-import android.provider.Settings
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -142,7 +141,7 @@ fun DynamicGymAvatar(
     val peso = pesoKg.takeUnless { figuraFija } ?: 72f
     val estatura = estaturaCm.takeUnless { figuraFija } ?: 172
     val years = edad ?: 25
-    val bmi = peso / ((estatura / 100f).pow(2)).coerceAtLeast(1f)
+    val bmi = bmiOf(peso, estatura)
 
     val stageLabel = when {
         years < 30 -> "Joven"
@@ -163,10 +162,10 @@ fun DynamicGymAvatar(
     val isCardio = objetivo == "perdida_grasa" || objetivo == "acondicionamiento_funcional" || objetivo == "funcional"
 
     val spec = tween<Float>(durationMillis = 160, easing = EmilEaseOut)
-    val heightFactor by animateFloatAsState(((estatura - 140) / 70f).coerceIn(0f, 1f), spec, label = "avatar_height")
+    val heightFactor by animateFloatAsState(heightFactorOf(estatura), spec, label = "avatar_height")
     // Escalado continuo en todo el rango (42-135 kg) sin zona muerta ni tope en ~98 kg.
-    val massTarget = ((bmi - 14f) / 28f).coerceIn(0f, 1.35f)
-    val softnessTarget = ((bmi - 19f) / 22f).coerceIn(0f, 1.25f) * (if (isAthletic) 0.30f else 1f)
+    val massTarget = massOf(bmi)
+    val softnessTarget = softnessOf(bmi, isAthletic)
     val athleticTarget = when {
         isAthletic -> 1f
         isMuscular -> 0.55f
@@ -175,14 +174,10 @@ fun DynamicGymAvatar(
     val mass by animateFloatAsState(massTarget, spec, label = "avatar_mass")
     val softness by animateFloatAsState(softnessTarget, spec, label = "avatar_softness")
     val athleticTone by animateFloatAsState(athleticTarget, spec, label = "avatar_athletic")
-    val ageF by animateFloatAsState(((years - 15) / 55f).coerceIn(0f, 1f), spec, label = "avatar_age")
+    val ageF by animateFloatAsState(ageFactorOf(years), spec, label = "avatar_age")
 
     val infinite = rememberInfiniteTransition(label = "avatar_idle")
-    val reduceMotion = remember(context) {
-        Settings.Global.getFloat(
-            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
-        ) == 0f
-    }
+    val reduceMotion = rememberReduceMotion()
     val breathAnim = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
@@ -314,7 +309,6 @@ fun DynamicGymAvatar(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     // Se lee aquí para que la respiración solo vuelva a dibujar, sin recomponer.
                     val breath = if (reduceMotion) 0f else breathAnim.value
-                    val holdsDumbbell = isMuscular || isCardio
                     drawGymCharacter(
                         AvatarPose(
                             heightFactor = heightFactor,
@@ -325,12 +319,8 @@ fun DynamicGymAvatar(
                             fem = fem,
                             style = style,
                             isAthletic = isAthletic,
-                            holdsDumbbell = holdsDumbbell,
-                            angles = if (holdsDumbbell) {
-                                floatArrayOf(15f, 4f, 20f, 138f + breath * 4f)
-                            } else {
-                                floatArrayOf(15f, 6f, 15f, 6f)
-                            }
+                            stance = if (isMuscular || isCardio) Stance.MANCUERNA else Stance.LIBRE,
+                            breath = breath
                         ),
                         breath
                     )
@@ -371,6 +361,50 @@ fun DynamicGymAvatar(
                 }
             }
         }
+    }
+}
+
+private fun bmiOf(kg: Float, cm: Int) = kg / (cm / 100f).pow(2).coerceAtLeast(1f)
+private fun heightFactorOf(cm: Int) = ((cm - 140) / 70f).coerceIn(0f, 1f)
+private fun massOf(bmi: Float) = ((bmi - 14f) / 28f).coerceIn(0f, 1.35f)
+private fun softnessOf(bmi: Float, athletic: Boolean) =
+    ((bmi - 19f) / 22f).coerceIn(0f, 1.25f) * (if (athletic) 0.30f else 1f)
+private fun ageFactorOf(years: Int) = ((years - 15) / 55f).coerceIn(0f, 1f)
+
+/**
+ * El personaje solo, con la complexión media: para acompañar mensajes, sin usar las medidas de nadie.
+ */
+@Composable
+fun AvatarFigure(style: AvatarStyle, stance: Stance, modifier: Modifier = Modifier) {
+    val reduceMotion = rememberReduceMotion()
+    val breathAnim = rememberInfiniteTransition(label = "figure_idle").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "figure_breath"
+    )
+    val bmi = bmiOf(72f, 172)
+    Canvas(modifier = modifier) {
+        val breath = if (reduceMotion) 0f else breathAnim.value
+        drawGymCharacter(
+            AvatarPose(
+                heightFactor = heightFactorOf(172),
+                mass = massOf(bmi),
+                softness = softnessOf(bmi, style.atletico),
+                tone = if (style.atletico) 1f else 0f,
+                ageF = ageFactorOf(25),
+                fem = when (style.figura) {
+                    "femenino" -> 1f
+                    "neutro" -> 0.5f
+                    else -> 0f
+                },
+                style = style,
+                isAthletic = style.atletico,
+                stance = stance,
+                breath = breath
+            ),
+            breath
+        )
     }
 }
 

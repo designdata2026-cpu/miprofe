@@ -28,7 +28,9 @@ import com.miprofe.app.ui.theme.MiProfeSuccessBg
 import com.miprofe.app.ui.theme.MiProfeSuccessFg
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.boardTab(
+    studentUser: User,
     myOpenRequests: List<OpenRequest>,
     onNewRequest: () -> Unit
 ) {
@@ -48,12 +50,12 @@ internal fun LazyListScope.boardTab(
     }
     if (myOpenRequests.isEmpty()) {
         item {
-            EmptyStateCard(
-                icon = Icons.Default.Campaign,
-                title = "Aún no tienes solicitudes activas",
-                subtitle = "Con «Nueva solicitud» los coaches de tu zona pueden enviarte ofertas",
+            CharacterEmptyState(
+                avatar = studentUser.avatar,
+                stance = Stance.CADERA,
+                speech = "Cuéntame qué buscas y los profes te escriben",
                 actionLabel = "Nueva solicitud",
-                onAction = { onNewRequest() }
+                onAction = onNewRequest
             )
         }
     } else {
@@ -111,10 +113,13 @@ internal fun LazyListScope.boardTab(
                             )
                         }
                     }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item { MetaTagPill(req.zona, icon = Icons.Default.LocationOn) }
-                        item { MetaTagPill(req.horario, icon = Icons.Default.AccessTime) }
-                        item { MetaTagPill(req.modalidad.label) }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        MetaTagPill(req.zona, icon = Icons.Default.LocationOn)
+                        MetaTagPill(req.horario, icon = Icons.Default.AccessTime)
+                        MetaTagPill(req.modalidad.label)
                     }
                     Text(
                         text = req.descripcion,

@@ -3,7 +3,6 @@ package com.miprofe.app.ui.screens.coach
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,6 +24,7 @@ import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeMono
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.requestsTab(
     matchingOpenRequests: List<OpenRequest>,
     goTo: (CoachTab) -> Unit,
@@ -102,10 +102,13 @@ internal fun LazyListScope.requestsTab(
                         }
                     }
 
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item { MetaTagPill(req.zona, icon = Icons.Default.LocationOn) }
-                        item { MetaTagPill(req.horario, icon = Icons.Default.AccessTime) }
-                        item { MetaTagPill(req.modalidad.label) }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        MetaTagPill(req.zona, icon = Icons.Default.LocationOn)
+                        MetaTagPill(req.horario, icon = Icons.Default.AccessTime)
+                        MetaTagPill(req.modalidad.label)
                     }
 
                     Text(

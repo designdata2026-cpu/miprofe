@@ -1,5 +1,7 @@
 package com.miprofe.app.ui.components
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -63,25 +65,33 @@ internal fun rememberLocationRequest(
         if (granted.values.any { it }) onGranted() else onDenied()
     }
     if (explaining) {
-        AlertDialog(
-            onDismissRequest = { explaining = false },
-            containerColor = MiProfeCard,
-            title = { Text("Antes de usar tu ubicación") },
-            text = {
+        MiProfeSheet(onDismissRequest = { explaining = false }) { close ->
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 16.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Antes de usar tu ubicación", style = MaterialTheme.typography.titleLarge, color = MiProfeInk)
                 Text(
                     "La usamos para proponerte tu zona. Es opcional y la ubicación aproximada basta. " +
-                        "Los demás, incluidos los entrenadores, solo ven tu zona."
+                        "Los demás, incluidos los entrenadores, solo ven tu zona.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MiProfeInk
                 )
-            },
-            confirmButton = {
-                TextButton(onClick = { explaining = false; launcher.launch(wanted) }) {
-                    Text("Continuar", color = MiProfeInk)
+                MiProfePrimaryButton(
+                    text = "Continuar",
+                    height = 50.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { close { explaining = false; launcher.launch(wanted) } }
+                )
+                TextButton(onClick = { close { explaining = false } }, modifier = Modifier.fillMaxWidth()) {
+                    Text(chooseLabel, color = MiProfeInk)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { explaining = false }) { Text(chooseLabel, color = MiProfeInk) }
             }
-        )
+        }
     }
     return {
         if (wanted.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) onGranted()

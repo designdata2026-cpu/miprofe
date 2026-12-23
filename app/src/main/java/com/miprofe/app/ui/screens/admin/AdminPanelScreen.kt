@@ -81,7 +81,7 @@ fun AdminPanelScreen(
 
             AdminTab.VERIFICACION -> verificationTab(state, coaches, viewModel)
 
-            AdminTab.CATALOGOS -> catalogTab(state, viewModel)
+            AdminTab.CATALOGOS -> catalogTab(state, viewModel, adminUser.avatar)
         }
     }
 }

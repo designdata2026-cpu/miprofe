@@ -764,10 +764,7 @@ fun MetaTagPill(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = contentColor,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
+                color = contentColor
             )
         }
     }
@@ -982,7 +979,8 @@ fun EmptyStateCard(
 @Composable
 fun ScheduleMatrixPicker(
     selectedSlots: Set<Pair<String, String>>,
-    onToggleSlot: (String, String) -> Unit
+    onToggleSlot: (String, String) -> Unit,
+    showWarning: Boolean = false
 ) {
     var activeDay by remember { mutableStateOf(GymCatalogs.diasSemana.first()) }
 
@@ -1024,7 +1022,7 @@ fun ScheduleMatrixPicker(
             SchedulePillsRow(
                 labels = selectedSlots.map { "${it.first} ${it.second}" }
             )
-        } else {
+        } else if (showWarning) {
             MiProfeAlertBanner(
                 severity = AlertSeverity.WARNING,
                 message = "Selecciona al menos un día y franja horaria"
@@ -1033,11 +1031,15 @@ fun ScheduleMatrixPicker(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SchedulePillsRow(labels: List<String>) {
     if (labels.isEmpty()) return
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(labels) { label ->
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        labels.forEach { label ->
             Surface(
                 color = MiProfeInk.copy(alpha = 0.06f),
                 shape = RoundedCornerShape(8.dp),

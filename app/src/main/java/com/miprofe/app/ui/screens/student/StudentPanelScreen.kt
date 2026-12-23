@@ -127,7 +127,7 @@ fun StudentPanelScreen(
 
             StudentTab.COMPARADOR -> compareTab(studentUser, profile, viewModel, coachPairs, searchResults, navController::openTab, { proposalTargetCoach = it })
 
-            StudentTab.TABLON -> boardTab(myOpenRequests, { publishSheetOpen = true })
+            StudentTab.TABLON -> boardTab(studentUser, myOpenRequests, { publishSheetOpen = true })
 
             StudentTab.BANDEJA -> inboxTab(state, studentUser, viewModel, myProposals, filteredProposals, acceptedInboxCount, navController::openTab)
 

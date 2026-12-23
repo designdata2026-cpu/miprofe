@@ -29,6 +29,7 @@ import com.miprofe.app.ui.theme.MiProfeSuccessBg
 import com.miprofe.app.ui.theme.MiProfeSuccessFg
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.summaryTab(
     coachUser: User,
     profile: CoachProfile,
@@ -180,39 +181,34 @@ internal fun LazyListScope.summaryTab(
                         }
                     }
 
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item {
-                            MetaTagPill(
-                                text = "Meta: " + suggestion.profile.objetivo.let { if (it.isBlank()) "sin indicar" else GymCatalogs.objetivoLabel(it) },
-                                containerColor = MiProfeLime.copy(alpha = 0.28f),
-                                contentColor = MiProfeInk
-                            )
-                        }
-                        item {
-                            MetaTagPill(
-                                text = suggestion.user.ubicacionBase.barrio.ifBlank { suggestion.profile.ciudad },
-                                icon = Icons.Default.LocationOn
-                            )
-                        }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        MetaTagPill(
+                            text = "Meta: " + suggestion.profile.objetivo.let { if (it.isBlank()) "sin indicar" else GymCatalogs.objetivoLabel(it) },
+                            containerColor = MiProfeLime.copy(alpha = 0.28f),
+                            contentColor = MiProfeInk
+                        )
+                        MetaTagPill(
+                            text = suggestion.user.ubicacionBase.barrio.ifBlank { suggestion.profile.ciudad },
+                            icon = Icons.Default.LocationOn
+                        )
                         if (suggestion.coincideZona) {
-                            item {
-                                MetaTagPill(
-                                    text = "En tu zona",
-                                    icon = Icons.Default.Check,
-                                    containerColor = MiProfeSuccessBg,
-                                    contentColor = MiProfeSuccessFg
-                                )
-                            }
+                            MetaTagPill(
+                                text = "En tu zona",
+                                icon = Icons.Default.Check,
+                                containerColor = MiProfeSuccessBg,
+                                contentColor = MiProfeSuccessFg
+                            )
                         }
                         if (suggestion.coincideHorario) {
-                            item {
-                                MetaTagPill(
-                                    text = "Horario",
-                                    icon = Icons.Default.Check,
-                                    containerColor = MiProfeSuccessBg,
-                                    contentColor = MiProfeSuccessFg
-                                )
-                            }
+                            MetaTagPill(
+                                text = "Horario",
+                                icon = Icons.Default.Check,
+                                containerColor = MiProfeSuccessBg,
+                                contentColor = MiProfeSuccessFg
+                            )
                         }
                     }
 

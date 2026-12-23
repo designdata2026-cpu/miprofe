@@ -17,6 +17,7 @@ import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.CoachViewModel
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.theme.MiProfeInk
+import com.miprofe.app.ui.theme.MiProfeTextMuted
 import com.miprofe.app.ui.theme.MiProfeMono
 import com.miprofe.app.ui.theme.MiProfeSuccessBg
 import com.miprofe.app.ui.theme.MiProfeSuccessFg
@@ -50,14 +51,22 @@ internal fun LazyListScope.proposalsTab(
             onSelect = { viewModel.proposalsFilterIndex = it }
         )
     }
-    if (filteredProposals.isEmpty()) {
+    if (myProposals.isEmpty()) {
         item {
-            EmptyStateCard(
-                icon = Icons.Default.Inbox,
-                title = "Sin propuestas en esta vista",
-                subtitle = "Postúlate a solicitudes abiertas en el tablón o contacta alumnos sugeridos",
+            CharacterEmptyState(
+                avatar = coachUser.avatar,
+                stance = Stance.TABLA,
+                speech = "Aún no hay propuestas. Mira quién busca profe",
                 actionLabel = "Ver solicitudes",
                 onAction = { goTo(CoachTab.SOLICITUDES) }
+            )
+        }
+    } else if (filteredProposals.isEmpty()) {
+        item {
+            Text(
+                text = "Sin propuestas en esta vista",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MiProfeTextMuted
             )
         }
     } else {

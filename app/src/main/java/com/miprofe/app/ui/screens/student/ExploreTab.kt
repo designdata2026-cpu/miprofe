@@ -1,5 +1,7 @@
 package com.miprofe.app.ui.screens.student
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -51,6 +53,7 @@ import com.miprofe.app.ui.theme.MiProfeTextMuted
 import com.miprofe.app.ui.theme.MiProfeWarnBg
 import com.miprofe.app.ui.theme.MiProfeWarnFg
 
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.exploreTab(
     state: MiProfeUiState,
     studentUser: User,
@@ -168,10 +171,10 @@ internal fun LazyListScope.exploreTab(
                     onAction = onPublish
                 )
             } else {
-                EmptyStateCard(
-                    icon = Icons.Default.Search,
-                    title = "Ningún coach cumple estos filtros",
-                    subtitle = "Amplía el radio o el presupuesto, o cambia la especialidad",
+                CharacterEmptyState(
+                    avatar = studentUser.avatar,
+                    stance = Stance.CRUZADO,
+                    speech = "Con esos filtros no hay nadie. ¿Los quitamos?",
                     actionLabel = "Limpiar filtros",
                     onAction = {
                         viewModel.filterSpecialty = null
@@ -265,33 +268,33 @@ internal fun LazyListScope.exploreTab(
                     MatchReason(Suggestions.evaluate(res.user, res.profile, studentUser, profile, state.health))
 
                     // Tier 2: Scannable Meta Row
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item {
-                            MetaTagPill(
-                                text = res.profile.ratingLabel,
-                                icon = Icons.Default.Star,
-                                containerColor = MiProfeWarnBg,
-                                contentColor = MiProfeWarnFg
-                            )
-                        }
-                        item {
-                            MetaTagPill(
-                                text = "${res.profile.anosExperiencia} años",
-                                icon = Icons.Default.WorkHistory
-                            )
-                        }
-                        item {
-                            MetaTagPill(
-                                text = if (showDistance) "${"%.1f".format(res.distanciaKm)} km · ${res.user.ubicacionBase.barrio}"
-                                else res.user.ubicacionBase.barrio,
-                                icon = Icons.Default.LocationOn
-                            )
-                        }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        MetaTagPill(
+                            text = res.profile.ratingLabel,
+                            icon = Icons.Default.Star,
+                            containerColor = MiProfeWarnBg,
+                            contentColor = MiProfeWarnFg
+                        )
+                        MetaTagPill(
+                            text = "${res.profile.anosExperiencia} años",
+                            icon = Icons.Default.WorkHistory
+                        )
+                        MetaTagPill(
+                            text = if (showDistance) "${"%.1f".format(res.distanciaKm)} km · ${res.user.ubicacionBase.barrio}"
+                            else res.user.ubicacionBase.barrio,
+                            icon = Icons.Default.LocationOn
+                        )
                     }
 
                     // Tier 3: Specialties + Active promo alert
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(res.profile.especialidades) { esp ->
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        res.profile.especialidades.forEach { esp ->
                             MetaTagPill(
                                 text = GymCatalogs.especialidadLabel(esp),
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -441,6 +444,7 @@ internal fun ExploreFiltersSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp)
                 .navigationBarsPadding(),
