@@ -227,7 +227,7 @@ fun AuthOnboardingScreen(
                 OutlinedTextField(
                     value = telefono,
                     onValueChange = { telefono = it },
-                    label = { Text("Celular, privado hasta que aceptes un profe") },
+                    label = { Text("Celular, privado hasta que aceptes un ${if (role == UserRole.COACH) "alumno" else "profe"}") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),

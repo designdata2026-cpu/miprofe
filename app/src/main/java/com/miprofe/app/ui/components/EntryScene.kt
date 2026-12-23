@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.miprofe.app.domain.model.AvatarStyle
+import com.miprofe.app.domain.model.User
 import com.miprofe.app.ui.theme.MiProfeLime
 import com.miprofe.app.ui.theme.MiProfeSurface
 
@@ -36,6 +37,11 @@ val SampleCoach = AvatarStyle(figura = "femenino", pelo = "largo", colorPelo = "
 val EmilInOut = CubicBezierEasing(.77f, 0f, .175f, 1f)
 
 private var limeScreens = 0
+
+/** La cara de otra persona: su personaje en versión pública, sin medidas. */
+fun publicAvatar(user: User?): AvatarStyle = user?.avatar
+    ?: user?.let { legacyAvatarStyle(it.generoCuerpo) }?.takeIf { it.figura != "neutro" }
+    ?: AvatarStyle(figura = "masculino")
 
 /** Sobre la lima los iconos de la barra van oscuros, también en tema oscuro. */
 @Composable

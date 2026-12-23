@@ -23,13 +23,23 @@ import com.miprofe.app.ui.theme.MiProfeTextMuted
 @Composable
 fun SendProposalDialog(
     targetName: String,
+    avatar: AvatarStyle,
+    isCoachSender: Boolean,
+    scheduleSummary: String,
+    budgetCop: Int?,
     defaultRate: Int,
     defaultSchedule: String,
     defaultDiscount: String,
     onDismiss: () -> Unit,
     onConfirm: (mensaje: String, tarifaCop: Int, descuento: String, horario: String) -> Unit
 ) {
-    var mensaje by remember { mutableStateOf("Hola $targetName, tengo disponibilidad en tu horario para iniciar tu plan de gimnasio.") }
+    val firstName = targetName.substringBefore(' ')
+    var mensaje by remember {
+        mutableStateOf(
+            if (isCoachSender) "Hola $firstName, tengo disponibilidad en tu horario para iniciar tu plan de gimnasio."
+            else "Hola $firstName, quiero entrenar contigo. ¿Te sirve este horario?"
+        )
+    }
     var tarifaText by remember { mutableStateOf(defaultRate.toString()) }
     var descuento by remember { mutableStateOf(defaultDiscount) }
     var horario by remember { mutableStateOf(defaultSchedule) }
@@ -39,18 +49,30 @@ fun SendProposalDialog(
     val horarioError = "Indica cuándo puedes entrenar".takeIf { attempts > 0 && horario.isBlank() }
 
     MiProfeDialog(onDismissRequest = onDismiss) { close ->
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = "Propuesta para",
-                style = MaterialTheme.typography.labelMedium,
-                color = MiProfeTextMuted
-            )
-            Text(
-                text = targetName,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MiProfeInk
-            )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HeadCircle(avatar, 56.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Escríbele a $firstName",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiProfeInk
+                )
+                if (scheduleSummary.isNotBlank()) {
+                    Text(
+                        "${if (isCoachSender) "Puede" else "Puedes"}: $scheduleSummary",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MiProfeTextMuted
+                    )
+                }
+                budgetCop?.let {
+                    Text(
+                        "${if (isCoachSender) "Su tope" else "Tu tope"}: ${formatCopShort(it)} por sesión",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MiProfeTextMuted
+                    )
+                }
+            }
         }
         Spacer(modifier = Modifier.height(14.dp))
         Column(
@@ -99,26 +121,19 @@ fun SendProposalDialog(
                 )
         }
         Spacer(modifier = Modifier.height(16.dp))
-        Row(
+        MiProfePrimaryButton(
+            text = "Enviar propuesta",
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = { close(onDismiss) }) {
-                Text("Cancelar", color = MiProfeTextMuted, fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            MiProfePrimaryButton(
-                text = "Enviar propuesta",
-                height = 42.dp,
-                onClick = {
-                    if (tarifa > 0 && horario.isNotBlank()) {
-                        close { onConfirm(mensaje, tarifa, descuento, horario) }
-                    } else {
-                        attempts++
-                    }
+            onClick = {
+                if (tarifa > 0 && horario.isNotBlank()) {
+                    close { onConfirm(mensaje, tarifa, descuento, horario) }
+                } else {
+                    attempts++
                 }
-            )
+            }
+        )
+        TextButton(onClick = { close(onDismiss) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Cancelar", color = MiProfeTextMuted, fontWeight = FontWeight.SemiBold)
         }
     }
 }

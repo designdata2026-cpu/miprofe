@@ -50,6 +50,8 @@ class StudentViewModel(private val repository: MiProfeRepository, userId: String
         private set
     val updateProfile = repository::updateStudentProfile
     val publishOpenRequest = repository::publishOpenRequest
+    val updateOpenRequest = repository::updateOpenRequest
+    val closeOpenRequest = repository::closeOpenRequest
     val sendProposal = repository::sendConnectionProposal
     val respondToProposal = repository::respondToProposal
     val correctMyData = repository::correctMyData

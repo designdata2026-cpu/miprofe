@@ -100,6 +100,10 @@ fun CoachPanelScreen(
     proposalTargetRequest?.let { req ->
         SendProposalDialog(
             targetName = req.alumnoNombre,
+            avatar = publicAvatar(state.users.firstOrNull { it.id == req.alumnoId }),
+            isCoachSender = true,
+            scheduleSummary = req.horario,
+            budgetCop = req.presupuestoCop,
             defaultRate = MatchingEngine.effectiveRateCop(profile, req.modalidad),
             defaultSchedule = req.horario,
             defaultDiscount = if (profile.descuentoActivo.habilitado) profile.descuentoActivo.condiciones else "",
@@ -123,6 +127,10 @@ fun CoachPanelScreen(
     proposalTargetStudent?.let { suggestion ->
         SendProposalDialog(
             targetName = suggestion.user.nombre,
+            avatar = publicAvatar(suggestion.user),
+            isCoachSender = true,
+            scheduleSummary = suggestion.profile.horariosDisponibles.joinToString(", ") { "${it.dia} ${it.franja}" },
+            budgetCop = suggestion.profile.presupuestoMaxCop,
             defaultRate = MatchingEngine.effectiveRateCop(profile, suggestion.profile.modalidadPreferida ?: profile.modalidades.first()),
             defaultSchedule = suggestion.profile.horariosDisponibles.firstOrNull()?.let { "${it.dia} ${it.franja}" }.orEmpty(),
             defaultDiscount = if (profile.descuentoActivo.habilitado) profile.descuentoActivo.condiciones else "",

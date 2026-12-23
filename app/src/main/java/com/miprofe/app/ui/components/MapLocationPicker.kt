@@ -334,31 +334,24 @@ fun MapLocationPickerDialog(
                     )
                 }
 
-                Row(
+                MiProfePrimaryButton(
+                    text = "Confirmar ubicación",
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(onClick = { close(onDismiss) }) {
-                        Text("Cancelar", color = MiProfeTextMuted, fontWeight = FontWeight.SemiBold)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    MiProfePrimaryButton(
-                        text = "Confirmar ubicación",
-                        height = 42.dp,
                         onClick = {
-                            close {
-                                onConfirm(
-                                    GeoLocation(
-                                        latitud = pickedLat,
-                                        longitud = pickedLon,
-                                        barrio = barrioText.trim().ifBlank { "Punto en mapa" },
-                                        ciudad = ciudadText.trim().ifBlank { "Valle de Aburrá" }
-                                    )
+                        close {
+                            onConfirm(
+                                GeoLocation(
+                                    latitud = pickedLat,
+                                    longitud = pickedLon,
+                                    barrio = barrioText.trim().ifBlank { "Punto en mapa" },
+                                    ciudad = ciudadText.trim().ifBlank { "Valle de Aburrá" }
                                 )
-                            }
+                            )
                         }
-                    )
+                    }
+                )
+                TextButton(onClick = { close(onDismiss) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Cancelar", color = MiProfeTextMuted, fontWeight = FontWeight.SemiBold)
                 }
             }
     }

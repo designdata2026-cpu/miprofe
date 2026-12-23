@@ -1,245 +1,197 @@
 package com.miprofe.app.ui.screens.student
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.miprofe.app.domain.matching.MatchingEngine
+import com.miprofe.app.data.repository.MiProfeUiState
+import com.miprofe.app.domain.matching.Suggestions
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.StudentViewModel
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeInk
-import com.miprofe.app.ui.theme.MiProfeLime
-import com.miprofe.app.ui.theme.MiProfeLimeText
-import com.miprofe.app.ui.theme.MiProfeMono
+import com.miprofe.app.ui.theme.MiProfeSuccessBg
+import com.miprofe.app.ui.theme.MiProfeSuccessFg
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 
+private const val MAX_COMPARED = 3
+
 internal fun LazyListScope.compareTab(
+    state: MiProfeUiState,
     studentUser: User,
     profile: StudentProfile,
     viewModel: StudentViewModel,
     coachPairs: List<Pair<User, CoachProfile>>,
-    searchResults: List<CoachSearchResult>,
     goTo: (StudentTab) -> Unit,
     onContact: (CoachSearchResult) -> Unit
 ) {
-    val filterModality = if (viewModel.modalityFiltered) viewModel.modalityOverride else profile.modalidadPreferida
-    val showDistance = filterModality != TrainingModality.VIRTUAL && studentUser.ubicacionBase.barrio.isNotBlank()
-    val comparedCoachIds = viewModel.comparedCoachIds
+    val modality = if (viewModel.modalityFiltered) viewModel.modalityOverride else profile.modalidadPreferida
+    val showDistance = modality != TrainingModality.VIRTUAL && studentUser.ubicacionBase.barrio.isNotBlank()
+    // De los coaches, no de la búsqueda: un filtro no saca a nadie de la comparación.
+    val compared = viewModel.comparedCoachIds.mapNotNull { id ->
+        coachPairs.firstOrNull { it.first.id == id }
+            ?.let { (user, coach) -> coachResult(user, coach, studentUser, profile, modality) }
+    }
 
-    item {
-        val compared = searchResults.filter { comparedCoachIds.contains(it.user.id) }
-            .ifEmpty {
-                coachPairs.filter { comparedCoachIds.contains(it.first.id) }.map { (u, p) ->
-                    CoachSearchResult(
-                        user = u,
-                        profile = p,
-                        distanciaKm = MatchingEngine.haversineKm(u.ubicacionBase, studentUser.ubicacionBase),
-                        cubreZona = true,
-                        coincideHorario = MatchingEngine.hasScheduleOverlap(p.disponibilidadHoraria, profile.horariosDisponibles),
-                        tarifaEfectivaCop = MatchingEngine.effectiveRateCop(p, filterModality ?: p.modalidades.first())
-                    )
+    if (compared.size < 2) {
+        item {
+            CompareHeading("Compara antes de decidir", "Elige hasta tres. Precio, horario y distancia, en la misma fila.")
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(MAX_COMPARED) { i ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        val item = compared.getOrNull(i)
+                        if (item != null) {
+                            ComparedFace(item.user) { viewModel.toggleCompared(item.user.id) }
+                        } else {
+                            Box(
+                                Modifier.size(62.dp).clip(CircleShape).background(MiProfeBorder),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, tint = MiProfeTextMuted)
+                            }
+                        }
+                        Text(
+                            item?.user?.nombre?.substringBefore(' ') ?: "Elige otro",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (item != null) MiProfeInk else MiProfeTextMuted,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
-
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionHeader(
-                title = "Comparador lado a lado",
-                count = compared.size,
-                trailing = if (compared.isNotEmpty()) {
-                    {
-                        TextButton(onClick = { viewModel.clearCompared() }) {
-                            Text("Vaciar", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                } else null
-            )
-
-            if (compared.isEmpty()) {
+        }
+        val suggested = Suggestions.suggest(coachPairs, studentUser, profile, state.health).matches.take(MAX_COMPARED)
+        if (suggested.isEmpty()) {
+            item {
                 EmptyStateCard(
-                    icon = Icons.AutoMirrored.Filled.CompareArrows,
-                    title = "Aún no comparas coaches",
-                    subtitle = "Elige hasta 3 entrenadores en Explorar para comparar precios, experiencia, distancia y títulos",
+                    icon = Icons.Default.Add,
+                    title = "Todavía no hay coaches para sugerirte",
+                    subtitle = "Búscalos en Explorar",
                     actionLabel = "Ir a Explorar",
                     onAction = { goTo(StudentTab.EXPLORADOR) }
                 )
-            } else {
-                if (compared.size < 3) {
-                    MiProfeAlertBanner(
-                        severity = AlertSeverity.INFO,
-                        message = "Puedes añadir hasta ${3 - compared.size} coach(es) más desde Explorar",
-                        actionLabel = "Explorar",
-                        onAction = { goTo(StudentTab.EXPLORADOR) }
+            }
+        } else {
+            item {
+                Column {
+                    Text(
+                        "Los que más encajan contigo",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiProfeInk
                     )
+                    suggested.forEach { match ->
+                        val added = match.user.id in viewModel.comparedCoachIds
+                        PersonRow(match.user, match.reason) {
+                            MiProfeSecondaryButton(
+                                text = if (added) "Lista" else "Añadir",
+                                icon = if (added) Icons.Default.Check else null,
+                                selected = added,
+                                height = 40.dp,
+                                onClick = { viewModel.toggleCompared(match.user.id) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            MiProfePrimaryButton(
+                text = if (compared.isEmpty()) "Te faltan dos para comparar" else "Te falta uno para comparar",
+                enabled = false,
+                onClick = {},
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    } else {
+        item {
+            val count = if (compared.size == 2) "Dos" else "Tres"
+            CompareHeading("$count profes, lado a lado", "Marcamos lo mejor de cada fila")
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    compared.forEach { item ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            ComparedFace(item.user) { viewModel.toggleCompared(item.user.id) }
+                            Text(
+                                item.user.nombre.substringBefore(' '),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiProfeInk,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
                 }
 
-                val bestRate = compared.minOfOrNull { it.tarifaEfectivaCop }
-                val bestRating = compared.maxOfOrNull { it.profile.valoracionPromedio }
-                val closestDist = compared.minOfOrNull { it.distanciaKm }
+                CompareRow("Sesión", compared.map { formatCopShort(it.tarifaEfectivaCop) },
+                    best(compared.map { -it.tarifaEfectivaCop.toDouble() }))
+                CompareRow("Mes completo", compared.map { formatCopShort(it.profile.tarifas.paqueteMensualCop) },
+                    best(compared.map { -it.profile.tarifas.paqueteMensualCop.toDouble() }))
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    compared.forEach { item ->
-                        val isBestRate = compared.size > 1 && item.tarifaEfectivaCop == bestRate
-                        val isBestRating = compared.size > 1 && item.profile.totalResenas > 0 && item.profile.valoracionPromedio == bestRating
-                        val isClosest = compared.size > 1 && item.distanciaKm == closestDist
-
-                        Surface(
-                            modifier = Modifier.width(248.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(
-                                width = if (isBestRate) 1.5.dp else 1.dp,
-                                color = if (isBestRate) MiProfeInk else MiProfeBorder
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        UserInitialsAvatar(
-                                            nombre = item.user.nombre,
-                                            fotoUri = item.user.fotoPerfilUri,
-                                            size = 38.dp
-                                        )
-                                        Column {
-                                            Text(
-                                                text = item.user.nombre,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MiProfeInk,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = item.user.ubicacionBase.barrio,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MiProfeTextMuted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = { viewModel.toggleCompared(item.user.id) },
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Quitar de la comparación",
-                                            tint = MiProfeTextMuted,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-
-                                // Status & winner tags (wrap cleanly inside 248 dp card)
-                                @OptIn(ExperimentalLayoutApi::class)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    VerificationBadge(item.user.estadoVerificacion)
-                                    if (isBestRate) {
-                                        MetaTagPill(
-                                            text = "Mejor precio",
-                                            containerColor = MiProfeLime.copy(alpha = 0.35f),
-                                            contentColor = MiProfeInk
-                                        )
-                                    }
-                                }
-
-                                HorizontalDivider(color = MiProfeBorder.copy(alpha = 0.7f))
-
-                                CompareMetricRow(
-                                    label = "Sesión",
-                                    value = formatCopShort(item.tarifaEfectivaCop),
-                                    highlight = isBestRate
-                                )
-                                CompareMetricRow(
-                                    label = "Mensual",
-                                    value = formatCopShort(item.profile.tarifas.paqueteMensualCop)
-                                )
-                                CompareMetricRow(
-                                    label = "Valoración",
-                                    value = item.profile.ratingLabel,
-                                    leadingIcon = Icons.Default.Star,
-                                    highlight = isBestRating
-                                )
-                                CompareMetricRow(
-                                    label = "Experiencia",
-                                    value = "${item.profile.anosExperiencia} años"
-                                )
-                                CompareMetricRow(
-                                    label = "Distancia",
-                                    value = if (showDistance) "${"%.1f".format(item.distanciaKm)} km" else "No aplica",
-                                    highlight = showDistance && isClosest
-                                )
-                                CompareMetricRow(
-                                    label = "Horario match",
-                                    value = if (item.coincideHorario) "Compatible" else "Parcial",
-                                    highlight = item.coincideHorario
-                                )
-
-                                HorizontalDivider(color = MiProfeBorder.copy(alpha = 0.7f))
-
-                                Column(
-                                    modifier = Modifier.heightIn(min = 58.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        "Título principal",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MiProfeTextMuted
-                                    )
-                                    Text(
-                                        text = item.profile.estudios.firstOrNull()?.titulo ?: "Certificado",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MiProfeInk,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                MiProfePrimaryButton(
-                                    text = "Contactar",
-                                    height = 42.dp,
-                                    onClick = { onContact(item) },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                val days = profile.horariosDisponibles.map { it.dia.uppercase() }.distinct()
+                if (days.isNotEmpty()) {
+                    val free = compared.map { item -> matchingDays(item.profile, profile) }
+                    CompareRow(
+                        "Tu horario",
+                        free.map {
+                            when (it.size) {
+                                0 -> "Ninguno"
+                                days.size -> if (days.size == 1) dayName(it[0]) else "Todos tus días"
+                                1 -> "Solo ${dayName(it[0]).lowercase()}"
+                                else -> "${it.size} de ${days.size} días"
                             }
-                        }
+                        },
+                        best(free.map { it.size.toDouble().takeIf { n -> n > 0 } })
+                    )
+                }
+                CompareRow("Valoración", compared.map { it.profile.ratingLabel },
+                    best(compared.map { it.profile.valoracionPromedio.takeIf { _ -> it.profile.totalResenas > 0 } }))
+                CompareRow("Experiencia", compared.map { "${it.profile.anosExperiencia} años" },
+                    best(compared.map { it.profile.anosExperiencia.toDouble() }))
+                if (showDistance) {
+                    CompareRow("Distancia", compared.map { "%.1f km".format(it.distanciaKm) },
+                        best(compared.map { -it.distanciaKm }))
+                }
+                CompareRow(
+                    "Título principal",
+                    compared.map { it.profile.estudios.firstOrNull()?.titulo?.takeIf(String::isNotBlank) ?: "Sin título cargado" },
+                    emptySet()
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    compared.forEach { item ->
+                        MiProfeSecondaryButton(
+                            text = "Contactar",
+                            horizontalPadding = 4.dp,
+                            onClick = { onContact(item) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                if (compared.size < MAX_COMPARED) {
+                    TextButton(onClick = { goTo(StudentTab.EXPLORADOR) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Añadir un tercero desde Explorar", color = MiProfeInk)
                     }
                 }
             }
@@ -247,43 +199,83 @@ internal fun LazyListScope.compareTab(
     }
 }
 
+/** Las columnas que ganan la fila; ninguna si todas empatan. */
+private fun best(scores: List<Double?>): Set<Int> {
+    val top = scores.filterNotNull().maxOrNull() ?: return emptySet()
+    val winners = scores.indices.filter { scores[it] == top }.toSet()
+    return if (winners.size == scores.size) emptySet() else winners
+}
+
+private fun matchingDays(coach: CoachProfile, profile: StudentProfile): List<String> =
+    profile.horariosDisponibles.filter { mine ->
+        coach.disponibilidadHoraria.any { it.dia.equals(mine.dia, true) && mine.franja in it.franjas }
+    }.map { it.dia.uppercase() }.distinct()
+
+private fun dayName(day: String) = when (day) {
+    "LUN" -> "Lunes"
+    "MAR" -> "Martes"
+    "MIE" -> "Miércoles"
+    "JUE" -> "Jueves"
+    "VIE" -> "Viernes"
+    "SAB" -> "Sábado"
+    else -> "Domingo"
+}
 
 @Composable
-private fun CompareMetricRow(
-    label: String,
-    value: String,
-    leadingIcon: ImageVector? = null,
-    highlight: Boolean = false
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MiProfeTextMuted
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+private fun CompareHeading(title: String, subtitle: String) {
+    Column {
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = MiProfeInk)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MiProfeTextMuted)
+    }
+}
+
+@Composable
+private fun ComparedFace(user: User, onRemove: () -> Unit) {
+    Box {
+        Box(Modifier.padding(horizontal = 10.dp)) { HeadCircle(publicAvatar(user), 62.dp) }
+        Surface(
+            onClick = onRemove,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MiProfeBorder),
+            modifier = Modifier.align(Alignment.TopEnd).size(28.dp)
         ) {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = if (highlight) MiProfeLimeText else MiProfeTextMuted,
-                    modifier = Modifier.size(13.dp)
-                )
-            }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MiProfeMono),
-                fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (highlight) MiProfeLimeText else MiProfeInk,
-                maxLines = 1
+            Icon(
+                Icons.Default.Close,
+                contentDescription = "Quitar a ${user.nombre}",
+                tint = MiProfeInk,
+                modifier = Modifier.padding(6.dp)
             )
+        }
+    }
+}
+
+/** Una fila compartida: lo mejor va con color y con letra más gruesa. */
+@Composable
+private fun CompareRow(label: String, values: List<String>, winners: Set<Int>) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MiProfeTextMuted)
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            values.forEachIndexed { i, value ->
+                val wins = i in winners
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(if (wins) MiProfeSuccessBg else MaterialTheme.colorScheme.background, RoundedCornerShape(9.dp))
+                        .padding(horizontal = 2.dp, vertical = 6.dp)
+                        .semantics { if (wins) stateDescription = "Lo mejor de la fila" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (wins) FontWeight.Bold else FontWeight.Medium,
+                        color = if (wins) MiProfeSuccessFg else MiProfeInk,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
         }
     }
 }

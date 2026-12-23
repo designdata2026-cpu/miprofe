@@ -88,12 +88,8 @@ fun SuggestionsScreen(
             )
         }
         suggested.matches.forEach { match ->
-            SectionCard(
-                title = match.user.nombre,
-                subtitle = listOf(match.user.ubicacionBase.barrio, "${formatCopShort(match.rateCop)} por sesión")
-                    .filter { it.isNotBlank() }.joinToString(" · ")
-            ) {
-                MatchReason(match)
+            PersonRow(match.user, match.reason) {
+                Text(formatCopShort(match.rateCop), style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
             }
         }
         MiProfePrimaryButton(
@@ -152,6 +148,7 @@ internal fun PublishRequestSheet(
     studentUser: User,
     profile: StudentProfile,
     onPublish: PublishRequest,
+    editing: OpenRequest? = null,
     onDismiss: () -> Unit
 ) {
     MiProfeSheet(onDismissRequest = onDismiss) { close ->
@@ -176,7 +173,8 @@ internal fun PublishRequestSheet(
                 onPublish = { o, e, z, h, b, m, d ->
                     onPublish(o, e, z, h, b, m, d)
                     close { onDismiss() }
-                }
+                },
+                editing = editing
             )
         }
     }

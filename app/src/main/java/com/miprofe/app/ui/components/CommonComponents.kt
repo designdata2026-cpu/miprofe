@@ -309,9 +309,9 @@ fun MiProfePrimaryButton(
             defaultElevation = 0.dp,
             pressedElevation = 0.dp
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         modifier = modifier
-            .height(height)
+            .heightIn(min = height)
             .pressScale(interactionSource)
     ) {
         AnimatedContent(
@@ -340,8 +340,9 @@ fun MiProfePrimaryButton(
                         text = text,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -360,7 +361,8 @@ fun MiProfeSecondaryButton(
     enabled: Boolean = true,
     selected: Boolean = false,
     icon: ImageVector? = null,
-    height: Dp = 48.dp
+    height: Dp = 48.dp,
+    horizontalPadding: Dp = 14.dp
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     OutlinedButton(
@@ -376,9 +378,9 @@ fun MiProfeSecondaryButton(
             containerColor = if (selected) MiProfeRaised else Color.Transparent,
             contentColor = MiProfeInk
         ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+        contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
         modifier = modifier
-            .height(height)
+            .heightIn(min = height)
             .pressScale(interactionSource)
     ) {
         if (icon != null) {
@@ -389,8 +391,9 @@ fun MiProfeSecondaryButton(
             text = text,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
         )
     }
 }

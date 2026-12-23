@@ -3,50 +3,65 @@ package com.miprofe.app.ui.screens.student
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.miprofe.app.data.repository.MiProfeUiState
 import com.miprofe.app.domain.catalog.GymCatalogs
+import com.miprofe.app.domain.matching.Suggestions
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.components.*
-import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeInk
-import com.miprofe.app.ui.theme.MiProfeMono
-import com.miprofe.app.ui.theme.MiProfeSuccessBg
-import com.miprofe.app.ui.theme.MiProfeSuccessFg
+import com.miprofe.app.ui.theme.MiProfeLime
+import com.miprofe.app.ui.theme.MiProfeOnLime
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 
-@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.boardTab(
+    state: MiProfeUiState,
     studentUser: User,
+    profile: StudentProfile,
+    coachPairs: List<Pair<User, CoachProfile>>,
     myOpenRequests: List<OpenRequest>,
-    onNewRequest: () -> Unit
+    goTo: (StudentTab) -> Unit,
+    onNewRequest: () -> Unit,
+    onEdit: (OpenRequest) -> Unit,
+    onClose: (OpenRequest) -> Unit,
+    onContact: (CoachSearchResult) -> Unit
 ) {
+    val open = myOpenRequests.filter { it.estado == OpenRequestStatus.ABIERTA }
+    val closed = myOpenRequests - open.toSet()
+
     item {
-        SectionHeader(
-            title = "Mis solicitudes publicadas",
-            count = myOpenRequests.size,
-            trailing = {
-                MiProfeSecondaryButton(
-                    text = "Nueva solicitud",
-                    icon = Icons.Default.Campaign,
-                    height = 38.dp,
-                    onClick = { onNewRequest() }
-                )
-            }
-        )
+        Column {
+            Text(
+                when (open.size) {
+                    0 -> "Tablón"
+                    1 -> "Tu aviso está abierto"
+                    else -> "Tus avisos están abiertos"
+                },
+                style = MaterialTheme.typography.headlineSmall,
+                color = MiProfeInk
+            )
+            Text(
+                if (open.isEmpty()) "Aquí publicas lo que buscas" else "Los profes de tu zona lo ven y te escriben",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MiProfeTextMuted
+            )
+        }
     }
     if (myOpenRequests.isEmpty()) {
         item {
@@ -54,78 +69,135 @@ internal fun LazyListScope.boardTab(
                 avatar = studentUser.avatar,
                 stance = Stance.CADERA,
                 speech = "Cuéntame qué buscas y los profes te escriben",
-                actionLabel = "Nueva solicitud",
+                actionLabel = "Publicar un aviso",
                 onAction = onNewRequest
             )
         }
-    } else {
-        items(myOpenRequests, key = { it.id }) { req ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MiProfeBorder)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
+        return
+    }
+
+    items(open, key = { it.id }) { req ->
+        NoticeCard(req, own = req.alumnoId == studentUser.id, onEdit = { onEdit(req) }, onClose = { onClose(req) })
+    }
+
+    val openIds = open.map { it.id }.toSet()
+    val answers = state.proposals.filter { it.receptorId == studentUser.id && it.solicitudOrigenId in openIds }
+    if (answers.isNotEmpty()) {
+        item {
+            Column {
+                BoardHeading("Ya te respondieron")
+                answers.forEach { answer ->
+                    val coach = state.users.firstOrNull { it.id == answer.emisorId } ?: return@forEach
+                    val status = if (answer.estado == ProposalStatus.PENDIENTE) "espera tu respuesta"
+                    else answer.estado.label.lowercase()
+                    PersonRow(
+                        coach,
+                        "Propone ${formatCopShort(answer.ofertaTarifaCop)}, $status",
+                        onClick = { goTo(StudentTab.BANDEJA) }
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = GymCatalogs.objetivoLabel(req.objetivo),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MiProfeInk
-                            )
-                            Text(
-                                text = GymCatalogs.especialidadLabel(req.especialidad),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MiProfeTextMuted
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = formatCopShort(req.presupuestoCop),
-                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = MiProfeMono),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MiProfeInk
-                            )
-                            MetaTagPill(
-                                text = req.estado.label,
-                                containerColor = if (req.estado == OpenRequestStatus.ABIERTA) {
-                                    MiProfeSuccessBg
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                },
-                                contentColor = if (req.estado == OpenRequestStatus.ABIERTA) {
-                                    MiProfeSuccessFg
-                                } else {
-                                    MiProfeTextMuted
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MiProfeTextMuted)
+                    }
+                }
+            }
+        }
+    }
+
+    if (open.isNotEmpty()) {
+        val answered = answers.map { it.emisorId }.toSet()
+        val fits = Suggestions.suggest(coachPairs, studentUser, profile, state.health).matches
+            .filter { it.user.id !in answered }.take(3)
+        if (fits.isNotEmpty()) {
+            item {
+                Column {
+                    BoardHeading("También encajan")
+                    fits.forEach { match ->
+                        PersonRow(match.user, match.reason) {
+                            MiProfeSecondaryButton(
+                                text = "Escribirle",
+                                height = 40.dp,
+                                onClick = {
+                                    onContact(coachResult(match.user, match.profile, studentUser, profile, profile.modalidadPreferida))
                                 }
                             )
                         }
                     }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        MetaTagPill(req.zona, icon = Icons.Default.LocationOn)
-                        MetaTagPill(req.horario, icon = Icons.Default.AccessTime)
-                        MetaTagPill(req.modalidad.label)
-                    }
+                }
+            }
+        }
+    }
+
+    if (closed.isNotEmpty()) {
+        item {
+            Column {
+                BoardHeading("Avisos cerrados")
+                closed.forEach {
                     Text(
-                        text = req.descripcion,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MiProfeTextMuted
+                        "${GymCatalogs.objetivoLabel(it.objetivo)} · ${it.zona}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MiProfeTextMuted,
+                        modifier = Modifier.padding(vertical = 4.dp)
                     )
+                }
+            }
+        }
+    }
+
+    item {
+        MiProfePrimaryButton(
+            text = "Publicar otro aviso",
+            icon = Icons.Default.Add,
+            onClick = onNewRequest,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun BoardHeading(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MiProfeInk)
+}
+
+/** El aviso como lo leen los profes, completo y en un bloque de color. */
+@Composable
+private fun NoticeCard(req: OpenRequest, own: Boolean, onEdit: () -> Unit, onClose: () -> Unit) {
+    Surface(color = MiProfeLime, contentColor = MiProfeOnLime, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Busco profe para ${GymCatalogs.objetivoLabel(req.objetivo).lowercase()}",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(req.descripcion, style = MaterialTheme.typography.bodyMedium)
+            listOf(
+                Icons.Default.LocationOn to listOf(req.zona, req.modalidad.label.lowercase()).filter { it.isNotBlank() }.joinToString(", "),
+                Icons.Default.AccessTime to req.horario,
+                Icons.Default.Check to "Hasta ${formatCopShort(req.presupuestoCop)} por sesión",
+                Icons.Default.FitnessCenter to GymCatalogs.especialidadLabel(req.especialidad)
+            ).forEach { (icon, text) ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(text, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (own) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiProfePrimaryButton(
+                        text = "Editar",
+                        containerColor = MiProfeOnLime,
+                        contentColor = MiProfeLime,
+                        onClick = onEdit,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = onClose,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MiProfeOnLime),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MiProfeOnLime),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) {
+                        Text("Cerrar aviso", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                    }
                 }
             }
         }
@@ -133,6 +205,7 @@ internal fun LazyListScope.boardTab(
 }
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun OpenRequestPublisher(
     defaultObjetivo: String,
@@ -143,114 +216,65 @@ internal fun OpenRequestPublisher(
     defaultModality: TrainingModality?,
     objetivos: List<CatalogItem>,
     especialidades: List<CatalogItem>,
-    onPublish: (String, String, String, String, Int, TrainingModality, String) -> Unit
+    onPublish: (String, String, String, String, Int, TrainingModality, String) -> Unit,
+    editing: OpenRequest? = null
 ) {
-    var objetivo by remember { mutableStateOf(defaultObjetivo) }
+    var objetivo by remember { mutableStateOf(editing?.objetivo ?: defaultObjetivo) }
     var especialidad by remember { mutableStateOf(
-        especialidades.firstOrNull { it.key == defaultEspecialidad }?.key ?: especialidades.firstOrNull()?.key.orEmpty()
+        especialidades.firstOrNull { it.key == (editing?.especialidad ?: defaultEspecialidad) }?.key ?: especialidades.firstOrNull()?.key.orEmpty()
     ) }
-    var zona by remember { mutableStateOf(defaultZona) }
-    var horario by remember { mutableStateOf(defaultHorario) }
-    var presupuestoText by remember { mutableStateOf(defaultBudget?.toString().orEmpty()) }
-    var modalidad by remember { mutableStateOf(defaultModality ?: TrainingModality.PRESENCIAL) }
-    var descripcion by remember { mutableStateOf("") }
+    var zona by remember { mutableStateOf(editing?.zona ?: defaultZona) }
+    var horario by remember { mutableStateOf(editing?.horario ?: defaultHorario) }
+    var presupuestoText by remember { mutableStateOf((editing?.presupuestoCop ?: defaultBudget)?.toString().orEmpty()) }
+    var modalidad by remember { mutableStateOf(editing?.modalidad ?: defaultModality ?: TrainingModality.PRESENCIAL) }
+    var descripcion by remember { mutableStateOf(editing?.descripcion.orEmpty()) }
 
-    SectionCard(
-        title = "Publicar solicitud abierta",
-        subtitle = "Recibe propuestas directas de coaches en tu zona",
-        showHeaderDivider = true
-    ) {
-        MiProfeAlertBanner(
-            severity = AlertSeverity.INFO,
-            message = "Tu teléfono y correo permanecen ocultos hasta que aceptes una oferta"
-        )
-
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "1. Objetivo y especialidad",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
+            if (editing == null) "Tu aviso" else "Editar aviso",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
             color = MiProfeInk
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(objetivos) { obj ->
-                FilterChip(
-                    selected = objetivo == obj.key,
-                    onClick = { objetivo = obj.key },
-                    label = { Text(obj.label) }
-                )
-            }
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(especialidades) { esp ->
-                FilterChip(
-                    selected = especialidad == esp.key,
-                    onClick = { especialidad = esp.key },
-                    label = { Text(esp.label) }
-                )
-            }
-        }
-
-        HorizontalDivider(color = MiProfeBorder.copy(alpha = 0.6f))
-
         Text(
-            "2. Zona y modalidad",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MiProfeInk
+            "Tu teléfono y correo permanecen ocultos hasta que aceptes una oferta",
+            style = MaterialTheme.typography.bodySmall,
+            color = MiProfeTextMuted
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(GymCatalogs.zonasValleAburra) { z ->
-                FilterChip(
-                    selected = zona == z.nombre,
-                    onClick = { zona = z.nombre },
-                    label = { Text(z.nombre) }
-                )
-            }
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(TrainingModality.entries) { m ->
-                FilterChip(
-                    selected = modalidad == m,
-                    onClick = { modalidad = m },
-                    label = { Text(m.label) }
-                )
-            }
-        }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(
-                value = horario,
-                onValueChange = { horario = it },
-                label = { Text("Horario") },
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1.2f),
-                singleLine = true
-            )
-            OutlinedTextField(
-                value = presupuestoText,
-                onValueChange = { presupuestoText = it.filter(Char::isDigit) },
-                label = { Text("Presupuesto COP") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f),
-                singleLine = true
-            )
-        }
+        ChoiceGroup("¿Qué quieres lograr?", objetivos, { it.label }, { objetivo == it.key }) { objetivo = it.key }
+        ChoiceGroup("Especialidad", especialidades, { it.label }, { especialidad == it.key }) { especialidad = it.key }
+        ChoiceGroup("Zona", GymCatalogs.zonasValleAburra, { it.nombre }, { zona == it.nombre }) { zona = it.nombre }
+        ChoiceGroup("Modalidad", TrainingModality.entries, { it.label }, { modalidad == it }) { modalidad = it }
 
+        OutlinedTextField(
+            value = horario,
+            onValueChange = { horario = it },
+            label = { Text("¿Cuándo puedes?") },
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = presupuestoText,
+            onValueChange = { presupuestoText = it.filter(Char::isDigit) },
+            label = { Text("Hasta cuánto por sesión (COP)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
         OutlinedTextField(
             value = descripcion,
             onValueChange = { descripcion = it },
-            label = { Text("Cuéntanos brevemente tu meta en gimnasio") },
+            label = { Text("Cuéntanos tu meta") },
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth(),
             minLines = 2
         )
 
         MiProfePrimaryButton(
-            text = "Publicar solicitud",
-            icon = Icons.Default.Campaign,
+            text = if (editing == null) "Publicar aviso" else "Guardar cambios",
             enabled = objetivo.isNotBlank() && horario.isNotBlank() && (presupuestoText.toIntOrNull() ?: 0) > 0,
-            height = 48.dp,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 onPublish(
@@ -262,8 +286,26 @@ internal fun OpenRequestPublisher(
                     modalidad,
                     descripcion.ifBlank { "Busco coach de gimnasio" + if (zona.isBlank()) "" else " en $zona" }
                 )
-                descripcion = ""
             }
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> ChoiceGroup(
+    title: String,
+    options: List<T>,
+    label: (T) -> String,
+    selected: (T) -> Boolean,
+    onSelect: (T) -> Unit
+) {
+    Column {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            options.forEach { option ->
+                FilterChip(selected = selected(option), onClick = { onSelect(option) }, label = { Text(label(option)) })
+            }
+        }
     }
 }

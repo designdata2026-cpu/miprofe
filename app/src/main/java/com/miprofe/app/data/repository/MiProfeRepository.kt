@@ -517,6 +517,24 @@ class MiProfeRepository(
         scope.launch { persistOpenRequestToFirestore(req) }
     }
 
+    fun updateOpenRequest(request: OpenRequest) = saveOwnRequest(request, "Aviso actualizado")
+
+    fun closeOpenRequest(requestId: String) {
+        val request = _uiState.value.openRequests.firstOrNull { it.id == requestId } ?: return
+        saveOwnRequest(request.copy(estado = OpenRequestStatus.CERRADA), "Aviso cerrado")
+    }
+
+    private fun saveOwnRequest(request: OpenRequest, message: String) {
+        if (request.alumnoId != _uiState.value.currentUser?.id) return
+        _uiState.update { state ->
+            state.copy(
+                openRequests = state.openRequests.map { if (it.id == request.id) request else it },
+                statusMessage = message
+            )
+        }
+        scope.launch { persistOpenRequestToFirestore(request) }
+    }
+
     fun sendConnectionProposal(
         receptorId: String,
         receptorNombre: String,
@@ -1285,7 +1303,7 @@ class MiProfeRepository(
 
     private suspend fun persistOpenRequestToFirestore(req: OpenRequest) = persist(
         Collections.OPEN_REQUESTS, req.id, FirestoreMappers.openRequestToMap(req),
-        "No se pudo publicar la solicitud. Revisa tu conexión e inténtalo de nuevo"
+        "No se pudo guardar el aviso. Revisa tu conexión e inténtalo de nuevo"
     )
 
     private suspend fun persistProposalToFirestore(prop: ConnectionProposal) = persist(
