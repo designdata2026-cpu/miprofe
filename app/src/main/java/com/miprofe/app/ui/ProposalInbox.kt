@@ -22,6 +22,11 @@ class ProposalInbox(private val repository: MiProfeRepository, private val scope
         private set
     var countered by mutableStateOf(false)
         private set
+    /** La que se va a terminar; [ended] avisa que el diálogo ya puede cerrarse. */
+    var ending by mutableStateOf<ConnectionProposal?>(null)
+        private set
+    var ended by mutableStateOf(false)
+        private set
     var saving by mutableStateOf(false)
         private set
     /** Por qué no se pudo lo último que se intentó en la hoja. */
@@ -44,6 +49,30 @@ class ProposalInbox(private val repository: MiProfeRepository, private val scope
         problem = null
         countered = false
         countering = proposal
+    }
+
+    fun askEnd(proposal: ConnectionProposal) {
+        commitReject()
+        problem = null
+        ended = false
+        ending = proposal
+    }
+
+    fun cancelEnd() {
+        ending = null
+    }
+
+    fun end() {
+        val proposal = ending ?: return
+        val me = repository.uiState.value.currentUser?.id ?: return
+        if (saving) return
+        saving = true
+        problem = null
+        scope.launch {
+            val ok = repository.endTraining(proposal.otherId(me))
+            saving = false
+            if (ok) ended = true else problem = ProposalResult.FALLO
+        }
     }
 
     fun cancelCounter() {

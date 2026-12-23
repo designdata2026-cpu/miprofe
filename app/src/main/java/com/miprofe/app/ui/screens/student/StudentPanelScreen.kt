@@ -5,6 +5,7 @@ import com.miprofe.app.ui.navigation.isOn
 import com.miprofe.app.ui.screens.ProposalFlows
 import com.miprofe.app.ui.screens.RejectStrip
 import com.miprofe.app.ui.screens.SendProposalDialog
+import com.miprofe.app.ui.screens.rememberNextSession
 import com.miprofe.app.ui.screens.proposalList
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -105,6 +106,8 @@ fun StudentPanelScreen(
         c
     }
 
+    val nextSession = rememberNextSession(myProposals, studentUser.id)
+
     PanelScaffold(
         navController = navController,
         tabs = listOf(
@@ -128,7 +131,7 @@ fun StudentPanelScreen(
         bottomStrip = { RejectStrip(inbox, studentUser.id, navController.isOn(StudentTab.BANDEJA)) }
     ) { tab ->
         when (tab) {
-            StudentTab.EXPLORADOR -> exploreTab(state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingProposals, navController::openTab, { filtersExpanded = true }, { proposalTargetCoach = it }, { publishSheetOpen = true })
+            StudentTab.EXPLORADOR -> exploreTab(nextSession, state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingProposals, navController::openTab, { filtersExpanded = true }, { proposalTargetCoach = it }, { publishSheetOpen = true })
 
             StudentTab.COMPARADOR -> compareTab(state, studentUser, profile, viewModel, coachPairs, navController::openTab, { proposalTargetCoach = it })
 

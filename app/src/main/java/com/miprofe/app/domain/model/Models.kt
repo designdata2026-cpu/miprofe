@@ -288,8 +288,16 @@ data class ConnectionProposal(
     val turnoDe: String = "",
     val contraofertaron: List<String> = emptyList(),
     val precioAnterior: Int? = null,
-    val horarioAnterior: String? = null
+    val horarioAnterior: String? = null,
+    /** Quien dijo "Ya no entrenamos" en una aceptada, y cuándo (segundos). */
+    val terminadaPor: String = "",
+    val terminadaEn: Long? = null
 ) {
+    val terminada: Boolean get() = terminadaPor.isNotEmpty()
+
+    /** Aceptada y vigente. */
+    val activa: Boolean get() = estado == ProposalStatus.ACEPTADA && !terminada
+
     val decideId: String get() = turnoDe.ifEmpty { receptorId }
 
     fun otherId(me: String): String = if (emisorId == me) receptorId else emisorId

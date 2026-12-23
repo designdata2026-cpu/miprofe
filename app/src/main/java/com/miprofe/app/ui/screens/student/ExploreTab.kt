@@ -38,7 +38,10 @@ import androidx.compose.ui.unit.dp
 import com.miprofe.app.data.repository.MiProfeUiState
 import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.matching.Suggestions
+import com.miprofe.app.domain.matching.Schedule
+import com.miprofe.app.domain.matching.Session
 import com.miprofe.app.domain.model.*
+import com.miprofe.app.ui.screens.NextSessionCard
 import com.miprofe.app.ui.StudentViewModel
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.theme.MiProfeBorder
@@ -51,6 +54,7 @@ import com.miprofe.app.ui.theme.MiProfeTextMuted
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.exploreTab(
+    nextSession: Session?,
     state: MiProfeUiState,
     studentUser: User,
     profile: StudentProfile,
@@ -96,6 +100,10 @@ internal fun LazyListScope.exploreTab(
         }
     }
 
+    nextSession?.let { session ->
+        item { NextSessionCard(state, studentUser, session) }
+    }
+
     pendingProposals.firstOrNull()?.let { proposal ->
         item {
             val sender = state.users.firstOrNull { it.id == proposal.otherId(studentUser.id) }
@@ -121,7 +129,7 @@ internal fun LazyListScope.exploreTab(
                         )
                         Text(
                             listOfNotNull(
-                                proposal.horarioPropuesto.takeIf { it.isNotBlank() },
+                                Schedule.show(proposal.horarioPropuesto).takeIf { it.isNotBlank() },
                                 if (others > 0) "y $others más por responder" else null
                             ).joinToString(" · ").ifEmpty { "Toca para responder" },
                             style = MaterialTheme.typography.bodySmall

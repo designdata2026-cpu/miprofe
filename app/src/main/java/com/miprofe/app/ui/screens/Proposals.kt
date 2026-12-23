@@ -1,6 +1,7 @@
 package com.miprofe.app.ui.screens
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
@@ -15,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -45,7 +45,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -60,6 +59,7 @@ import com.miprofe.app.data.repository.MiProfeUiState
 import com.miprofe.app.data.repository.ProposalResult
 import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.matching.MatchingEngine
+import com.miprofe.app.domain.matching.Schedule
 import com.miprofe.app.domain.matching.ScheduleFit
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.ProposalInbox
@@ -84,7 +84,7 @@ internal fun LazyListScope.proposalList(
     waiting: @Composable () -> Unit
 ) {
     val pending = proposals.filter { it.estado == ProposalStatus.PENDIENTE }
-    val accepted = proposals.filter { it.estado == ProposalStatus.ACEPTADA }
+    val accepted = proposals.filter { it.activa }
     val shown = when (inbox.filter) {
         0 -> pending
         1 -> accepted
@@ -221,14 +221,12 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
             var usual: Int? = null
             var rate: Int? = null
             if (coach != null) {
-                val modality = state.openRequests.firstOrNull { it.id == proposal.solicitudOrigenId }?.modalidad
-                    ?: student?.modalidadPreferida?.takeIf { it in coach.modalidades }
-                    ?: coach.modalidades.firstOrNull()
-                    ?: TrainingModality.PRESENCIAL
+                val modality = proposalModality(state, proposal, coach, student)
                 usual = MatchingEngine.effectiveRateCop(coach.copy(descuentoActivo = ActiveDiscount()), modality)
                 rate = MatchingEngine.effectiveRateCop(coach, modality)
             }
             val offer = proposal.ofertaTarifaCop
+            val oldPrice = proposal.precioAnterior?.takeIf { it != offer }
             val budget = student?.presupuestoMaxCop
             val priceNote = if (isCoach) {
                 listOfNotNull(
@@ -249,7 +247,6 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
                     else "${formatCopShort(offer - it)} por encima de tu tope"
                 }
             }
-            val oldPrice = proposal.precioAnterior?.takeIf { it != offer }
             Term(
                 label = when {
                     isCoach && !ownTerms -> "Te ofrece"
@@ -272,15 +269,20 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
                 val oldSchedule = proposal.horarioAnterior?.takeIf { it != proposal.horarioPropuesto }
                 Term(
                     "Horario",
-                    proposal.horarioPropuesto,
-                    note = listOfNotNull(oldSchedule?.let { "Antes $it" }, ScheduleFit.note(proposal.horarioPropuesto, marked))
-                        .joinToString(". ").takeIf { it.isNotEmpty() }
+                    Schedule.show(proposal.horarioPropuesto),
+                    note = listOfNotNull(oldSchedule?.let { "Antes ${Schedule.show(it)}" }, ScheduleFit.note(proposal.horarioPropuesto, marked))
+                        // "p. m." y el texto libre pueden traer ya su punto.
+                        .joinToString(". ").replace("..", ".").takeIf { it.isNotEmpty() }
                 )
             }
             if (proposal.descuentoOfrecido.isNotBlank()) {
                 Surface(color = MiProfeSuccessBg, contentColor = MiProfeSuccessFg, shape = RoundedCornerShape(8.dp)) {
                     Text(
-                        "Incluye: ${proposal.descuentoOfrecido}",
+                        // Con el precio cambiado, el descuento es el de la propuesta inicial. Tras dos
+                        // contraofertas solo queda el valor anterior, así que se trata igual.
+                        if (oldPrice != null || proposal.contraofertaron.size > 1) {
+                            "En la propuesta inicial: ${proposal.descuentoOfrecido}"
+                        } else "Incluye: ${proposal.descuentoOfrecido}",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -305,8 +307,13 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
                     }
                 }
             }
-            if (proposal.estado != ProposalStatus.RECHAZADA) {
-                Contact(other, unlocked = proposal.estado == ProposalStatus.ACEPTADA)
+            if (proposal.estado != ProposalStatus.RECHAZADA && !proposal.terminada) {
+                Contact(other, unlocked = proposal.activa)
+            }
+            if (proposal.activa) {
+                TextButton(onClick = { inbox.askEnd(proposal) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Ya no entrenamos", color = MiProfeTextMuted, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
@@ -340,6 +347,15 @@ private fun Term(label: String, value: String, struck: String? = null, note: Str
 private fun Steps(proposal: ConnectionProposal, me: String, firstName: String) {
     val status = proposal.estado
     val myTurn = proposal.decideId == me
+    if (proposal.terminada) {
+        val who = if (proposal.terminadaPor == me) "Terminaste este entrenamiento" else "$firstName terminó el entrenamiento"
+        Text(
+            listOfNotNull(who, proposal.terminadaEn?.let { sentOn(it) }).joinToString(" "),
+            style = MaterialTheme.typography.titleSmall,
+            color = MiProfeInk
+        )
+        return
+    }
     if (status == ProposalStatus.RECHAZADA) {
         Text(
             if (myTurn) "Rechazaste esta propuesta" else "$firstName no la aceptó",
@@ -395,10 +411,7 @@ private fun Contact(person: User?, unlocked: Boolean) {
     val context = LocalContext.current
     val phone = person?.telefonoContacto.orEmpty().trim()
     val email = person?.email.orEmpty().trim()
-    fun open(intent: Intent) {
-        runCatching { context.startActivity(intent) }
-            .onFailure { Toast.makeText(context, "No hay una app para abrirlo", Toast.LENGTH_SHORT).show() }
-    }
+    fun open(intent: Intent) = openOutside(context, intent)
     if (unlocked && phone.isEmpty() && email.isEmpty()) {
         Text("Cargando el contacto…", style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
         return
@@ -432,8 +445,25 @@ private fun Contact(person: User?, unlocked: Boolean) {
     }
 }
 
+internal fun openOutside(context: Context, intent: Intent) {
+    runCatching { context.startActivity(intent) }
+        .onFailure { Toast.makeText(context, "No hay una app para abrirlo", Toast.LENGTH_SHORT).show() }
+}
+
+/** La modalidad no viaja en la propuesta: sale de la solicitud, de lo que prefiere el alumno o del coach. */
+internal fun proposalModality(
+    state: MiProfeUiState,
+    proposal: ConnectionProposal,
+    coach: CoachProfile?,
+    student: StudentProfile?
+): TrainingModality =
+    state.openRequests.firstOrNull { it.id == proposal.solicitudOrigenId }?.modalidad
+        ?: student?.modalidadPreferida?.takeIf { coach == null || it in coach.modalidades }
+        ?: coach?.modalidades?.firstOrNull()
+        ?: TrainingModality.PRESENCIAL
+
 /** Un celular colombiano o un número con indicativo; si no, no hay WhatsApp. */
-private fun whatsAppNumber(phone: String): String? {
+internal fun whatsAppNumber(phone: String): String? {
     val digits = phone.filter(Char::isDigit)
     return when {
         digits.length == 10 && digits.startsWith("3") -> "57$digits"
@@ -482,7 +512,7 @@ internal fun ProposalFlows(state: MiProfeUiState, viewer: User, inbox: ProposalI
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    listOf(proposal.horarioPropuesto, "${formatCopShort(proposal.ofertaTarifaCop)} por sesión")
+                    listOf(Schedule.show(proposal.horarioPropuesto), "${formatCopShort(proposal.ofertaTarifaCop)} por sesión")
                         .filter { it.isNotBlank() }.joinToString("\n"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MiProfeTextMuted,
@@ -515,12 +545,41 @@ internal fun ProposalFlows(state: MiProfeUiState, viewer: User, inbox: ProposalI
         }
     }
     inbox.countering?.let { CounterSheet(state, viewer, it, inbox) }
+    inbox.ending?.let { proposal ->
+        val firstName = proposal.otherName(viewer.id).substringBefore(' ')
+        MiProfeDialog(onDismissRequest = inbox::cancelEnd) { close ->
+            LaunchedEffect(inbox.ended) { if (inbox.ended) close(inbox::cancelEnd) }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "¿Ya no entrenas ${if (isCoach) "a" else "con"} $firstName?",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiProfeInk
+                )
+                Text(
+                    "Se quita la próxima sesión y los dos dejan de ver el celular y el correo del otro.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MiProfeInk
+                )
+                if (inbox.problem != null) SheetError("No se pudo terminar: revisa tu conexión e inténtalo de nuevo.")
+                MiProfePrimaryButton(
+                    text = "Sí, ya no entrenamos",
+                    loading = inbox.saving,
+                    onClick = inbox::end,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(onClick = { close(inbox::cancelEnd) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Cancelar", color = MiProfeTextMuted)
+                }
+            }
+        }
+    }
     inbox.celebrating?.let { proposal ->
         val other = state.users.firstOrNull { it.id == proposal.otherId(viewer.id) }
         val firstName = proposal.otherName(viewer.id).substringBefore(' ')
         Celebration(
             title = "Listo, entrenas ${if (isCoach) "a" else "con"} $firstName",
-            subtitle = proposal.horarioPropuesto,
+            subtitle = Schedule.show(proposal.horarioPropuesto),
             me = viewer,
             other = other,
             origin = origin,
@@ -536,11 +595,16 @@ private fun CounterSheet(state: MiProfeUiState, viewer: User, proposal: Connecti
     val other = state.users.firstOrNull { it.id == otherId }
     val firstName = proposal.otherName(viewer.id).substringBefore(' ')
     var price by remember(proposal.id) { mutableStateOf(proposal.ofertaTarifaCop.toString()) }
-    var schedule by remember(proposal.id) { mutableStateOf(proposal.horarioPropuesto) }
+    // null mientras no se toque: el horario que había viaja igual, aunque sea texto libre.
+    var edited by remember(proposal.id) { mutableStateOf<List<ScheduleBlock>?>(null) }
     var attempts by remember(proposal.id) { mutableIntStateOf(0) }
     val amount = price.toIntOrNull() ?: 0
-    val unchanged = amount == proposal.ofertaTarifaCop && schedule.trim() == proposal.horarioPropuesto.trim()
-    val before = listOf(formatCopShort(proposal.ofertaTarifaCop), proposal.horarioPropuesto)
+    val written = edited?.write()
+    val sameHours = written == null || Schedule.parse(written)?.toSet() == Schedule.parse(proposal.horarioPropuesto)?.toSet()
+    val schedule = if (sameHours) proposal.horarioPropuesto else written.orEmpty()
+    val incomplete = edited?.complete() == false
+    val unchanged = amount == proposal.ofertaTarifaCop && sameHours
+    val before = listOf(formatCopShort(proposal.ofertaTarifaCop), Schedule.show(proposal.horarioPropuesto))
         .filter { it.isNotBlank() }.joinToString(", ")
 
     MiProfeSheet(onDismissRequest = inbox::cancelCounter) { close ->
@@ -554,20 +618,16 @@ private fun CounterSheet(state: MiProfeUiState, viewer: User, proposal: Connecti
                 color = MiProfeTextMuted,
                 textAlign = TextAlign.Center
             )
-            ErrorTextField(
+            PriceStepper(
                 value = price,
-                onValueChange = { price = it.filter(Char::isDigit) },
-                label = "Precio por sesión (COP)",
+                onChange = { price = it },
                 error = "Escribe un precio mayor a cero".takeIf { attempts > 0 && amount <= 0 },
-                attempt = attempts,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-            )
-            ErrorTextField(
-                value = schedule,
-                onValueChange = { schedule = it },
-                label = "Horario",
-                error = "Indica cuándo puedes entrenar".takeIf { attempts > 0 && schedule.isBlank() },
                 attempt = attempts
+            )
+            ScheduleEditor(
+                blocks = edited ?: scheduleBlocks(proposal.horarioPropuesto),
+                onChange = { edited = it },
+                error = "Elige al menos un día".takeIf { attempts > 0 && incomplete }
             )
             Text(
                 "Puedes proponer un cambio una sola vez. " +
@@ -588,7 +648,7 @@ private fun CounterSheet(state: MiProfeUiState, viewer: User, proposal: Connecti
                     text = "Enviar a $firstName",
                     loading = inbox.saving,
                     onClick = {
-                        if (amount > 0 && schedule.isNotBlank() && !unchanged) inbox.counter(amount, schedule.trim())
+                        if (amount > 0 && !incomplete && schedule.isNotBlank() && !unchanged) inbox.counter(amount, schedule)
                         else attempts++
                     },
                     modifier = Modifier.fillMaxWidth()

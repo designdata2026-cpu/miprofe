@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -608,6 +609,48 @@ class MiProfeRepository(
     suspend fun counterProposal(seen: ConnectionProposal, priceCop: Int, schedule: String): ProposalResult =
         scope.async { counter(seen, priceCop, schedule) }.await()
 
+    /**
+     * "Ya no entrenamos": cierra todas las aceptadas con esa persona y borra el vínculo, que es lo que
+     * abre el contacto. Solo devuelve true cuando el servidor lo confirma.
+     */
+    suspend fun endTraining(otherId: String): Boolean = scope.async { end(otherId) }.await()
+
+    private suspend fun end(otherId: String): Boolean {
+        val me = _uiState.value.currentUser ?: return false
+        val mine = _uiState.value.proposals.filter { it.activa && it.otherId(me.id) == otherId }
+        val first = mine.firstOrNull() ?: return true
+        val studentId = if (first.tipo == ProposalType.COACH_A_ALUMNO) first.receptorId else first.emisorId
+        val coachId = first.otherId(studentId)
+
+        val db = activeFirestore()
+        if (db != null) {
+            val result = runCatching {
+                db.runTransaction<Unit> { tx ->
+                    val open = mine.map { db.collection(Collections.PROPOSALS).document(it.id) }
+                        .filter { tx.get(it).getString("terminada_por") == null }
+                    open.forEach {
+                        tx.update(it, mapOf("terminada_por" to me.id, "terminada_en" to FieldValue.serverTimestamp()))
+                    }
+                    // Borrar un vínculo que no existe lo niegan las reglas.
+                    if (otherId in cache.linked) tx.delete(db.linkDoc(studentId, coachId))
+                }.await()
+            }
+            result.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusMessage = failText("No se pudo terminar. Todo sigue como estaba", err), statusIsError = true)
+                }
+                return false
+            }
+        }
+
+        val ids = mine.map { it.id }.toSet()
+        val now = System.currentTimeMillis() / 1000L
+        _uiState.update { s ->
+            s.copy(proposals = s.proposals.map { if (it.id in ids) it.copy(terminadaPor = me.id, terminadaEn = now) else it })
+        }
+        return true
+    }
+
     private fun answerable(proposalId: String): ConnectionProposal? {
         val state = _uiState.value
         val me = state.currentUser ?: return null
@@ -625,6 +668,7 @@ class MiProfeRepository(
         val original = state.proposals.firstOrNull { it.id == seen.id } ?: return ProposalResult.CAMBIO
         if (!original.sameTerms(seen) || original.decideId != me.id) return ProposalResult.CAMBIO
         // Si el servidor confirmó y la respuesta se perdió, reintentar no puede decir que sigue pendiente.
+        if (original.terminada) return ProposalResult.CAMBIO
         if (original.estado == ProposalStatus.ACEPTADA) return ProposalResult.OK
         if (original.estado != ProposalStatus.PENDIENTE) return ProposalResult.CAMBIO
         val studentId = if (original.tipo == ProposalType.COACH_A_ALUMNO) original.receptorId else original.emisorId
@@ -645,6 +689,7 @@ class MiProfeRepository(
                     val now = FirestoreMappers.proposalFrom(tx.get(doc))
                     // Nunca se acepta un precio u horario que no se vio.
                     if (now == null || !now.sameTerms(seen) || now.decideId != me.id) return@runTransaction false
+                    if (now.terminada) return@runTransaction false
                     if (now.estado == ProposalStatus.ACEPTADA) return@runTransaction true
                     if (now.estado != ProposalStatus.PENDIENTE) return@runTransaction false
                     // El vínculo, que es lo que abre el contacto, va en el mismo lote que la aceptación.
@@ -910,6 +955,11 @@ class MiProfeRepository(
                 Triple(ids, pending, !asStudent.metadata.isFromCache && !asCoach.metadata.isFromCache)
             }
             observe(uid, both) { (ids, pending, fromServer) ->
+                // Sin vínculo, el contacto que ya se había leído se olvida.
+                (cache.linked - ids).forEach {
+                    cache.otherContacts.remove(it)
+                    cache.linkAttempts.remove(it)
+                }
                 cache.linked = ids
                 cache.pendingLinks = pending
                 if (fromServer) cache.linksKnown = true
@@ -923,10 +973,16 @@ class MiProfeRepository(
                 coroutineScope {
                     ids.forEach { id ->
                         launch {
-                            observe(uid, db.privateDoc(id, Private.CONTACT).snapshotFlow()) { doc ->
-                                doc.data?.let { cache.otherContacts[id] = it }
-                                publishUsers(uid)
-                            }
+                            db.privateDoc(id, Private.CONTACT).snapshotFlow()
+                                // Si la otra persona terminó, el permiso se cae antes de saberlo: no es un fallo de red.
+                                .catch {
+                                    cache.otherContacts.remove(id)
+                                    publishUsers(uid)
+                                }
+                                .collect { doc ->
+                                    doc.data?.let { cache.otherContacts[id] = it }
+                                    publishUsers(uid)
+                                }
                         }
                     }
                 }
@@ -1127,13 +1183,16 @@ class MiProfeRepository(
         if (me.id != uid || me.rol != UserRole.ALUMNO) return
         val db = activeFirestore() ?: return
 
-        val accepted = state.proposals.filter {
+        val mine = state.proposals.filter {
             it.estado == ProposalStatus.ACEPTADA && (it.emisorId == uid || it.receptorId == uid)
         }
-        if (accepted.isEmpty()) return
+        val accepted = mine.filter { !it.terminada }
+        if (mine.isEmpty()) return
 
         val myProfile = state.studentProfiles[uid]
-        val needsFlag = myProfile != null && !myProfile.tieneCoachActivo
+        // Se enciende con una vigente y se apaga cuando se terminaron todas.
+        val hasCoach = accepted.isNotEmpty()
+        val needsFlag = myProfile != null && myProfile.tieneCoachActivo != hasCoach
         val requestsToClose = accepted.mapNotNull { it.solicitudOrigenId }.distinct().filter { reqId ->
             state.openRequests.any { it.id == reqId && it.alumnoId == uid && it.estado == OpenRequestStatus.ABIERTA }
         }
@@ -1143,7 +1202,7 @@ class MiProfeRepository(
             runCatching {
                 db.runBatch { batch ->
                     if (needsFlag) {
-                        batch.update(db.collection(Collections.STUDENT_PROFILES).document(uid), "tiene_coach_activo", true)
+                        batch.update(db.collection(Collections.STUDENT_PROFILES).document(uid), "tiene_coach_activo", hasCoach)
                     }
                     requestsToClose.forEach { reqId ->
                         batch.update(db.collection(Collections.OPEN_REQUESTS).document(reqId), "estado", OpenRequestStatus.CERRADA.key)
@@ -1159,7 +1218,7 @@ class MiProfeRepository(
         if (!cache.linksKnown || state.ageStatus != AgeStatus.OK) return
         val db = activeFirestore() ?: return
         state.proposals
-            .filter { it.estado == ProposalStatus.ACEPTADA && it.decideId == uid }
+            .filter { it.activa && it.decideId == uid }
             .forEach { p ->
                 val otherId = p.otherId(uid)
                 if (otherId in cache.linked || !cache.linkAttempts.add(otherId)) return@forEach

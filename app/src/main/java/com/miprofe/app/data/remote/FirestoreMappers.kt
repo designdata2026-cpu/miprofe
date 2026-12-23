@@ -510,7 +510,9 @@ object FirestoreMappers {
             turnoDe = doc.getString("turno_de").orEmpty(),
             contraofertaron = (doc.get("contraofertaron") as? List<*>)?.filterIsInstance<String>().orEmpty(),
             precioAnterior = doc.getLong("precio_anterior")?.toInt(),
-            horarioAnterior = doc.getString("horario_anterior")
+            horarioAnterior = doc.getString("horario_anterior"),
+            terminadaPor = doc.getString("terminada_por").orEmpty(),
+            terminadaEn = doc.getTimestamp("terminada_en")?.seconds
         )
     }
 }

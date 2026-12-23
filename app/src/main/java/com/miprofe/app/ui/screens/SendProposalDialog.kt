@@ -13,8 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.miprofe.app.domain.matching.Schedule
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.theme.MiProfeInk
@@ -42,11 +42,11 @@ fun SendProposalDialog(
     }
     var tarifaText by remember { mutableStateOf(defaultRate.toString()) }
     var descuento by remember { mutableStateOf(defaultDiscount) }
-    var horario by remember { mutableStateOf(defaultSchedule) }
+    var blocks by remember { mutableStateOf(newScheduleBlocks(defaultSchedule)) }
     var attempts by remember { mutableIntStateOf(0) }
     val tarifa = tarifaText.toIntOrNull() ?: 0
     val tarifaError = "Escribe una tarifa mayor a cero".takeIf { attempts > 0 && tarifa <= 0 }
-    val horarioError = "Indica cuándo puedes entrenar".takeIf { attempts > 0 && horario.isBlank() }
+    val horarioError = "Elige al menos un día".takeIf { attempts > 0 && !blocks.complete() }
 
     MiProfeDialog(onDismissRequest = onDismiss) { close ->
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -60,7 +60,7 @@ fun SendProposalDialog(
                 )
                 if (scheduleSummary.isNotBlank()) {
                     Text(
-                        "${if (isCoachSender) "Puede" else "Puedes"}: $scheduleSummary",
+                        "${if (isCoachSender) "Puede" else "Puedes"}: ${Schedule.show(scheduleSummary)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MiProfeTextMuted
                     )
@@ -86,22 +86,8 @@ fun SendProposalDialog(
                     icon = Icons.Default.Lock,
                     message = "Tu contacto se comparte solo si la otra persona acepta"
                 )
-                ErrorTextField(
-                    value = tarifaText,
-                    onValueChange = { tarifaText = it.filter(Char::isDigit) },
-                    label = "Tarifa por sesión (COP)",
-                    error = tarifaError,
-                    attempt = attempts,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next)
-                )
-                ErrorTextField(
-                    value = horario,
-                    onValueChange = { horario = it },
-                    label = "Horario propuesto",
-                    error = horarioError,
-                    attempt = attempts,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
-                )
+                PriceStepper(value = tarifaText, onChange = { tarifaText = it }, error = tarifaError, attempt = attempts)
+                ScheduleEditor(blocks = blocks, onChange = { blocks = it }, error = horarioError)
                 OutlinedTextField(
                     value = descuento,
                     onValueChange = { descuento = it },
@@ -125,8 +111,8 @@ fun SendProposalDialog(
             text = "Enviar propuesta",
             modifier = Modifier.fillMaxWidth(),
             onClick = {
-                if (tarifa > 0 && horario.isNotBlank()) {
-                    close { onConfirm(mensaje, tarifa, descuento, horario) }
+                if (tarifa > 0 && blocks.complete()) {
+                    close { onConfirm(mensaje, tarifa, descuento, blocks.write()) }
                 } else {
                     attempts++
                 }

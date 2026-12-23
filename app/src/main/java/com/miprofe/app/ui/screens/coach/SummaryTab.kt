@@ -17,10 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.miprofe.app.data.repository.MiProfeUiState
 import com.miprofe.app.domain.catalog.GymCatalogs
+import com.miprofe.app.domain.matching.Session
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.CoachViewModel
 import com.miprofe.app.ui.components.*
+import com.miprofe.app.ui.screens.NextSessionCard
 import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeLime
@@ -31,6 +34,8 @@ import com.miprofe.app.ui.theme.MiProfeTextMuted
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.summaryTab(
+    state: MiProfeUiState,
+    nextSession: Session?,
     coachUser: User,
     profile: CoachProfile,
     viewModel: CoachViewModel,
@@ -58,6 +63,10 @@ internal fun LazyListScope.summaryTab(
                 }
             )
         }
+    }
+
+    nextSession?.let { session ->
+        item { NextSessionCard(state, coachUser, session) }
     }
 
     if (coachUser.estadoVerificacion != VerificationStatus.VERIFICADO) {

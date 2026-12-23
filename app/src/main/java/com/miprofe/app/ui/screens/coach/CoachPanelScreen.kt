@@ -26,6 +26,7 @@ import com.miprofe.app.ui.navigation.isOn
 import com.miprofe.app.ui.screens.ProposalFlows
 import com.miprofe.app.ui.screens.RejectStrip
 import com.miprofe.app.ui.screens.SendProposalDialog
+import com.miprofe.app.ui.screens.rememberNextSession
 import com.miprofe.app.ui.screens.proposalList
 import com.miprofe.app.ui.screens.student.PersonRow
 
@@ -50,7 +51,7 @@ fun CoachPanelScreen(
         state.proposals.filter { it.id != rejectingId && (it.emisorId == coachUser.id || it.receptorId == coachUser.id) }
     }
     val activeStudentsCount = remember(myProposals) {
-        myProposals.count { it.estado == ProposalStatus.ACEPTADA }
+        myProposals.count { it.activa }
     }
     val pendingProposalsCount = remember(myProposals) {
         myProposals.count { it.awaits(coachUser.id) }
@@ -72,6 +73,8 @@ fun CoachPanelScreen(
         }
     }
 
+    val nextSession = rememberNextSession(myProposals, coachUser.id)
+
     PanelScaffold(
         navController = navController,
         tabs = listOf(
@@ -90,7 +93,7 @@ fun CoachPanelScreen(
         bottomStrip = { RejectStrip(inbox, coachUser.id, navController.isOn(CoachTab.PROPUESTAS)) }
     ) { tab ->
         when (tab) {
-            CoachTab.RESUMEN -> summaryTab(coachUser, profile, viewModel, suggestedStudents, matchingOpenRequests, activeStudentsCount, pendingProposalsCount, navController::openTab, { proposalTargetStudent = it })
+            CoachTab.RESUMEN -> summaryTab(state, nextSession, coachUser, profile, viewModel, suggestedStudents, matchingOpenRequests, activeStudentsCount, pendingProposalsCount, navController::openTab, { proposalTargetStudent = it })
 
             CoachTab.SOLICITUDES -> requestsTab(matchingOpenRequests, navController::openTab, { proposalTargetRequest = it })
 

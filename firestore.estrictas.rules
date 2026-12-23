@@ -32,7 +32,8 @@ service cloud.firestore {
     // Solo quien aceptó una propuesta crea el vínculo entre esos dos.
     function vinculoValido(id, d) {
       let p = getAfter(/databases/$(database)/documents/connection_proposals/$(d.propuesta_id)).data;
-      return id == d.alumno_id + '_' + d.coach_id && p.estado == 'aceptada' && request.auth.uid == turno(p)
+      return id == d.alumno_id + '_' + d.coach_id && p.estado == 'aceptada' && !('terminada_por' in p)
+        && request.auth.uid == turno(p)
         && ((p.tipo == 'alumno_a_coach' && p.emisor_id == d.alumno_id && p.receptor_id == d.coach_id)
           || (p.tipo == 'coach_a_alumno' && p.emisor_id == d.coach_id && p.receptor_id == d.alumno_id));
     }
@@ -107,6 +108,10 @@ service cloud.firestore {
       allow read: if isSignedIn()
         && (resource.data.alumno_id == request.auth.uid || resource.data.coach_id == request.auth.uid);
       allow create: if soyMayor() && vinculoValido(linkId, request.resource.data);
+      // "Ya no entrenamos": cualquiera de los dos, y solo si la propuesta que lo abrió terminó.
+      allow delete: if isSignedIn()
+        && (resource.data.alumno_id == request.auth.uid || resource.data.coach_id == request.auth.uid)
+        && 'terminada_por' in getAfter(/databases/$(database)/documents/connection_proposals/$(resource.data.propuesta_id)).data;
     }
 
     // El sello de título solo lo pone el admin.
@@ -170,6 +175,18 @@ service cloud.firestore {
         && (d.oferta_tarifa_cop != antes.oferta_tarifa_cop || d.horario_propuesto != antes.horario_propuesto);
     }
 
+    // Una sola vez, en una aceptada, por uno de los dos y sin tocar nada más.
+    function termina() {
+      let antes = resource.data;
+      let d = request.resource.data;
+      return antes.estado == 'aceptada'
+        && (request.auth.uid == antes.emisor_id || request.auth.uid == antes.receptor_id)
+        && !('terminada_por' in antes)
+        && d.diff(antes).affectedKeys().hasOnly(['terminada_por', 'terminada_en'])
+        && d.terminada_por == request.auth.uid
+        && d.terminada_en == request.time;
+    }
+
     match /connection_proposals/{proposalId} {
       // Solo emisor, receptor o admin pueden leer la propuesta.
       allow read: if isAdmin()
@@ -182,15 +199,15 @@ service cloud.firestore {
         && request.resource.data.estado == 'pendiente'
         && request.resource.data.get('turno_de', request.resource.data.receptor_id) == request.resource.data.receptor_id
         && request.resource.data.get('contraofertaron', []) == []
-        && !request.resource.data.keys().hasAny(['precio_anterior', 'horario_anterior']);
+        && !request.resource.data.keys().hasAny(['precio_anterior', 'horario_anterior', 'terminada_por', 'terminada_en']);
 
-      // Con la propuesta pendiente, solo quien tiene el turno: la responde o contraoferta.
+      // Pendiente: solo quien tiene el turno la responde o contraoferta. Aceptada: cualquiera de los dos la termina.
       allow update: if isAdmin() || (
         isSignedIn()
         && turno(resource.data) == request.auth.uid
         && resource.data.estado == 'pendiente'
         && (respondeSolo() || contraoferta())
-      );
+      ) || (isSignedIn() && termina());
 
       allow delete: if isAdmin();
     }

@@ -239,6 +239,31 @@ async function suite(file, strict) {
   await expect('otra propuesta vieja', true, commit(leo, [set(q3, offer(leo, eli, 'coach_a_alumno'))]));
   await expect('vieja: el receptor acepta', true, answer(eli, q3, 'aceptada'));
 
+  // ---- Ya no entrenamos ----
+  const end = (path, user, extra = {}) =>
+    ({ ...patch(path, { terminada_por: user.uid, ...extra }), updateTransforms: [{ fieldPath: 'terminada_en', setToServerValue: 'REQUEST_TIME' }] });
+  const eliMax = `vinculos/${eli.uid}_${nico.uid}`;
+  await create('no nace terminada', false, 'n4', { terminada_por: eva.uid });
+  await expect('con el entrenamiento vigente el vínculo no se borra', false, commit(eli, [remove(eliMax)]));
+  await expect('un tercero no termina', false, commit(sol, [end(q2, sol)]));
+  await expect('nadie termina a nombre del otro', false, commit(eli, [end(q2, nico)]));
+  await expect('terminar no toca el precio', false, commit(eli, [end(q2, eli, { oferta_tarifa_cop: 1 })]));
+  await expect('terminar no cambia el estado', false, commit(eli, [end(q2, eli, { estado: 'rechazada' })]));
+  await expect('la fecha la pone el servidor', false, commit(eli, [patch(q2, { terminada_por: eli.uid, terminada_en: 1 })]));
+  await create('propuesta pendiente para terminar', true, 'q4', {});
+  await expect('una pendiente no se termina', false, commit(eva, [end('connection_proposals/q4', eva)]));
+  await expect('un tercero no borra el vínculo al terminar', false, commit(sol, [end(q2, sol), remove(eliMax)]));
+  await expect('uno de los dos termina y borra el vínculo', true, commit(nico, [end(q2, nico), remove(eliMax)]));
+  await expect('terminada no se termina otra vez', false, commit(eli, [end(q2, eli)]));
+  await expect('terminada no recrea el vínculo', false, commit(eli, [link(eli, nico, 'q2')]));
+  await expect('sin vínculo ya no ve el contacto (alumno)', false, read(eli, `users/${nico.uid}/private/contacto`));
+  await expect('sin vínculo ya no ve el contacto (coach)', false, read(nico, `users/${eli.uid}/private/contacto`));
+  // Volver a empezar: otra propuesta aceptada abre el vínculo otra vez.
+  const q5 = 'connection_proposals/q5';
+  await expect('se puede volver a proponer', true, commit(eli, [set(q5, offer(eli, nico, 'alumno_a_coach'))]));
+  await expect('y volver a vincular', true, commit(nico, [patch(q5, { estado: 'aceptada' }), link(eli, nico, 'q5')]));
+  await expect('el vínculo nuevo no se borra por la terminada vieja', false, commit(eli, [remove(eliMax)]));
+
   const mine = `users/${ana.uid}`;
   await expect('ajeno no borra mi cuenta', false, commit(sol, [remove(mine)]));
   await expect('eliminar mi cuenta', true, commit(ana, [
