@@ -44,7 +44,9 @@ class StudentViewModel(private val repository: MiProfeRepository, userId: String
     var filterSpecialty by mutableStateOf<String?>(null)
     var minExpYears by mutableIntStateOf(0)
     var maxDistanceKm by mutableDoubleStateOf(15.0)
-    var inboxFilterIndex by mutableIntStateOf(0)
+    val inbox = ProposalInbox(repository, viewModelScope)
+
+    override fun onCleared() = inbox.commitReject()
 
     var comparedCoachIds by mutableStateOf(emptyList<String>())
         private set
@@ -53,7 +55,6 @@ class StudentViewModel(private val repository: MiProfeRepository, userId: String
     val updateOpenRequest = repository::updateOpenRequest
     val closeOpenRequest = repository::closeOpenRequest
     val sendProposal = repository::sendConnectionProposal
-    val respondToProposal = repository::respondToProposal
     val correctMyData = repository::correctMyData
     val removeMeasures = repository::removeMeasures
     val removeExactLocation = repository::removeExactLocation
@@ -94,11 +95,12 @@ class StudentViewModel(private val repository: MiProfeRepository, userId: String
 }
 
 class CoachViewModel(private val repository: MiProfeRepository) : ViewModel() {
-    var proposalsFilterIndex by mutableIntStateOf(0)
+    val inbox = ProposalInbox(repository, viewModelScope)
+
+    override fun onCleared() = inbox.commitReject()
 
     val updateProfile = repository::updateCoachProfile
     val sendProposal = repository::sendConnectionProposal
-    val respondToProposal = repository::respondToProposal
     val correctMyData = repository::correctMyData
     val removeMeasures = repository::removeMeasures
     val removeExactLocation = repository::removeExactLocation

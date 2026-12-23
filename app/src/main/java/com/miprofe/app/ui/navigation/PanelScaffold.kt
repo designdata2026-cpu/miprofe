@@ -60,12 +60,18 @@ fun NavHostController.openTab(tab: Enum<*>) {
     }
 }
 
+/** Si la pestaña visible es [tab]. */
+@Composable
+fun NavHostController.isOn(tab: Enum<*>): Boolean =
+    currentBackStackEntryAsState().value?.destination?.route == tab.name
+
 /** Barra superior, barra inferior y un destino de navegación por pestaña. */
 @Composable
 fun <T : Enum<T>> PanelScaffold(
     navController: NavHostController,
     tabs: List<PanelTab<T>>,
     topBar: @Composable () -> Unit,
+    bottomStrip: @Composable () -> Unit = {},
     content: LazyListScope.(T) -> Unit
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -83,6 +89,7 @@ fun <T : Enum<T>> PanelScaffold(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = topBar,
+        snackbarHost = bottomStrip,
         bottomBar = {
             Box {
             NavigationBar(containerColor = MiProfeCard, contentColor = MiProfeInk, tonalElevation = 0.dp) {

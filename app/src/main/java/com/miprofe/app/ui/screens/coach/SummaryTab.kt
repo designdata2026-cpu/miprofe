@@ -86,14 +86,14 @@ internal fun LazyListScope.summaryTab(
             AnimatedKpiCard(
                 label = "Activos",
                 targetValue = activeStudentsCount,
-                onClick = { viewModel.proposalsFilterIndex = 2; goTo(CoachTab.PROPUESTAS) },
+                onClick = { viewModel.inbox.filter = 1; goTo(CoachTab.PROPUESTAS) },
                 modifier = Modifier.weight(1f)
             )
             AnimatedKpiCard(
                 label = "Pendientes",
                 targetValue = pendingProposalsCount,
                 highlight = pendingProposalsCount > 0,
-                onClick = { viewModel.proposalsFilterIndex = 1; goTo(CoachTab.PROPUESTAS) },
+                onClick = { viewModel.inbox.filter = 0; goTo(CoachTab.PROPUESTAS) },
                 modifier = Modifier.weight(1f)
             )
             AnimatedKpiCard(

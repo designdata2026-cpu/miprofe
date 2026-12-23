@@ -18,6 +18,7 @@ import com.miprofe.app.data.remote.snapshotFlow
 import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.catalog.SeedData
 import com.miprofe.app.domain.model.*
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -570,89 +571,108 @@ class MiProfeRepository(
         scope.launch { persistProposalToFirestore(proposal) }
     }
 
-    /**
-     * Acepta o rechaza una propuesta recibida.
-     *
-     * En Firestore solo se tocan documentos que el usuario actual puede escribir:
-     * el estado de la propuesta, su propia solicitud y su propio perfil de alumno.
-     * Antes el batch escribía el perfil del alumno aunque aceptara el coach, las reglas
-     * lo negaban y se perdía todo el batch. Ahora, cuando acepta el coach, la app del
-     * alumno cierra su solicitud y marca su perfil al ver la propuesta aceptada
-     * (ver [reconcileAcceptedProposals]).
-     */
-    fun respondToProposal(proposalId: String, accept: Boolean) {
-        val state = _uiState.value
-        val me = state.currentUser ?: return
-        val original = state.proposals.firstOrNull { it.id == proposalId } ?: return
-        if (original.receptorId != me.id || original.estado != ProposalStatus.PENDIENTE) {
-            _uiState.update { it.copy(statusMessage = "Esta propuesta ya no se puede responder", statusIsError = true) }
-            return
+    fun rejectProposal(proposalId: String) {
+        val original = answerable(proposalId) ?: return
+        fun setLocal(proposal: ConnectionProposal) = _uiState.update { s ->
+            s.copy(proposals = s.proposals.map { if (it.id == proposalId) proposal else it })
         }
-
-        val newStatus = if (accept) ProposalStatus.ACEPTADA else ProposalStatus.RECHAZADA
-        val studentId = if (original.tipo == ProposalType.COACH_A_ALUMNO) original.receptorId else original.emisorId
-        val requestToClose = if (accept) {
-            original.solicitudOrigenId?.let { reqId ->
-                state.openRequests.firstOrNull { it.id == reqId && it.estado == OpenRequestStatus.ABIERTA }
-            }
-        } else null
-        val myRequestToClose = requestToClose?.takeIf { it.alumnoId == me.id }
-        val markMeAsStudentWithCoach = accept && studentId == me.id &&
-            state.studentProfiles[me.id]?.tieneCoachActivo == false
-
-        _uiState.update { s ->
-            s.copy(
-                proposals = s.proposals.map { if (it.id == proposalId) it.copy(estado = newStatus) else it },
-                openRequests = if (requestToClose != null) {
-                    s.openRequests.map { if (it.id == requestToClose.id) it.copy(estado = OpenRequestStatus.CERRADA) else it }
-                } else s.openRequests,
-                studentProfiles = if (accept) {
-                    s.studentProfiles[studentId]?.let { sp -> s.studentProfiles + (studentId to sp.copy(tieneCoachActivo = true)) }
-                        ?: s.studentProfiles
-                } else s.studentProfiles,
-                statusMessage = if (accept) "Propuesta aceptada. Datos de contacto desbloqueados." else "Propuesta rechazada."
-            )
-        }
-
+        setLocal(original.copy(estado = ProposalStatus.RECHAZADA))
         val db = activeFirestore() ?: return
-        val otherId = original.emisorId
-        val coachId = if (studentId == me.id) otherId else me.id
+        // La escritura queda encolada ya, aunque enseguida se cierre la sesión.
+        val write = db.collection(Collections.PROPOSALS).document(proposalId)
+            .update("estado", ProposalStatus.RECHAZADA.key)
         scope.launch {
-            val result = runCatching {
-                db.runBatch { batch ->
-                    // El vínculo, que es lo que abre el contacto, va en el mismo lote que la aceptación.
-                    if (accept && otherId !in cache.linked) {
-                        batch.set(db.linkDoc(studentId, coachId), linkData(studentId, coachId, original.id))
-                    }
-                    batch.update(
-                        db.collection(Collections.PROPOSALS).document(original.id),
-                        "estado", newStatus.key
-                    )
-                    myRequestToClose?.let { req ->
-                        batch.update(
-                            db.collection(Collections.OPEN_REQUESTS).document(req.id),
-                            "estado", OpenRequestStatus.CERRADA.key
-                        )
-                    }
-                    if (markMeAsStudentWithCoach) {
-                        batch.update(
-                            db.collection(Collections.STUDENT_PROFILES).document(me.id),
-                            "tiene_coach_activo", true
-                        )
-                    }
-                }.await()
-            }
-            result.onFailure { err ->
-                // El listener no vuelve a emitir por un cambio local que falló: revertir a mano.
-                _uiState.update { s ->
-                    s.copy(
-                        proposals = s.proposals.map { if (it.id == original.id) original else it },
-                        statusMessage = failText("No se pudieron guardar los cambios. Inténtalo de nuevo", err),
-                        statusIsError = true
-                    )
+            runCatching { write.await() }.onFailure { err ->
+                setLocal(original)
+                _uiState.update {
+                    it.copy(statusMessage = failText("No se pudo rechazar. La propuesta sigue pendiente", err), statusIsError = true)
                 }
             }
         }
+    }
+
+    /**
+     * Acepta una propuesta recibida y solo devuelve true cuando el servidor lo confirma.
+     * Va en una transacción: sin red falla en vez de quedar en cola y aplicarse después.
+     *
+     * Solo se tocan documentos que el usuario actual puede escribir: el estado de la propuesta,
+     * el vínculo, su propia solicitud y su propio perfil de alumno. Cuando acepta el coach, la app
+     * del alumno hace lo suyo al ver la propuesta aceptada (ver [reconcileAcceptedProposals]).
+     */
+    suspend fun acceptProposal(proposalId: String): Boolean = scope.async { accept(proposalId) }.await()
+
+    private fun answerable(proposalId: String): ConnectionProposal? {
+        val state = _uiState.value
+        val me = state.currentUser ?: return null
+        val original = state.proposals.firstOrNull { it.id == proposalId } ?: return null
+        if (original.receptorId != me.id || original.estado != ProposalStatus.PENDIENTE) {
+            _uiState.update { it.copy(statusMessage = "Esta propuesta ya no se puede responder", statusIsError = true) }
+            return null
+        }
+        return original
+    }
+
+    private suspend fun accept(proposalId: String): Boolean {
+        // Si el servidor confirmó y la respuesta se perdió, reintentar no puede decir que sigue pendiente.
+        val alreadyMine = _uiState.value.run {
+            proposals.any { it.id == proposalId && it.receptorId == currentUser?.id && it.estado == ProposalStatus.ACEPTADA }
+        }
+        if (alreadyMine) return true
+        val original = answerable(proposalId) ?: return false
+        val state = _uiState.value
+        val me = state.currentUser ?: return false
+        val studentId = if (original.tipo == ProposalType.COACH_A_ALUMNO) original.receptorId else original.emisorId
+        val otherId = original.emisorId
+        val coachId = if (studentId == me.id) otherId else me.id
+        val requestToClose = original.solicitudOrigenId?.let { reqId ->
+            state.openRequests.firstOrNull { it.id == reqId && it.estado == OpenRequestStatus.ABIERTA }
+        }
+        val myRequestToClose = requestToClose?.takeIf { it.alumnoId == me.id }
+        val markMeAsStudentWithCoach = studentId == me.id &&
+            state.studentProfiles[me.id]?.tieneCoachActivo == false
+
+        val db = activeFirestore()
+        if (db != null) {
+            val result = runCatching {
+                db.runTransaction { tx ->
+                    val proposal = db.collection(Collections.PROPOSALS).document(original.id)
+                    val estado = tx.get(proposal).getString("estado")
+                    if (estado == ProposalStatus.ACEPTADA.key) return@runTransaction true
+                    check(estado == ProposalStatus.PENDIENTE.key) { "Ya fue respondida" }
+                    // El vínculo, que es lo que abre el contacto, va en el mismo lote que la aceptación.
+                    if (otherId !in cache.linked) {
+                        tx.set(db.linkDoc(studentId, coachId), linkData(studentId, coachId, original.id))
+                    }
+                    tx.update(proposal, "estado", ProposalStatus.ACEPTADA.key)
+                    myRequestToClose?.let {
+                        tx.update(db.collection(Collections.OPEN_REQUESTS).document(it.id), "estado", OpenRequestStatus.CERRADA.key)
+                    }
+                    if (markMeAsStudentWithCoach) {
+                        tx.update(db.collection(Collections.STUDENT_PROFILES).document(me.id), "tiene_coach_activo", true)
+                    }
+                    true
+                }.await()
+            }
+            result.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusMessage = failText("No se pudo aceptar. La propuesta sigue pendiente", err), statusIsError = true)
+                }
+                return false
+            }
+        }
+
+        _uiState.update { s ->
+            s.copy(
+                proposals = s.proposals.map { if (it.id == proposalId) it.copy(estado = ProposalStatus.ACEPTADA) else it },
+                openRequests = if (requestToClose != null) {
+                    s.openRequests.map { if (it.id == requestToClose.id) it.copy(estado = OpenRequestStatus.CERRADA) else it }
+                } else s.openRequests,
+                studentProfiles = s.studentProfiles[studentId]
+                    ?.let { s.studentProfiles + (studentId to it.copy(tieneCoachActivo = true)) }
+                    ?: s.studentProfiles
+            )
+        }
+        return true
     }
 
     private fun requireAdmin(): Boolean {

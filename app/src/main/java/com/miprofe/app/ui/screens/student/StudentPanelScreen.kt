@@ -1,6 +1,11 @@
 package com.miprofe.app.ui.screens.student
 
+import com.miprofe.app.domain.matching.Suggestions
+import com.miprofe.app.ui.navigation.isOn
+import com.miprofe.app.ui.screens.ProposalFlows
+import com.miprofe.app.ui.screens.RejectStrip
 import com.miprofe.app.ui.screens.SendProposalDialog
+import com.miprofe.app.ui.screens.proposalList
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
@@ -49,7 +54,7 @@ fun StudentPanelScreen(
     val minExpYears = viewModel.minExpYears
     val maxDistanceKm = viewModel.maxDistanceKm
     val comparedCoachIds = viewModel.comparedCoachIds
-    val inboxFilterIndex = viewModel.inboxFilterIndex
+    val inbox = viewModel.inbox
 
     val coachPairs = remember(state.users, state.coachProfiles) {
         state.users.filter { it.rol == UserRole.COACH }.mapNotNull { u ->
@@ -79,24 +84,14 @@ fun StudentPanelScreen(
         )
     }
 
-    val myProposals = remember(state.proposals, studentUser.id) {
-        state.proposals.filter { it.emisorId == studentUser.id || it.receptorId == studentUser.id }
+    val rejectingId = inbox.rejecting?.id
+    val myProposals = remember(state.proposals, studentUser.id, rejectingId) {
+        state.proposals.filter { it.id != rejectingId && (it.emisorId == studentUser.id || it.receptorId == studentUser.id) }
     }
     val pendingProposals = remember(myProposals, studentUser.id) {
         myProposals.filter { it.receptorId == studentUser.id && it.estado == ProposalStatus.PENDIENTE }
             .sortedByDescending { it.fechaCreacion }
     }
-    val acceptedInboxCount = remember(myProposals) {
-        myProposals.count { it.estado == ProposalStatus.ACEPTADA }
-    }
-    val filteredProposals = remember(myProposals, inboxFilterIndex) {
-        when (inboxFilterIndex) {
-            1 -> myProposals.filter { it.estado == ProposalStatus.PENDIENTE }
-            2 -> myProposals.filter { it.estado == ProposalStatus.ACEPTADA }
-            else -> myProposals
-        }
-    }
-
     val myOpenRequests = remember(state.openRequests, studentUser.id) {
         state.openRequests.filter { it.alumnoId == studentUser.id }
     }
@@ -125,10 +120,11 @@ fun StudentPanelScreen(
                 MiProfeTopBar(
                     user = studentUser,
                     subtitle = studentUser.ubicacionBase.barrio.ifBlank { profile.ciudad },
-                    onSignOut = onSignOut
+                    onSignOut = { inbox.commitReject(); onSignOut() }
                 )
             }
-        }
+        },
+        bottomStrip = { RejectStrip(inbox, navController.isOn(StudentTab.BANDEJA)) }
     ) { tab ->
         when (tab) {
             StudentTab.EXPLORADOR -> exploreTab(state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingProposals, navController::openTab, { filtersExpanded = true }, { proposalTargetCoach = it }, { publishSheetOpen = true })
@@ -137,11 +133,46 @@ fun StudentPanelScreen(
 
             StudentTab.TABLON -> boardTab(state, studentUser, profile, coachPairs, myOpenRequests, navController::openTab, { publishSheetOpen = true }, { editingRequest = it }, { closingRequest = it }, { proposalTargetCoach = it })
 
-            StudentTab.BANDEJA -> inboxTab(state, studentUser, viewModel, myProposals, filteredProposals, acceptedInboxCount, navController::openTab)
+            StudentTab.BANDEJA -> proposalList(
+                state, studentUser, inbox, myProposals,
+                empty = {
+                    CharacterEmptyState(
+                        avatar = studentUser.avatar,
+                        stance = Stance.MANCUERNA,
+                        speech = "Todavía nadie escribe. Mientras tanto, caliento",
+                        actionLabel = "Explorar coaches",
+                        onAction = { navController.openTab(StudentTab.EXPLORADOR) }
+                    )
+                },
+                waiting = {
+                    val asked = myProposals.map { if (it.emisorId == studentUser.id) it.receptorId else it.emisorId }.toSet()
+                    val others = Suggestions.suggest(coachPairs, studentUser, profile, state.health).matches
+                        .filter { it.user.id !in asked }.take(2)
+                    if (others.isEmpty()) {
+                        MiProfeSecondaryButton(
+                            text = "Buscar otros coaches",
+                            onClick = { navController.openTab(StudentTab.EXPLORADOR) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        others.forEach { match ->
+                            PersonRow(match.user, match.reason) {
+                                MiProfeSecondaryButton(
+                                    text = "Ver",
+                                    height = 40.dp,
+                                    onClick = { navController.openTab(StudentTab.EXPLORADOR) }
+                                )
+                            }
+                        }
+                    }
+                }
+            )
 
             StudentTab.PERFIL -> profileTab(state, studentUser, profile, viewModel, onOpenAvatarSetup, onOpenStep)
         }
     }
+
+    ProposalFlows(state, studentUser, inbox)
 
     proposalTargetCoach?.let { coachRes ->
         SendProposalDialog(
