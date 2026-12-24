@@ -21,9 +21,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -33,6 +30,48 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.content.res.Configuration
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.tappableElement
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import com.miprofe.app.domain.model.AvatarStyle
+import com.miprofe.app.ui.components.AvatarStill
+import com.miprofe.app.ui.components.HeadCrop
+import com.miprofe.app.ui.theme.MiProfeBorder
+import com.miprofe.app.ui.theme.MiProfeRaised
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -70,13 +109,14 @@ object PanelIcons {
             .build()
 }
 
-/** Pestaña de un panel. [highlight] pinta el contador en lima para lo que espera respuesta. */
+/** Pestaña de un panel. */
 class PanelTab<T : Enum<T>>(
     val key: T,
     val label: String,
     val icon: ImageVector,
     val badge: Int = 0,
-    val highlight: Boolean = false
+    /** La cara propia, en lugar del ícono. */
+    val face: AvatarStyle? = null
 )
 
 /** Cambia de pestaña sin apilar destinos y conservando el scroll de cada una. */
@@ -93,12 +133,68 @@ fun NavHostController.openTab(tab: Enum<*>) {
 fun NavHostController.isOn(tab: Enum<*>): Boolean =
     currentBackStackEntryAsState().value?.destination?.route == tab.name
 
-/** Barra superior, barra inferior y un destino de navegación por pestaña. */
+/** Lo que los avisos deben dejar libre abajo: la barra visible y la franja. */
+var panelClearance by mutableStateOf(0.dp)
+    private set
+
+/** La barra se va al bajar y vuelve al subir un poco. Cuenta lo que la lista se movió, no el dedo. */
+internal class BarScroll(private val step: Float) {
+    var hidden by mutableStateOf(false)
+        private set
+    private var run = 0f
+
+    fun onScroll(moved: Float) {
+        if (moved * run < 0) run = 0f
+        run += moved
+        if (run < -step) hidden = true else if (run > step / 2) hidden = false
+    }
+
+    fun show() {
+        hidden = false
+        run = 0f
+    }
+
+    companion object {
+        fun selfCheck() {
+            val bar = BarScroll(10f)
+            bar.onScroll(0f)
+            bar.onScroll(-8f)
+            check(!bar.hidden)
+            bar.onScroll(-4f)
+            check(bar.hidden)
+            bar.onScroll(3f)
+            check(bar.hidden)
+            bar.onScroll(3f)
+            check(!bar.hidden)
+            bar.onScroll(-20f)
+            bar.show()
+            check(!bar.hidden)
+        }
+    }
+}
+
+/** Con TalkBack o teclado físico la barra no se mueve: hay que poder llegar a ella. */
+@Composable
+private fun rememberAssisted(): Boolean {
+    val context = LocalContext.current
+    val manager = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
+    var touchExploring by remember { mutableStateOf(manager.isTouchExplorationEnabled) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { touchExploring = it }
+        manager.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager.removeTouchExplorationStateChangeListener(listener) }
+    }
+    val config = LocalConfiguration.current
+    return touchExploring || (config.keyboard != Configuration.KEYBOARD_NOKEYS &&
+        config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO)
+}
+
+/** Barra superior, barra flotante y un destino de navegación por pestaña. */
 @Composable
 fun <T : Enum<T>> PanelScaffold(
     navController: NavHostController,
     tabs: List<PanelTab<T>>,
-    topBar: @Composable () -> Unit,
+    topBar: @Composable () -> Unit = {},
     bottomStrip: @Composable () -> Unit = {},
     content: LazyListScope.(T) -> Unit
 ) {
@@ -107,80 +203,77 @@ fun <T : Enum<T>> PanelScaffold(
     val currentContent by rememberUpdatedState(content)
     val keys = remember { tabs.map { it.key } }
     val reduceMotion = rememberReduceMotion()
-    // Todas las etiquetas encogen juntas hasta que la más larga cabe entera.
     val density = LocalDensity.current
-    var labelScale by remember(density.fontScale, density.density) { mutableFloatStateOf(1f) }
     // Hacia dónde queda la pestaña de destino: 1 a la derecha, -1 a la izquierda.
     fun side(from: String?, to: String?) =
         if (keys.indexOfFirst { it.name == to } >= keys.indexOfFirst { it.name == from }) 1 else -1
 
+    val barScroll = remember(density.density) { BarScroll(with(density) { 16.dp.toPx() }) }
+    val scrollWatcher = remember(barScroll) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                barScroll.onScroll(consumed.y)
+                return Offset.Zero
+            }
+        }
+    }
+    var barHeight by remember { mutableIntStateOf(0) }
+    var stripHeight by remember { mutableIntStateOf(0) }
+    val pinned = rememberAssisted() || stripHeight > 0
+    val keyboardOpen = WindowInsets.ime.getBottom(density) > 0
+    val hidden = keyboardOpen || (!pinned && barScroll.hidden)
+    val navigationInset = WindowInsets.navigationBars.getBottom(density)
+
+    LaunchedEffect(currentRoute, pinned) { barScroll.show() }
+    val clearance = with(density) {
+        (stripHeight + if (hidden) 0 else (barHeight - navigationInset).coerceAtLeast(0)).toDp()
+    }
+    SideEffect { panelClearance = clearance }
+    DisposableEffect(Unit) { onDispose { panelClearance = 0.dp } }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = topBar,
-        snackbarHost = bottomStrip,
+        snackbarHost = { Box(Modifier.onSizeChanged { stripHeight = it.height }) { bottomStrip() } },
         bottomBar = {
-            Box {
-            NavigationBar(containerColor = MiProfeCard, contentColor = MiProfeInk, tonalElevation = 0.dp) {
-                val navColors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MiProfeInk,
-                    selectedTextColor = MiProfeInk,
-                    indicatorColor = Color.Transparent,
-                    unselectedIconColor = MiProfeTextMuted,
-                    unselectedTextColor = MiProfeTextMuted
-                )
-                tabs.forEach { tab ->
-                    NavigationBarItem(
-                        selected = currentRoute == tab.key.name,
-                        onClick = { navController.openTab(tab.key) },
-                        icon = {
-                            BadgedBox(
-                                badge = {
-                                    if (tab.badge > 0) {
-                                        Badge(
-                                            containerColor = if (tab.highlight) MiProfeLime else MiProfeInk,
-                                            contentColor = if (tab.highlight) MiProfeOnLime else MiProfeOnInk
-                                        ) {
-                                            Text(
-                                                text = tab.badge.toString(),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MiProfeMono),
-                                                fontWeight = if (tab.highlight) FontWeight.ExtraBold else null
-                                            )
-                                        }
-                                    }
-                                }
-                            ) {
-                                Icon(tab.icon, null)
-                            }
-                        },
-                        label = {
-                            val style = MaterialTheme.typography.labelMedium
-                            Text(
-                                text = tab.label,
-                                style = style.copy(fontSize = style.fontSize * labelScale),
-                                maxLines = 1,
-                                softWrap = false,
-                                onTextLayout = { if (it.hasVisualOverflow && labelScale > 0.6f) labelScale -= 0.05f }
-                            )
-                        },
-                        colors = navColors
-                    )
-                }
-            }
-            TabIndicator(
-                selected = tabs.indexOfFirst { it.key.name == currentRoute }.coerceAtLeast(0),
-                count = tabs.size,
-                animate = !reduceMotion,
-                modifier = Modifier.matchParentSize()
+            Box(contentAlignment = Alignment.BottomCenter) {
+            // Con tres botones la lista no se lee detrás de ellos; con gestos no hay nada que tapar.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsBottomHeight(WindowInsets.tappableElement)
+                    .background(MaterialTheme.colorScheme.background)
+            )
+            FloatingBar(
+                tabs = tabs,
+                currentRoute = currentRoute,
+                hidden = hidden,
+                reduceMotion = reduceMotion,
+                onSelect = { navController.openTab(it) },
+                modifier = Modifier.onSizeChanged { barHeight = it.height }
             )
             }
         }
     ) { padding ->
+        val direction = LocalLayoutDirection.current
+        // La lista pasa por debajo de la barra: el hueco va al final de ella, no afuera.
+        val listPadding = PaddingValues(
+            start = 16.dp, top = 16.dp, end = 16.dp,
+            bottom = 16.dp + if (keyboardOpen) 0.dp else padding.calculateBottomPadding()
+        )
         NavHost(
             navController = navController,
             startDestination = keys.first().name,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(
+                    start = padding.calculateStartPadding(direction),
+                    top = padding.calculateTopPadding(),
+                    end = padding.calculateEndPadding(direction)
+                )
+                // Con el teclado, la lista termina encima de él y el campo queda a la vista.
+                .imePadding()
+                .nestedScroll(scrollWatcher),
             enterTransition = {
                 if (reduceMotion) fadeIn(tween(150)) else {
                     val d = side(initialState.destination.route, targetState.destination.route)
@@ -199,9 +292,15 @@ fun <T : Enum<T>> PanelScaffold(
             keys.forEach { key ->
                 composable(key.name) {
                     val tabContent = currentContent
+                    val listState = rememberLazyListState()
+                    // Arriba del todo, o sin nada que mover, la barra está.
+                    LaunchedEffect(listState, barScroll) {
+                        snapshotFlow { listState.canScrollBackward }.collect { if (!it) barScroll.show() }
+                    }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
+                        state = listState,
+                        contentPadding = listPadding,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         tabContent(key)
@@ -212,7 +311,114 @@ fun <T : Enum<T>> PanelScaffold(
     }
 }
 
-/** Raya lima sobre la pestaña activa: al cambiar, se estira por el camino y vuelve a su ancho. */
+/** La barra que flota: margen, borde fino y sombra; una marca lima corre hasta la pestaña abierta. */
+@Composable
+private fun <T : Enum<T>> FloatingBar(
+    tabs: List<PanelTab<T>>,
+    currentRoute: String,
+    hidden: Boolean,
+    reduceMotion: Boolean,
+    onSelect: (T) -> Unit,
+    modifier: Modifier
+) {
+    // Todas las etiquetas encogen juntas hasta que la más larga cabe entera.
+    val density = LocalDensity.current
+    var labelScale by remember(density.fontScale, density.density) { mutableFloatStateOf(1f) }
+    val away by animateFloatAsState(
+        if (hidden) 1f else 0f,
+        tween(if (reduceMotion) 150 else 220, easing = EmilEaseOut),
+        label = "bar"
+    )
+    Box(
+        modifier
+            .graphicsLayer {
+                if (reduceMotion) {
+                    alpha = 1f - away
+                    // Ya invisible, se aparta para no recibir toques.
+                    translationY = if (away == 1f) size.height * 1.2f else 0f
+                } else {
+                    translationY = away * size.height * 1.2f
+                }
+            }
+            .navigationBarsPadding()
+            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MiProfeCard,
+            border = BorderStroke(1.dp, MiProfeBorder),
+            shadowElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 7.dp, bottom = 8.dp)) {
+                TabIndicator(
+                    selected = tabs.indexOfFirst { it.key.name == currentRoute }.coerceAtLeast(0),
+                    count = tabs.size,
+                    animate = !reduceMotion,
+                    modifier = Modifier.matchParentSize()
+                )
+                Row(Modifier.fillMaxWidth().selectableGroup()) {
+                    tabs.forEach { tab ->
+                        val selected = currentRoute == tab.key.name
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .selectable(selected = selected, role = Role.Tab) { onSelect(tab.key) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) {
+                                BadgedBox(
+                                    badge = {
+                                        if (tab.badge > 0) {
+                                            // El aro del color de la barra separa el contador de la marca.
+                                            Box(Modifier.background(MiProfeCard, CircleShape).padding(2.dp)) {
+                                                Badge(containerColor = MiProfeInk, contentColor = MiProfeOnInk) {
+                                                    Text(
+                                                        text = tab.badge.toString(),
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MiProfeMono)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    if (tab.face != null) {
+                                        AvatarStill(
+                                            tab.face,
+                                            HeadCrop,
+                                            Modifier
+                                                .size(30.dp)
+                                                .clip(CircleShape)
+                                                .background(if (selected) Color.Transparent else MiProfeRaised)
+                                        )
+                                    } else {
+                                        Icon(tab.icon, null, tint = if (selected) MiProfeOnLime else MiProfeTextMuted)
+                                    }
+                                }
+                            }
+                            val style = MaterialTheme.typography.labelMedium
+                            Text(
+                                text = tab.label,
+                                style = style.copy(fontSize = style.fontSize * labelScale),
+                                color = if (selected) MiProfeInk else MiProfeTextMuted,
+                                fontWeight = if (selected) FontWeight.SemiBold else null,
+                                maxLines = 1,
+                                softWrap = false,
+                                // El aire entre etiquetas vecinas.
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                                onTextLayout = { if (it.hasVisualOverflow && labelScale > 0.6f) labelScale -= 0.05f }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Marca lima tras el ícono activo: al cambiar, se estira por el camino y recupera su forma. */
 @Composable
 private fun TabIndicator(selected: Int, count: Int, animate: Boolean, modifier: Modifier) {
     var from by remember { mutableFloatStateOf(selected.toFloat()) }
@@ -230,25 +436,18 @@ private fun TabIndicator(selected: Int, count: Int, animate: Boolean, modifier: 
 
     val lime = MiProfeLime
     Canvas(modifier) {
-        // Los ítems de NavigationBar van repartidos con 8 dp entre ellos.
-        val gap = 8.dp.toPx()
-        val item = (size.width - gap * (count - 1)) / count
+        val item = size.width / count
         val p = progress.value
-        val center = (from + (to - from) * p) * (item + gap) + item / 2f
-        val stretch = if (p < 0.45f) p / 0.45f else (1f - p) / 0.55f
-        val width = (34 + 28 * stretch.coerceIn(0f, 1f)).dp.toPx()
-        val radius = CornerRadius(4.dp.toPx())
-        drawPath(
-            Path().apply {
-                addRoundRect(
-                    RoundRect(
-                        Rect(center - width / 2f, 0f, center + width / 2f, 4.dp.toPx()),
-                        bottomLeft = radius,
-                        bottomRight = radius
-                    )
-                )
-            },
-            lime
+        val center = (from + (to - from) * p + 0.5f) * item
+        val stretch = (if (p < 0.45f) p / 0.45f else (1f - p) / 0.55f).coerceIn(0f, 1f)
+        val width = (56 * (1f + 0.35f * stretch)).dp.toPx()
+        val height = (32 * (1f - 0.2f * stretch)).dp.toPx()
+        // Centrada en el ícono, que ocupa los primeros 30 dp.
+        drawRoundRect(
+            color = lime,
+            topLeft = Offset(center - width / 2f, 15.dp.toPx() - height / 2f),
+            size = Size(width, height),
+            cornerRadius = CornerRadius(height / 2f)
         )
     }
 }

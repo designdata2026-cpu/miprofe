@@ -102,7 +102,7 @@ data class GeoLocation(
     val longitud: Double = -75.5678,
     val barrio: String = "El Poblado",
     val ciudad: String = "Medellín"
-)
+) : java.io.Serializable
 
 data class User(
     val id: String = "",
@@ -149,7 +149,7 @@ data class AvatarStyle(
     val inferiorColor: String = "negro",
     val tenis: String = "negro",
     val extras: List<String> = emptyList()
-) {
+) : java.io.Serializable {
     /** Poner o quitar un extra; los que chocan se reemplazan. */
     fun toggleExtra(extra: String): AvatarStyle {
         if (extra in extras) return copy(extras = extras - extra)
@@ -208,7 +208,7 @@ data class SetupAnswers(
     val modalidad: TrainingModality,
     val presupuestoCop: Int,
     val horarios: Set<Pair<String, String>>
-)
+) : java.io.Serializable
 
 data class SetupProgress(
     val paso: Int = 0,

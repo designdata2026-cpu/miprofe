@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.components
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.miprofe.app.ui.theme.MiProfeMono
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -974,7 +975,7 @@ fun ScheduleMatrixPicker(
     onToggleSlot: (String, String) -> Unit,
     showWarning: Boolean = false
 ) {
-    var activeDay by remember { mutableStateOf(GymCatalogs.diasSemana.first()) }
+    var activeDay by rememberSaveable { mutableStateOf(GymCatalogs.diasSemana.first()) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

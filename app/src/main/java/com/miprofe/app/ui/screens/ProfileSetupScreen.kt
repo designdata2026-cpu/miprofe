@@ -112,20 +112,20 @@ fun ProfileSetupScreen(
     // Si se cerró a medias, se retoma lo guardado; al editar un perfil ya completo, lo actual.
     val saved = progress?.takeIf { !user.perfilCompletado }
     val answers = saved?.respuestas
-    var fotoUri by remember(user.id) { mutableStateOf(answers?.fotoPerfilUri ?: user.fotoPerfilUri) }
-    var pesoKg by remember(user.id) { mutableStateOf(if (answers != null) answers.pesoKg else user.pesoKg) }
-    var estaturaCm by remember(user.id) { mutableStateOf(if (answers != null) answers.estaturaCm else user.estaturaCm) }
-    var generoCuerpo by remember(user.id) { mutableStateOf(answers?.generoCuerpo ?: user.generoCuerpo) }
-    var avatar by remember(user.id) { mutableStateOf(if (answers != null) answers.avatar else user.avatar) }
-    var figuraFija by remember(user.id) { mutableStateOf(answers?.figuraFija ?: user.figuraFija) }
-    var ubicacion by remember(user.id) { mutableStateOf(answers?.ubicacion ?: user.ubicacionBase) }
-    var objetivo by remember(user.id) { mutableStateOf(answers?.objetivo ?: initialObjetivo) }
-    var especialidades by remember(user.id) {
+    var fotoUri by rememberSaveable(user.id) { mutableStateOf(answers?.fotoPerfilUri ?: user.fotoPerfilUri) }
+    var pesoKg by rememberSaveable(user.id) { mutableStateOf(if (answers != null) answers.pesoKg else user.pesoKg) }
+    var estaturaCm by rememberSaveable(user.id) { mutableStateOf(if (answers != null) answers.estaturaCm else user.estaturaCm) }
+    var generoCuerpo by rememberSaveable(user.id) { mutableStateOf(answers?.generoCuerpo ?: user.generoCuerpo) }
+    var avatar by rememberSaveable(user.id) { mutableStateOf(if (answers != null) answers.avatar else user.avatar) }
+    var figuraFija by rememberSaveable(user.id) { mutableStateOf(answers?.figuraFija ?: user.figuraFija) }
+    var ubicacion by rememberSaveable(user.id) { mutableStateOf(answers?.ubicacion ?: user.ubicacionBase) }
+    var objetivo by rememberSaveable(user.id) { mutableStateOf(answers?.objetivo ?: initialObjetivo) }
+    var especialidades by rememberSaveable(user.id) {
         mutableStateOf((answers?.especialidades ?: initialEspecialidades).toSet().ifEmpty { setOf("hipertrofia") })
     }
-    var modalidad by remember(user.id) { mutableStateOf(answers?.modalidad ?: initialModalidad) }
-    var moneyText by remember(user.id) { mutableStateOf((answers?.presupuestoCop ?: initialPresupuestoOTarifa).toString()) }
-    var horarios by remember(user.id) {
+    var modalidad by rememberSaveable(user.id) { mutableStateOf(answers?.modalidad ?: initialModalidad) }
+    var moneyText by rememberSaveable(user.id) { mutableStateOf((answers?.presupuestoCop ?: initialPresupuestoOTarifa).toString()) }
+    var horarios by rememberSaveable(user.id) {
         mutableStateOf(
             answers?.horarios ?: initialHorarios.ifEmpty { setOf("LUN" to "17:00-21:00", "MIE" to "17:00-21:00") }
         )
@@ -149,7 +149,7 @@ fun ProfileSetupScreen(
         }
     }
 
-    var saveAttempted by remember { mutableStateOf(false) }
+    var saveAttempted by rememberSaveable { mutableStateOf(false) }
     val canSave = especialidades.isNotEmpty() && horarios.isNotEmpty() && ubicacion.barrio.isNotBlank()
     val stepValid = when (step) {
         1 -> especialidades.isNotEmpty()
@@ -177,9 +177,9 @@ fun ProfileSetupScreen(
         if (!user.perfilCompletado) onProgress(next, currentAnswers())
     }
 
-    // Al editar un perfil ya completo, salir con cambios avisa.
-    val before = remember(user.id) { currentAnswers() }
-    var asking by remember { mutableStateOf(false) }
+    // Al editar un perfil ya completo, salir con cambios avisa. Lo original también sobrevive al giro.
+    val before = rememberSaveable(user.id) { currentAnswers() }
+    var asking by rememberSaveable { mutableStateOf(false) }
     val cancel = { if (currentAnswers() != before) asking = true else onCancel?.invoke() ?: Unit }
     BackHandler(enabled = step > 0 || onCancel != null) { if (step > 0) goTo(step - 1) else cancel() }
     if (asking) DiscardDialog(onStay = { asking = false }, onLeave = { asking = false; onCancel?.invoke() })

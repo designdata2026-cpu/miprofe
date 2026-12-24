@@ -67,7 +67,7 @@ fun AdminPanelScreen(
         navController = navController,
         tabs = listOf(
             PanelTab(AdminTab.METRICAS, "Métricas", PanelIcons.Metricas),
-            PanelTab(AdminTab.VERIFICACION, "Verificación", PanelIcons.Verificar, badge = pendingCoachesCount, highlight = true),
+            PanelTab(AdminTab.VERIFICACION, "Verificación", PanelIcons.Verificar, badge = pendingCoachesCount),
             PanelTab(AdminTab.CATALOGOS, "Gobernanza", PanelIcons.Catalogos)
         ),
         topBar = {

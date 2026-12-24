@@ -1,5 +1,7 @@
 package com.miprofe.app
 
+import com.miprofe.app.ui.navigation.panelClearance
+import androidx.compose.animation.core.animateDpAsState
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -235,6 +237,8 @@ class MainActivity : ComponentActivity() {
                         SplashScreen(partsDone = partsDone)
                     }
 
+                    // Los avisos quedan sobre la barra, esté o no a la vista.
+                    val toastBottom by animateDpAsState(maxOf(20.dp, panelClearance + 8.dp), label = "toast")
                     MiProfeToastHost(
                         hostState = snackbarHostState,
                         isError = snackbarIsError,
@@ -242,7 +246,7 @@ class MainActivity : ComponentActivity() {
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
                             .padding(
-                                bottom = if (state.currentUser?.perfilCompletado == true && !editingBodyProfile && editingStep == null) 88.dp else 20.dp,
+                                bottom = toastBottom,
                                 start = 16.dp,
                                 end = 16.dp
                             )

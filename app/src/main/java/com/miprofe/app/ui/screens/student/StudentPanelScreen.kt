@@ -21,7 +21,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.miprofe.app.data.repository.MiProfeUiState
 import com.miprofe.app.domain.matching.MatchingEngine
@@ -121,20 +120,9 @@ fun StudentPanelScreen(
             PanelTab(StudentTab.EXPLORADOR, "Explorar", PanelIcons.Explorar),
             PanelTab(StudentTab.COMPARADOR, "Comparar", PanelIcons.Comparar, badge = comparedCoachIds.size),
             PanelTab(StudentTab.TABLON, "Tablón", PanelIcons.Megafono),
-            PanelTab(StudentTab.BANDEJA, "Bandeja", PanelIcons.Bandeja, badge = pendingProposals.size, highlight = true),
-            PanelTab(StudentTab.PERFIL, "Perfil", PanelIcons.Perfil)
+            PanelTab(StudentTab.BANDEJA, "Bandeja", PanelIcons.Bandeja, badge = pendingProposals.size),
+            PanelTab(StudentTab.PERFIL, "Perfil", PanelIcons.Perfil, face = ownAvatar(studentUser))
         ),
-        topBar = {
-            // Explorar, Comparar y Tablón llevan su propio encabezado.
-            val route = navController.currentBackStackEntryAsState().value?.destination?.route
-            if (route == StudentTab.BANDEJA.name) {
-                MiProfeTopBar(
-                    user = studentUser,
-                    subtitle = studentUser.ubicacionBase.barrio.ifBlank { profile.ciudad },
-                    onSignOut = { inbox.commitReject(); onSignOut() }
-                )
-            }
-        },
         bottomStrip = { RejectStrip(inbox, studentUser.id, navController.isOn(StudentTab.BANDEJA)) }
     ) { tab ->
         when (tab) {

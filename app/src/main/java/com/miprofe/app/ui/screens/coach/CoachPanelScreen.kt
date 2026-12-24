@@ -81,19 +81,9 @@ fun CoachPanelScreen(
         tabs = listOf(
             PanelTab(CoachTab.RESUMEN, "Resumen", PanelIcons.Resumen),
             PanelTab(CoachTab.SOLICITUDES, "Solicitudes", PanelIcons.Megafono, badge = matchingOpenRequests.size),
-            PanelTab(CoachTab.PROPUESTAS, "Propuestas", PanelIcons.Bandeja, badge = pendingProposalsCount, highlight = true),
-            PanelTab(CoachTab.PERFIL, "Perfil", PanelIcons.Perfil)
+            PanelTab(CoachTab.PROPUESTAS, "Propuestas", PanelIcons.Bandeja, badge = pendingProposalsCount),
+            PanelTab(CoachTab.PERFIL, "Perfil", PanelIcons.Perfil, face = ownAvatar(coachUser))
         ),
-        topBar = {
-            // Perfil lleva su propio encabezado.
-            if (!navController.isOn(CoachTab.PERFIL)) {
-                MiProfeTopBar(
-                    user = coachUser,
-                    subtitle = coachUser.ubicacionBase.barrio,
-                    onSignOut = { inbox.commitReject(); onSignOut() }
-                )
-            }
-        },
         bottomStrip = { RejectStrip(inbox, coachUser.id, navController.isOn(CoachTab.PROPUESTAS)) }
     ) { tab ->
         when (tab) {
