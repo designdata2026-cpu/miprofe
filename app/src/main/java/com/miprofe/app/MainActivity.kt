@@ -159,7 +159,8 @@ class MainActivity : ComponentActivity() {
                                     intro = "Necesitamos confirmar tu año de nacimiento, porque MiProfe es para mayores de 18. Solo lo ves tú.",
                                     onAdult = { viewModel.confirmAge(it) },
                                     onUnderage = { viewModel.declareUnderage() },
-                                    onSignOut = viewModel::signOut
+                                    onSignOut = viewModel::signOut,
+                                    figure = ownAvatar(user)
                                 )
                             } else if (shown.ageStatus == AgeStatus.UNDERAGE) {
                                 UnderageScreen(onDelete = viewModel::deleteAccount)
@@ -194,7 +195,7 @@ class MainActivity : ComponentActivity() {
                                     onProgress = { step, answers -> viewModel.saveSetupProgress(step, answers) },
                                     onSaveAndContinue = { viewModel.saveProfileSetup(user.id, it) },
                                     onCancel = if (user.perfilCompletado) viewModel::closeBodyProfileEditor else null,
-                                    cancelLabel = if (viewModel.offeringAvatar) "Saltar" else "Cancelar",
+                                    offering = viewModel.offeringAvatar,
                                     coaches = shown.coachProfiles.values.filter { it.userId != user.id }
                                 )
                             } else if (user.rol == UserRole.ALUMNO && suggesting) {

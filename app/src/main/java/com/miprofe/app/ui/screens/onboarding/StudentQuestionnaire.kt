@@ -422,7 +422,10 @@ fun StudentQuestionnaireScreen(
 
             StudentQuestions.HORARIOS -> {
                 Note("Días y franjas")
-                SlotsEditor(pairs) { chosen -> slots = ArrayList(chosen.map { "${it.first}|${it.second}" }) }
+                // El editor recuerda lo marcado: si el perfil llega después, se arma de nuevo.
+                key(savedSlots) {
+                    SlotsEditor(pairs) { chosen -> slots = ArrayList(chosen.map { "${it.first}|${it.second}" }) }
+                }
                 if (pairs.isNotEmpty()) {
                     Text(slotsSentence(pairs), style = MaterialTheme.typography.bodyMedium, color = MiProfeInk)
                 }

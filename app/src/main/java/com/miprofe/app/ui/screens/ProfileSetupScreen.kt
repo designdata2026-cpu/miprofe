@@ -24,15 +24,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAPhoto
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,7 +71,6 @@ import com.miprofe.app.ui.theme.MiProfeCard
 import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeMono
 import com.miprofe.app.ui.theme.MiProfeRaised
-import com.miprofe.app.ui.theme.MiProfeSurface
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 import kotlin.math.roundToInt
 
@@ -105,7 +101,8 @@ fun ProfileSetupScreen(
     // El alumno edita aquí solo foto, medidas y personaje.
     bodyOnly: Boolean = false,
     onCancel: (() -> Unit)? = null,
-    cancelLabel: String = "Cancelar",
+    /** Recién terminado el cuestionario: se puede dejar para después y la foto ya se pidió. */
+    offering: Boolean = false,
     /** Los demás coaches, para decir lo que se cobra en la zona. */
     coaches: Collection<CoachProfile> = emptyList()
 ) {
@@ -132,7 +129,6 @@ fun ProfileSetupScreen(
         )
     }
     var step by rememberSaveable { mutableIntStateOf(saved?.paso?.coerceIn(0, CoachTitles.lastIndex) ?: 0) }
-    val scroll = rememberScrollState()
     val focusManager = LocalFocusManager.current
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -176,9 +172,9 @@ fun ProfileSetupScreen(
     if (asking) DiscardDialog(onStay = { asking = false }, onLeave = { asking = false; onCancel?.invoke() })
 
     val shown = shownAvatar(avatar, generoCuerpo, user.id)
-    val body: @Composable (Boolean) -> Unit = { stage ->
+    val body: @Composable (Boolean) -> Unit = { withPhoto ->
         BodyStep(
-            stage = stage,
+            withPhoto = withPhoto,
             nombre = user.nombre,
             pesoKg = pesoKg,
             estaturaCm = estaturaCm,
@@ -204,50 +200,42 @@ fun ProfileSetupScreen(
         )
     }
 
+    /** El personaje que responde a los controles. */
+    val live: @Composable (Modifier) -> Unit = { modifier ->
+        DynamicGymAvatar(
+            pesoKg = pesoKg,
+            estaturaCm = estaturaCm,
+            edad = user.edad,
+            generoCuerpo = generoCuerpo,
+            avatar = shown,
+            figuraFija = figuraFija,
+            objetivo = objetivo,
+            fotoPerfilUri = "",
+            modifier = modifier,
+            bare = true
+        )
+    }
+
     if (bodyOnly) {
         BackHandler(enabled = onCancel != null) { cancel() }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MiProfeSurface)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(scroll)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Tu perfil",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MiProfeInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "Cuerpo: mueve los controles y mira cómo cambia tu personaje",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MiProfeTextMuted
-                )
-            }
-            body(true)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (onCancel != null) {
-                    MiProfeSecondaryButton(text = cancelLabel, onClick = cancel, height = 50.dp, modifier = Modifier.weight(1f))
-                }
-                MiProfePrimaryButton(
-                    text = "Guardar",
-                    icon = Icons.Default.Check,
-                    height = 50.dp,
-                    modifier = Modifier.weight(1.4f),
-                    onClick = {
-                        focusManager.clearFocus()
-                        onSaveAndContinue(currentAnswers())
-                    }
-                )
-            }
-        }
+        LimeStatusBar()
+        StepScreen(
+            step = 0,
+            titles = listOf("Tu peso y estatura"),
+            speech = if (figuraFija) "Así me veo" else "Muévelos y mira cómo cambio",
+            button = "Guardar",
+            ready = true,
+            onNext = {
+                focusManager.clearFocus()
+                onSaveAndContinue(currentAnswers())
+            },
+            onBack = cancel.takeUnless { offering || onCancel == null },
+            closes = true,
+            fills = emptyList(),
+            onLater = cancel.takeIf { offering },
+            evenLater = true,
+            figure = live
+        ) { body(!offering) }
         return
     }
 
@@ -292,18 +280,7 @@ fun ProfileSetupScreen(
         onBack = if (step > 0) ({ goTo(step - 1) }) else null,
         figure = { modifier ->
             if (step == 0) {
-                DynamicGymAvatar(
-                    pesoKg = pesoKg,
-                    estaturaCm = estaturaCm,
-                    edad = user.edad,
-                    generoCuerpo = generoCuerpo,
-                    avatar = shown,
-                    figuraFija = figuraFija,
-                    objetivo = objetivo,
-                    fotoPerfilUri = "",
-                    modifier = modifier,
-                    bare = true
-                )
+                live(modifier)
             } else {
                 val stance = when (step) {
                     1 -> Stance.MANCUERNA
@@ -317,7 +294,7 @@ fun ProfileSetupScreen(
         }
     ) { current ->
         when (current) {
-            0 -> body(false)
+            0 -> body(true)
             1 -> ChipFlow(GymCatalogs.especialidadesGimnasio, { it.label }, { it.key in especialidades }) {
                 especialidades = if (it.key in especialidades) especialidades - it.key else especialidades + it.key
             }
@@ -388,8 +365,7 @@ fun ProfileSetupScreen(
 
 @Composable
 private fun BodyStep(
-    /** false: el personaje ya está arriba, en el campo lima. */
-    stage: Boolean,
+    withPhoto: Boolean,
     nombre: String,
     pesoKg: Float?,
     estaturaCm: Int?,
@@ -408,20 +384,7 @@ private fun BodyStep(
     onPickPhoto: () -> Unit
 ) {
     val shown = shownAvatar(avatar, generoCuerpo, userId)
-    if (stage) {
-        DynamicGymAvatar(
-            pesoKg = pesoKg,
-            estaturaCm = estaturaCm,
-            edad = edad,
-            generoCuerpo = generoCuerpo,
-            avatar = shown,
-            figuraFija = figuraFija,
-            objetivo = objetivo,
-            fotoPerfilUri = fotoUri,
-            stageHeight = 340.dp,
-            modifier = Modifier.fillMaxWidth()
-        )
-    } else if (fotoUri.isNotBlank()) {
+    if (withPhoto && fotoUri.isNotBlank()) {
         UserInitialsAvatar(nombre = nombre, fotoUri = fotoUri, size = 72.dp)
     }
 
@@ -435,16 +398,19 @@ private fun BodyStep(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                MiProfeSecondaryButton(
-                    text = if (fotoUri.isBlank()) "Subir foto" else "Cambiar foto",
-                    icon = Icons.Default.AddAPhoto,
-                    selected = fotoUri.isNotBlank(),
-                    height = 42.dp,
-                    onClick = onPickPhoto,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (withPhoto) {
+                    MiProfeSecondaryButton(
+                        text = if (fotoUri.isBlank()) "Subir foto" else "Cambiar foto",
+                        icon = Icons.Default.AddAPhoto,
+                        selected = fotoUri.isNotBlank(),
+                        height = 42.dp,
+                        onClick = onPickPhoto,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                HorizontalDivider(color = MiProfeBorder.copy(alpha = 0.6f))
+                    HorizontalDivider(color = MiProfeBorder.copy(alpha = 0.6f))
+                }
+
 
                 AvatarSliderRow(
                     label = "Peso",

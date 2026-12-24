@@ -130,22 +130,7 @@ fun StepScreen(
                 }
                 if (!compact) {
                     Column(Modifier.fillMaxWidth().height(fieldHeight), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Surface(
-                            color = Color.White,
-                            contentColor = MiProfeOnLime,
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.padding(horizontal = 22.dp).semantics { liveRegion = LiveRegionMode.Polite }
-                        ) {
-                            Text(
-                                speech,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                textAlign = TextAlign.Center,
-                                maxLines = 4,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                            )
-                        }
+                        SpeechBubble(speech)
                         figure(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp))
                     }
                 }
@@ -205,6 +190,27 @@ fun StepScreen(
                 }
             }
         }
+    }
+}
+
+/** Lo que dice el personaje, sobre la lima. */
+@Composable
+fun SpeechBubble(speech: String, modifier: Modifier = Modifier) {
+    Surface(
+        color = Color.White,
+        contentColor = MiProfeOnLime,
+        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.padding(horizontal = 22.dp).semantics { liveRegion = LiveRegionMode.Polite }
+    ) {
+        Text(
+            speech,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+        )
     }
 }
 
@@ -283,9 +289,10 @@ private fun SkipOr(text: String, enabled: Boolean, onSkip: () -> Unit, onNext: (
             MiProfeSecondaryButton(text = label, enabled = on, height = 52.dp, modifier = modifier, onClick = click)
         }
         if (fits) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                button(skip, true, onSkip, Modifier.weight(1f))
-                button(text, enabled, onNext, Modifier.weight(1f))
+            // Los dos del alto del que más líneas tenga.
+            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                button(skip, true, onSkip, Modifier.weight(1f).fillMaxHeight())
+                button(text, enabled, onNext, Modifier.weight(1f).fillMaxHeight())
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

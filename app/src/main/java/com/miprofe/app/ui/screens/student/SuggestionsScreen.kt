@@ -17,7 +17,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -33,6 +36,8 @@ import com.miprofe.app.domain.matching.Suggestions
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.theme.MiProfeInk
+import com.miprofe.app.ui.theme.MiProfeLime
+import com.miprofe.app.ui.theme.MiProfeOnLime
 import com.miprofe.app.ui.theme.MiProfeSurface
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 import kotlinx.coroutines.delay
@@ -76,6 +81,11 @@ fun SuggestionsScreen(
         return
     }
 
+    if (suggested.matches.isNotEmpty()) {
+        Found(studentUser, suggested.notice, suggested.matches, onExplore)
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -90,21 +100,14 @@ fun SuggestionsScreen(
         Text("Tus profes sugeridos", style = MaterialTheme.typography.headlineSmall, color = MiProfeInk)
         suggested.notice?.let { MiProfeAlertBanner(severity = AlertSeverity.INFO, message = it) }
 
-        if (suggested.matches.isEmpty()) {
-            CharacterEmptyState(
-                avatar = ownAvatar(studentUser),
-                stance = Stance.SALUDA,
-                speech = "Todavía no hay profes para lo que pides",
-                detail = "Publica tu solicitud, ya llena con lo que respondiste, y te escriben",
-                actionLabel = "Publicar solicitud",
-                onAction = { publishing = true }
-            )
-        }
-        suggested.matches.forEach { match ->
-            PersonRow(match.user, match.reason) {
-                Text(formatCopShort(match.rateCop), style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
-            }
-        }
+        CharacterEmptyState(
+            avatar = ownAvatar(studentUser),
+            stance = Stance.SALUDA,
+            speech = "Todavía no hay profes para lo que pides",
+            detail = "Publica tu solicitud, ya llena con lo que respondiste, y te escriben",
+            actionLabel = "Publicar solicitud",
+            onAction = { publishing = true }
+        )
         MiProfePrimaryButton(
             text = "Ir a Explorar",
             height = 50.dp,
@@ -118,9 +121,58 @@ fun SuggestionsScreen(
     }
 }
 
+/** Con resultados: el personaje los celebra arriba y abajo queda la salida a Explorar. */
+@Composable
+private fun Found(user: User, notice: String?, matches: List<CoachMatch>, onExplore: () -> Unit) {
+    LimeStatusBar()
+    BoxWithConstraints(Modifier.fillMaxSize().background(MiProfeSurface)) {
+        // Acostado no cabe el personaje: queda el globo.
+        val compact = maxHeight < 500.dp
+        val fieldHeight = (maxHeight * .32f).coerceIn(200.dp, 300.dp)
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MiProfeLime)
+                    .statusBarsPadding()
+                    .padding(top = 16.dp)
+                    .then(if (compact) Modifier.padding(bottom = 16.dp) else Modifier.height(fieldHeight)),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                SpeechBubble(
+                    if (matches.size == 1) "Encontré un profe para ti" else "Encontré ${matches.size} profes para ti",
+                    Modifier.semantics { heading() }
+                )
+                if (!compact) {
+                    StepFigure(ownAvatar(user), Stance.FESTEJA, Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp))
+                }
+            }
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                notice?.let { MiProfeAlertBanner(severity = AlertSeverity.INFO, message = it) }
+                matches.forEachIndexed { index, match ->
+                    PersonRow(match.user, match.reason, Modifier.enterOnce("sugeridos:${user.id}", index)) {
+                        Text(formatCopShort(match.rateCop), style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
+                    }
+                }
+            }
+            MiProfePrimaryButton(
+                text = "Ir a Explorar",
+                height = 52.dp,
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+                onClick = onExplore
+            )
+        }
+    }
+}
+
 /** "Armando tu match": solo mientras faltan datos; no añade espera. */
 @Composable
 private fun LoadingPills(state: MiProfeUiState, studentUser: User) {
+    LimeStatusBar()
+    val reduceMotion = rememberReduceMotion()
     val published = state.users.count {
         it.rol == UserRole.COACH && it.activo && !it.pausado && it.perfilCompletado && it.estadoVerificacion == VerificationStatus.VERIFICADO
     }
@@ -136,21 +188,25 @@ private fun LoadingPills(state: MiProfeUiState, studentUser: User) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MiProfeSurface)
+            .background(MiProfeLime)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        CircularProgressIndicator(color = MiProfeInk)
-        Text("Armando tu match", style = MaterialTheme.typography.headlineSmall, color = MiProfeInk)
-        Text(
-            pills[index % pills.size],
-            style = MaterialTheme.typography.bodyLarge,
-            color = MiProfeTextMuted,
-            textAlign = TextAlign.Center
-        )
+        Trainer(Modifier.fillMaxWidth().weight(1f, fill = false).height(340.dp))
+        Text("Armando tu match", style = MaterialTheme.typography.headlineSmall, color = MiProfeOnLime)
+        Crossfade(pills[index % pills.size], animationSpec = tween(if (reduceMotion) 150 else 240), label = "frase") {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MiProfeOnLime,
+                textAlign = TextAlign.Center,
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
