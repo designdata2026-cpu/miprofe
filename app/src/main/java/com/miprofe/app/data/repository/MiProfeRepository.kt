@@ -430,7 +430,8 @@ class MiProfeRepository(
     fun saveBodyMeasures(values: Map<Medida, Int>) {
         val me = _uiState.value.currentUser ?: return
         val current = _uiState.value.bodyMeasures
-        val data = BodyMeasures.agregar(current.orEmpty(), values, LocalDate.now().toString())
+        val today = LocalDate.now().toString()
+        val data = BodyMeasures.agregar(current.orEmpty(), values, today)
         _uiState.update { it.copy(bodyMeasures = data, statusMessage = "Medidas guardadas", statusIsError = false) }
         scope.launch {
             write("No se pudo guardar. Revisa tu conexión") { db, batch ->
@@ -438,7 +439,9 @@ class MiProfeRepository(
                     db.userDoc(me.id).collection(Collections.CONSENTS).document(),
                     consentData("medidas_cuerpo", true, MEASURES_TEXT_VERSION)
                 )
-                batch.set(db.privateDoc(me.id, Private.MEASURES), FirestoreMappers.measuresToMap(data))
+                // Solo lo nuevo y mezclando: así no se pisa el historial si aún no había cargado.
+                val added = BodyMeasures.agregar(emptyMap(), values, today)
+                batch.set(db.privateDoc(me.id, Private.MEASURES), FirestoreMappers.measuresToMap(added), SetOptions.merge())
             }
         }
     }
@@ -971,7 +974,8 @@ class MiProfeRepository(
             }
         }
         launch {
-            observe(uid, db.privateDoc(uid, Private.MEASURES).snapshotFlow()) { doc ->
+            // Es opcional: si no se puede leer (reglas sin desplegar), no se avisa "Sin conexión".
+            observe(uid, db.privateDoc(uid, Private.MEASURES).snapshotFlow().catch { }) { doc ->
                 _uiState.update { it.copy(bodyMeasures = FirestoreMappers.measuresFrom(doc)) }
             }
         }
