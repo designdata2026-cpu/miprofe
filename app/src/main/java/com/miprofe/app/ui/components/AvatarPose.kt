@@ -12,23 +12,31 @@ import com.miprofe.app.domain.model.AvatarStyle
 import com.miprofe.app.ui.theme.MiProfeBlue
 import kotlin.math.hypot
 
-internal class SkinTone(val key: String, val label: String, val light: Color, val base: Color, val shadow: Color, val ink: Color)
+internal class SkinTone(
+    val key: String, val label: String, val light: Color, val base: Color, val shadow: Color, val ink: Color,
+    val blush: Color, val blushMale: Float, val blushFemale: Float, val lip: Color
+)
 internal class HairTone(val key: String, val label: String, val color: Color, val shine: Color)
 internal class ShirtTone(val key: String, val label: String, val base: Color, val dark: Color, val light: Color)
+internal class PantsTone(val key: String, val label: String, val base: Color, val light: Color)
+internal class ShoeTone(val key: String, val label: String, val color: Color)
 
-private fun skin(key: String, label: String, light: Long, base: Long, shadow: Long, ink: Long) =
-    SkinTone(key, label, Color(light), Color(base), Color(shadow), Color(ink))
+private fun skin(
+    key: String, label: String, light: Long, base: Long, shadow: Long, ink: Long,
+    blush: Long, male: Float, female: Float, lip: Long
+) = SkinTone(key, label, Color(light), Color(base), Color(shadow), Color(ink), Color(blush), male, female, Color(lip))
 
+// En las pieles oscuras el rubor es un ladrillo cálido y suave: el rojo claro se veía como una mancha.
 internal val SkinTones = listOf(
-    skin("clara", "Clara", 0xFFFBE3D3, 0xFFF6D0B8, 0xFFE0AB8E, 0xFFA87860),
-    skin("rosada", "Rosada", 0xFFFBDDD3, 0xFFF1C2B3, 0xFFD89A89, 0xFF9A6054),
-    skin("media", "Media", 0xFFF6CFB0, 0xFFEDBC96, 0xFFD69B72, 0xFF9C6B4E),
-    skin("dorada", "Dorada", 0xFFEEC493, 0xFFE0AC75, 0xFFC08850, 0xFF855830),
-    skin("trigueña", "Trigueña", 0xFFE0AE85, 0xFFCE9568, 0xFFAF764C, 0xFF7C5034),
-    skin("canela", "Canela", 0xFFCE996C, 0xFFBA8053, 0xFF996138, 0xFF6A4125),
-    skin("morena", "Morena", 0xFFBC845C, 0xFFA66C45, 0xFF87522F, 0xFF5E3720),
-    skin("oscura", "Oscura", 0xFF956446, 0xFF7E4F35, 0xFF613A25, 0xFF432516),
-    skin("profunda", "Profunda", 0xFF74493A, 0xFF5B3729, 0xFF43271C, 0xFF26140E)
+    skin("clara", "Clara", 0xFFFBE3D3, 0xFFF6D0B8, 0xFFE0AB8E, 0xFFA87860, 0xFFF08C7C, .34f, .60f, 0xFFB34F4A),
+    skin("rosada", "Rosada", 0xFFFBDDD3, 0xFFF1C2B3, 0xFFD89A89, 0xFF9A6054, 0xFFE97E74, .34f, .58f, 0xFFAE4746),
+    skin("media", "Media", 0xFFF6CFB0, 0xFFEDBC96, 0xFFD69B72, 0xFF9C6B4E, 0xFFE5836A, .34f, .56f, 0xFFA8463F),
+    skin("dorada", "Dorada", 0xFFEEC493, 0xFFE0AC75, 0xFFC08850, 0xFF855830, 0xFFD97B55, .32f, .50f, 0xFFA04836),
+    skin("trigueña", "Trigueña", 0xFFE0AE85, 0xFFCE9568, 0xFFAF764C, 0xFF7C5034, 0xFFCB6E4C, .30f, .46f, 0xFF963F33),
+    skin("canela", "Canela", 0xFFCE996C, 0xFFBA8053, 0xFF996138, 0xFF6A4125, 0xFFBE6244, .26f, .40f, 0xFF8A352C),
+    skin("morena", "Morena", 0xFFBC845C, 0xFFA66C45, 0xFF87522F, 0xFF5E3720, 0xFFB45C40, .22f, .34f, 0xFF7B2C27),
+    skin("oscura", "Oscura", 0xFF956446, 0xFF7E4F35, 0xFF613A25, 0xFF432516, 0xFF9A5540, .18f, .32f, 0xFFB8695B),
+    skin("profunda", "Profunda", 0xFF74493A, 0xFF5B3729, 0xFF43271C, 0xFF26140E, 0xFF85483A, .16f, .30f, 0xFFA65C52)
 )
 internal val HairColors = listOf(
     HairTone("negro", "Negro", Color(0xFF231F20), Color(0xFF3E3A3C)),
@@ -51,9 +59,24 @@ internal val ShirtColors = listOf(
     ShirtTone("negro", "Negro", Color(0xFF33353C), Color(0xFF1C1D21), Color(0xFF565963))
 )
 
+internal val PantsColors = listOf(
+    PantsTone("negro", "Negro", Color(0xFF25262B), Color(0xFF3A3C43)),
+    PantsTone("gris", "Gris", Color(0xFF5A606C), Color(0xFF747B88)),
+    PantsTone("noche", "Azul noche", Color(0xFF1D2B4F), Color(0xFF33447A)),
+    PantsTone("vino", "Vino", Color(0xFF5E1F33), Color(0xFF7F3149)),
+    PantsTone("arena", "Arena", Color(0xFFA08A66), Color(0xFFBDA784))
+)
+internal val ShoeColors = listOf(
+    ShoeTone("negro", "Negro", Color(0xFF34363D)),
+    ShoeTone("blanco", "Blanco", Color(0xFFE9EAEE)),
+    ShoeTone("lima", "Lima", Color(0xFF8CE000)),
+    ShoeTone("rojo", "Rojo", Color(0xFFC8323D)),
+    ShoeTone("azul", "Azul", Color(0xFF1F5FD0))
+)
+
 internal val FaceInk = Color(0xFF171717)
-internal val ShortsBase = Color(0xFF25262B)
-internal val ShortsHighlight = Color(0xFF3A3C43)
+/** Negro neutro de la correa del reloj, los audífonos y los guantes. */
+internal val GearDark = Color(0xFF25262B)
 internal val DumbbellMetal = Color(0xFFCBD2DC)
 
 /** Cuadro de diseño de la figura: x de 20 a 220, y de 14 a 258. */
@@ -121,7 +144,18 @@ internal class AvatarPose(
     val isFemale = fem == 1f
     val pelo = style.pelo.ifBlank { "corto" }
     val barba = style.barba
-    val accesorio = style.accesorio
+    private val extras = style.extras.toSet()
+    fun wears(extra: String) = extra in extras
+    /** Gorra, gorra hacia atrás o gorro: tapan el pelo de arriba. */
+    val covered = wears("gorra") || wears("atras") || wears("gorro")
+
+    private val dress = style.prenda == "vestido"
+    /** El vestido es la prenda sin mangas más una falda del mismo color; lo de abajo no se ve. */
+    val top = if (dress) "sinmangas" else style.prenda
+    val bottom = if (dress) "falda" else style.inferior
+    val design = style.diseno
+    val longSleeves = top == "mangalarga" || top == "sudadera" || top == "chaqueta"
+    val matching = dress || style.inferiorColor == "juego"
 
     fun mix(male: Float, female: Float) = male * (1f - fem) + female * fem
 
@@ -130,11 +164,23 @@ internal class AvatarPose(
     val skinBase = skinTone.base
     val skinShadow = skinTone.shadow
     val skinInk = skinTone.ink
+    val blush = skinTone.blush
+    val blushAlpha = mix(skinTone.blushMale, skinTone.blushFemale)
+    val lip = skinTone.lip
+    val darkSkin = style.piel == "oscura" || style.piel == "profunda"
 
     private val shirtTone = ShirtColors.firstOrNull { it.key == style.ropa } ?: ShirtColors[0]
     val shirt = shirtTone.base
     val shirtDark = shirtTone.dark
     val shirtLight = shirtTone.light
+
+    private val pantsTone = PantsColors.firstOrNull { it.key == style.inferiorColor } ?: PantsColors[0]
+    val pants = if (matching) shirt else pantsTone.base
+    val pantsLight = if (matching) shirtLight else pantsTone.light
+
+    private val shoeTone = ShoeColors.firstOrNull { it.key == style.tenis } ?: ShoeColors[0]
+    val shoe = shoeTone.color
+    val darkShoe = shoeTone.key == "negro"
 
     // Factores de edad: juventud (<25), canas (>35), arrugas (>38), leve encorvamiento (>45).
     val youth = (1f - ageF / 0.18f).coerceIn(0f, 1f)

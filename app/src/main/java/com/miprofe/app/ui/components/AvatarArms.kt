@@ -81,44 +81,70 @@ private fun DrawScope.drawArm(
     fun af(k: Float, w: Float) = joint(elbow + d2 * (lowerLen * k), w)
 
     val bicep = tone * .004f
-    val arm = listOf(
+    val wide = if (longSleeves) 1.16f else 1f
+    val fill = if (longSleeves) shirt else skinBase
+    val dim = (if (longSleeves) shirtDark else skinShadow).copy(alpha = .6f)
+    fun widen(axis: List<Joint>) = axis.map { Joint(it.x, it.y, it.left * wide, it.right * wide) }
+    val arm = widen(listOf(
         at(-.02f, upperArmF),
         at(.35f, upperArmF * 1.08f + bicep),
         joint(shoulder + d1 * (upperLen * .62f), upperArmF * 1.02f + bicep, upperArmF * 1.04f + bicep),
         at(.90f, forearmF * 1.05f),
         at(1f, forearmF)
-    )
-    drawPath(limb(arm), skinBase)
-    drawCircle(skinBase, u(forearmF), elbow)
-    drawPath(shade(arm, d1.y >= 0f), skinShadow.copy(alpha = .6f))
+    ))
+    if (top == "sinmangas") drawCircle(skinBase, u(upperArmF * 1.08f), shoulder + Offset(-side * u(.004f), u(.002f)))
+    drawPath(limb(arm), fill)
+    drawCircle(fill, u(forearmF * wide), elbow)
+    drawPath(shade(arm, d1.y >= 0f), dim)
 
     fun forearm() {
         // Antebrazo y mano
-        val forearm = listOf(af(0f, forearmF), af(.28f, forearmF * 1.16f), af(.62f, forearmF * .92f), af(1.02f, forearmF * .68f))
-        drawPath(limb(forearm), skinBase)
-        drawCircle(skinBase, u(forearmF), elbow)
-        drawPath(shade(forearm, d2.y >= 0f), skinShadow.copy(alpha = .6f))
+        val forearm = widen(listOf(af(0f, forearmF), af(.28f, forearmF * 1.16f), af(.62f, forearmF * .92f), af(1.02f, forearmF * .68f)))
+        drawPath(limb(forearm), fill)
+        drawCircle(fill, u(forearmF * wide), elbow)
+        drawPath(shade(forearm, d2.y >= 0f), dim)
+        if (longSleeves) {
+            val cuff = elbow + d2 * (lowerLen * .95f)
+            val half = Offset(d2.y, -d2.x) * u(forearmF * .86f)
+            line(Path().apply {
+                moveTo(cuff.x - half.x, cuff.y - half.y)
+                lineTo(cuff.x + half.x, cuff.y + half.y)
+            }, shirtDark, u(.018f), StrokeCap.Butt)
+        }
         drawHand(p, wrist, -side * lower, side, fist, dumbbell, open)
-        if (side < 0 && watch) {
+        if (side < 0 && watch && !longSleeves) {
             // Reloj
             val center = elbow + d2 * (lowerLen * .90f)
             val half = Offset(d2.y, -d2.x) * u(forearmF * .80f)
             line(Path().apply {
                 moveTo(center.x - half.x, center.y - half.y)
                 lineTo(center.x + half.x, center.y + half.y)
-            }, ShortsBase, u(.013f), StrokeCap.Butt)
+            }, GearDark, u(.013f), StrokeCap.Butt)
             drawCircle(MiProfeLime, u(.0085f), center)
         }
     }
 
     fun sleeve() {
+        if (top == "sinmangas") return
+        val sleeveColor = if (design == "mangas") shirtLight else shirt
+        if (longSleeves) {
+            val cloth = listOf(at(-.02f, upperArmF * 1.14f), at(.3f, upperArmF * 1.22f), at(.5f, upperArmF * 1.14f))
+            drawCircle(sleeveColor, u(upperArmF * 1.12f), shoulder)
+            drawPath(limb(cloth), sleeveColor)
+            if (top == "chaqueta") {
+                val r = Math.toRadians(upper.toDouble())
+                val out = Offset(side * cos(r).toFloat(), -sin(r).toFloat()) * u(upperArmF * .95f)
+                line(curve(listOf(-.05f, .5f, 1f).map { shoulder + d1 * (upperLen * it) + out }), Color.White, u(.008f))
+            }
+            return
+        }
         // Manga con caída y dobladillo
         val cloth = listOf(
             at(0f, upperArmF * 1.02f), at(.14f, upperArmF * 1.20f + .002f),
             at(.34f, upperArmF * 1.30f + .004f), at(.54f, upperArmF * 1.24f + .006f)
         )
-        drawPath(limb(cloth), shirt)
-        drawCircle(shirt, u(upperArmF * 1.02f), Offset(cloth[0].x, cloth[0].y))
+        drawPath(limb(cloth), sleeveColor)
+        drawCircle(sleeveColor, u(upperArmF * 1.02f), Offset(cloth[0].x, cloth[0].y))
         drawPath(shade(cloth.drop(1), d1.y >= 0f), shirtDark.copy(alpha = .62f))
         val hem = shoulder + d1 * (upperLen * .50f)
         val half = Offset(-d1.y, d1.x) * u(upperArmF * 1.20f + .005f)
@@ -171,6 +197,10 @@ private fun DrawScope.drawHand(p: AvatarPose, wrist: Offset, degrees: Float, sid
             crease(-.006f, .030f, -.005f, .047f)
             crease(.003f, .030f, .004f, .046f)
             crease(.010f, .015f, .0115f, .026f)
+        }
+        if (wears("guantes")) {
+            drawPath(curve(pts(-.012f, -.010f, -.0205f, .006f, -.021f, .020f, 0f, .024f, .018f, .020f, .0185f, .006f, .012f, -.010f), closed = true), GearDark)
+            line(curve(pts(-.013f, -.004f, .013f, -.004f)), MiProfeLime, u(.007f))
         }
     }
 }

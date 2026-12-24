@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.student
 
+import com.miprofe.app.ui.components.ownAvatar
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.miprofe.app.domain.matching.Suggestions
@@ -147,7 +148,7 @@ fun StudentPanelScreen(
                 state, studentUser, inbox, myProposals,
                 empty = {
                     CharacterEmptyState(
-                        avatar = studentUser.avatar,
+                        avatar = ownAvatar(studentUser),
                         stance = Stance.MANCUERNA,
                         speech = "Todavía nadie escribe. Mientras tanto, caliento",
                         actionLabel = "Explorar coaches",

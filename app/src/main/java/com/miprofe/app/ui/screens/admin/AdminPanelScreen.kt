@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.admin
 
+import com.miprofe.app.ui.components.ownAvatar
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
@@ -82,7 +83,7 @@ fun AdminPanelScreen(
 
             AdminTab.VERIFICACION -> verificationTab(state, coaches, viewModel)
 
-            AdminTab.CATALOGOS -> catalogTab(state, viewModel, adminUser.avatar)
+            AdminTab.CATALOGOS -> catalogTab(state, viewModel, ownAvatar(adminUser))
         }
     }
 }

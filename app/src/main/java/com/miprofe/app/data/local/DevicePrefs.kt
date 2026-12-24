@@ -28,7 +28,15 @@ class DevicePrefs(context: Context) {
                 ropa = read("ropa", "azul"),
                 atletico = prefs.getBoolean("atletico", false),
                 barba = read("barba", "ninguna"),
-                accesorio = read("accesorio", "")
+                prenda = read("prenda", "camiseta"),
+                diseno = read("diseno", "lisa"),
+                inferior = read("inferior", "short"),
+                inferiorColor = read("inferior_color", "negro"),
+                tenis = read("tenis", "negro"),
+                extras = AvatarStyle.extrasFrom(
+                    prefs.getString("extras", null)?.split(",")?.filter { it.isNotBlank() },
+                    prefs.getString("accesorio", null)
+                )
             )
         )
     }
@@ -43,7 +51,12 @@ class DevicePrefs(context: Context) {
         .putString("ropa", greeting.avatar.ropa)
         .putBoolean("atletico", greeting.avatar.atletico)
         .putString("barba", greeting.avatar.barba)
-        .putString("accesorio", greeting.avatar.accesorio)
+        .putString("prenda", greeting.avatar.prenda)
+        .putString("diseno", greeting.avatar.diseno)
+        .putString("inferior", greeting.avatar.inferior)
+        .putString("inferior_color", greeting.avatar.inferiorColor)
+        .putString("tenis", greeting.avatar.tenis)
+        .putString("extras", greeting.avatar.extras.joinToString(","))
         .apply()
 
     fun forget() {

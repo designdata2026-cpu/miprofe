@@ -1,5 +1,6 @@
 package com.miprofe.app
 
+import com.miprofe.app.domain.model.AvatarStyle
 import com.miprofe.app.domain.matching.MatchingEngine
 import com.miprofe.app.domain.catalog.BodyMeasures
 import android.app.Application
@@ -34,6 +35,7 @@ class MiProfeApplication : Application() {
             NextSession.selfCheck()
             BodyMeasures.selfCheck()
             MatchingEngine.selfCheck()
+            AvatarStyle.selfCheck()
         }
         container = AppContainer(this)
     }

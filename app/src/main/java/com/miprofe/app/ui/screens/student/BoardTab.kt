@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.student
 
+import com.miprofe.app.ui.components.ownAvatar
 import com.miprofe.app.domain.matching.Schedule
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.listSaver
@@ -67,7 +68,7 @@ internal fun LazyListScope.boardTab(
     if (myOpenRequests.isEmpty()) {
         item {
             CharacterEmptyState(
-                avatar = studentUser.avatar,
+                avatar = ownAvatar(studentUser),
                 stance = Stance.CADERA,
                 speech = "Cuéntame qué buscas y los profes te escriben",
                 actionLabel = "Publicar un aviso",

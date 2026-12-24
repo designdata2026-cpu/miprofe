@@ -70,7 +70,7 @@ import com.miprofe.app.ui.components.ScheduleMatrixPicker
 import com.miprofe.app.ui.components.SectionCard
 import com.miprofe.app.ui.components.ZonePicker
 import com.miprofe.app.ui.components.formatBodyStyle
-import com.miprofe.app.ui.components.legacyAvatarStyle
+import com.miprofe.app.ui.components.shownAvatar
 import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeCard
 import com.miprofe.app.ui.theme.MiProfeInk
@@ -242,6 +242,7 @@ fun ProfileSetupScreen(
                         estaturaCm = estaturaCm,
                         edad = user.edad,
                         anioNacimiento = user.anioNacimiento,
+                        userId = user.id,
                         generoCuerpo = generoCuerpo,
                         avatar = avatar,
                         figuraFija = figuraFija,
@@ -354,7 +355,7 @@ fun ProfileSetupScreen(
                             ZonePicker(selected = ubicacion.barrio, onSelected = { ubicacion = it })
                             LocationPickerField(
                                 location = ubicacion,
-                                avatar = avatar ?: legacyAvatarStyle(generoCuerpo),
+                                avatar = shownAvatar(avatar, generoCuerpo, user.id),
                                 label = "Punto donde vives o entrenas",
                                 // El mapa solo afina el punto; la zona pública sale de la lista.
                                 onLocationSelected = { ubicacion = ubicacion.copy(latitud = it.latitud, longitud = it.longitud) }
@@ -416,6 +417,7 @@ private fun BodyStep(
     estaturaCm: Int?,
     edad: Int?,
     anioNacimiento: Int?,
+    userId: String,
     generoCuerpo: String,
     avatar: AvatarStyle?,
     figuraFija: Boolean,
@@ -427,12 +429,13 @@ private fun BodyStep(
     onFiguraFijaChange: (Boolean) -> Unit,
     onPickPhoto: () -> Unit
 ) {
+    val shown = shownAvatar(avatar, generoCuerpo, userId)
     DynamicGymAvatar(
         pesoKg = pesoKg,
         estaturaCm = estaturaCm,
         edad = edad,
         generoCuerpo = generoCuerpo,
-        avatar = avatar,
+        avatar = shown,
         figuraFija = figuraFija,
         objetivo = objetivo,
         fotoPerfilUri = fotoUri,
@@ -489,7 +492,20 @@ private fun BodyStep(
 
     BmiCard(pesoKg, estaturaCm, anioNacimiento, objetivo)
 
-    AvatarEditor(avatar ?: legacyAvatarStyle(generoCuerpo), figuraFija, onStyleChange, onFiguraFijaChange)
+    AvatarEditor(shown, figuraFija, onStyleChange, onFiguraFijaChange) { modifier ->
+        DynamicGymAvatar(
+            pesoKg = pesoKg,
+            estaturaCm = estaturaCm,
+            edad = edad,
+            generoCuerpo = generoCuerpo,
+            avatar = shown,
+            figuraFija = figuraFija,
+            objetivo = objetivo,
+            fotoPerfilUri = "",
+            modifier = modifier,
+            bare = true
+        )
+    }
 }
 
 @Composable

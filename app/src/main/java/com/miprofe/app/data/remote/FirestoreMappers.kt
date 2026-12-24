@@ -67,7 +67,8 @@ object FirestoreMappers {
     private fun avatarToMap(a: AvatarStyle): Map<String, Any> = mapOf(
         "figura" to a.figura, "piel" to a.piel, "pelo" to a.pelo,
         "color_pelo" to a.colorPelo, "ropa" to a.ropa, "atletico" to a.atletico,
-        "barba" to a.barba, "accesorio" to a.accesorio
+        "barba" to a.barba, "prenda" to a.prenda, "diseno" to a.diseno, "inferior" to a.inferior,
+        "inferior_color" to a.inferiorColor, "tenis" to a.tenis, "extras" to a.extras
     )
 
     private fun avatarFrom(data: Map<*, *>?): AvatarStyle? {
@@ -82,7 +83,14 @@ object FirestoreMappers {
             ropa = text("ropa", base.ropa),
             atletico = data["atletico"] as? Boolean ?: base.atletico,
             barba = text("barba", base.barba),
-            accesorio = text("accesorio", base.accesorio)
+            prenda = text("prenda", base.prenda),
+            diseno = text("diseno", base.diseno),
+            inferior = text("inferior", base.inferior),
+            inferiorColor = text("inferior_color", base.inferiorColor),
+            tenis = text("tenis", base.tenis),
+            extras = AvatarStyle.extrasFrom(
+                (data["extras"] as? List<*>)?.filterIsInstance<String>(), data["accesorio"] as? String
+            )
         )
     }
 

@@ -30,7 +30,7 @@ import com.miprofe.app.data.local.DevicePrefs
 import com.miprofe.app.data.local.Greeting
 import com.miprofe.app.ui.Entry
 import com.miprofe.app.ui.components.EmilInOut
-import com.miprofe.app.ui.components.legacyAvatarStyle
+import com.miprofe.app.ui.components.ownAvatar
 import com.miprofe.app.ui.components.rememberReduceMotion
 import com.miprofe.app.domain.model.AgeStatus
 import com.miprofe.app.domain.model.StudentProfile
@@ -95,9 +95,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(state.sessionRestoring, me?.id, me?.nombre, me?.avatar, me?.generoCuerpo) {
                     if (state.sessionRestoring || me != null) prefs.tourSeen = true
                     val correo = me?.let { viewModel.accountEmail(it.id) } ?: return@LaunchedEffect
-                    val figure = me.avatar ?: legacyAvatarStyle(me.generoCuerpo).let {
-                        if (it.figura == "neutro") it.copy(figura = "masculino") else it
-                    }
+                    val figure = ownAvatar(me)
                     prefs.save(Greeting(me.nombre, correo, figure))
                 }
 

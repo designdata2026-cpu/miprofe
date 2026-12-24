@@ -39,9 +39,14 @@ val EmilInOut = CubicBezierEasing(.77f, 0f, .175f, 1f)
 private var limeScreens = 0
 
 /** La cara de otra persona: su personaje en versión pública, sin medidas. */
-fun publicAvatar(user: User?): AvatarStyle = user?.avatar
-    ?: user?.let { legacyAvatarStyle(it.generoCuerpo) }?.takeIf { it.figura != "neutro" }
-    ?: AvatarStyle(figura = "masculino")
+fun publicAvatar(user: User?): AvatarStyle {
+    if (user == null) return AvatarStyle(figura = "masculino")
+    val saved = user.avatar
+    if (saved != null && saved != AvatarStyle()) return saved
+    val base = saved ?: legacyAvatarStyle(user.generoCuerpo).takeIf { it.figura != "neutro" }
+        ?: AvatarStyle(figura = "masculino")
+    return base.variedFor(user.id)
+}
 
 /** Sobre la lima los iconos de la barra van oscuros, también en tema oscuro. */
 @Composable
@@ -112,7 +117,6 @@ fun LimeField(height: Dp, modifier: Modifier = Modifier, content: @Composable Bo
 @Composable
 fun HeadCircle(style: AvatarStyle, size: Dp) {
     Box(Modifier.size(size).clip(CircleShape).background(Color(0xFFF0F0F2)), contentAlignment = Alignment.Center) {
-        // La cabeza queda hacia el 23 % de la figura: se agranda y se baja hasta el centro.
-        AvatarFigure(style, Stance.LIBRE, Modifier.requiredSize(size * 2.3f, size * 2.8f).offset(y = size * .74f))
+        AvatarStill(style, HeadCrop, Modifier.fillMaxSize())
     }
 }

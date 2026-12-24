@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.coach
 
+import com.miprofe.app.ui.components.ownAvatar
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
@@ -104,7 +105,7 @@ fun CoachPanelScreen(
                 state, coachUser, inbox, myProposals,
                 empty = {
                     CharacterEmptyState(
-                        avatar = coachUser.avatar,
+                        avatar = ownAvatar(coachUser),
                         stance = Stance.TABLA,
                         speech = "Aún no hay propuestas. Mira quién busca profe",
                         actionLabel = "Ver solicitudes",

@@ -32,7 +32,7 @@ fun ProfileHeader(user: User, objetivo: String, zone: String, onChange: () -> Un
             estaturaCm = user.estaturaCm,
             edad = user.edad,
             generoCuerpo = user.generoCuerpo,
-            avatar = user.avatar,
+            avatar = ownAvatar(user),
             figuraFija = user.figuraFija,
             objetivo = objetivo,
             fotoPerfilUri = user.fotoPerfilUri,

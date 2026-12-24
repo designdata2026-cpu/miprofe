@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.student
 
+import com.miprofe.app.ui.components.ownAvatar
 import kotlin.math.roundToInt
 import com.miprofe.app.domain.matching.MatchingEngine
 import androidx.compose.ui.text.withStyle
@@ -194,7 +195,7 @@ internal fun LazyListScope.exploreTab(
                 )
             } else {
                 CharacterEmptyState(
-                    avatar = studentUser.avatar,
+                    avatar = ownAvatar(studentUser),
                     stance = Stance.CRUZADO,
                     speech = "Con esos filtros no hay nadie. ¿Los quitamos?",
                     actionLabel = "Limpiar filtros",

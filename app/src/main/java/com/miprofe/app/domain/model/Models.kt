@@ -1,5 +1,7 @@
 package com.miprofe.app.domain.model
 
+import androidx.compose.runtime.Immutable
+
 enum class UserRole(val key: String, val label: String) {
     ALUMNO("alumno", "Alumno"),
     COACH("coach", "Coach"),
@@ -129,18 +131,66 @@ data class User(
 }
 
 /** Cómo se ve el personaje. Es público: no lleva peso, estatura ni nada derivado de ellos. */
+// Inmutable para que Compose no redibuje las caras que no cambiaron.
+@Immutable
 data class AvatarStyle(
     val figura: String = "neutro", // masculino | femenino | neutro
     val piel: String = "media",
-    val pelo: String = "corto", // rapado | corto | crespo | recogido | largo
+    val pelo: String = "corto",
     /** Vacío en cuentas anteriores: el color sigue la edad. */
     val colorPelo: String = "negro",
     val ropa: String = "azul",
     val atletico: Boolean = false,
-    val barba: String = "ninguna", // ninguna | corta | tupida
-    /** Vacío, gafas, gorra, audifonos o cinta. */
-    val accesorio: String = ""
-)
+    val barba: String = "ninguna",
+    val prenda: String = "camiseta",
+    val diseno: String = "lisa",
+    val inferior: String = "short",
+    /** Clave de color, o "juego" para que siga a la prenda de arriba. */
+    val inferiorColor: String = "negro",
+    val tenis: String = "negro",
+    val extras: List<String> = emptyList()
+) {
+    /** Poner o quitar un extra; los que chocan se reemplazan. */
+    fun toggleExtra(extra: String): AvatarStyle {
+        if (extra in extras) return copy(extras = extras - extra)
+        val clash = EXTRA_CLASHES.firstOrNull { extra in it }.orEmpty()
+        return copy(extras = extras.filterNot { it in clash } + extra)
+    }
+
+    /** Peinado y colores distintos para cada persona, siempre iguales para la misma. */
+    fun variedFor(id: String): AvatarStyle {
+        var h = id.hashCode()
+        h = (h xor (h ushr 16)) * 0x45d9f3b
+        h = h xor (h ushr 16)
+        val hair = if (figura == "femenino") listOf("largo", "cola", "recogido", "melena", "medio", "rizado")
+        else listOf("corto", "degradado", "lado", "copete", "rapado", "crespo")
+        val colors = listOf("negro", "castaño", "rubio", "cobrizo")
+        val shirts = listOf("azul", "morado", "naranja", "gris", "rojo", "turquesa", "negro")
+        fun <T> List<T>.pick(shift: Int) = this[(h ushr shift and 0xff) % size]
+        return copy(pelo = hair.pick(0), colorPelo = colors.pick(8), ropa = shirts.pick(16))
+    }
+
+    companion object {
+        private val EXTRA_CLASHES = listOf(listOf("gorra", "atras", "gorro", "cinta"), listOf("gafas", "sol"))
+
+        /** Las cuentas de antes guardaban un solo accesorio. */
+        fun extrasFrom(extras: List<String>?, accesorio: String?): List<String> =
+            extras ?: listOfNotNull(accesorio?.takeIf { it.isNotBlank() })
+
+        fun selfCheck() {
+            val s = AvatarStyle().toggleExtra("gorra").toggleExtra("gafas").toggleExtra("audifonos")
+            check(s.toggleExtra("gorro").extras == listOf("gafas", "audifonos", "gorro"))
+            check(s.toggleExtra("sol").extras == listOf("gorra", "audifonos", "sol"))
+            check(s.toggleExtra("gorra").extras == listOf("gafas", "audifonos"))
+            check(extrasFrom(null, "gorra") == listOf("gorra") && extrasFrom(null, "").isEmpty())
+            check(extrasFrom(emptyList(), "gorra").isEmpty())
+            val a = AvatarStyle(figura = "femenino", piel = "canela").variedFor("uid-1")
+            check(a == AvatarStyle(figura = "femenino", piel = "canela").variedFor("uid-1"))
+            check(a.figura == "femenino" && a.piel == "canela")
+            check((1..40).map { AvatarStyle().variedFor("u$it") }.distinct().size > 20)
+        }
+    }
+}
 
 enum class AgeStatus { UNKNOWN, NEEDED, OK, UNDERAGE }
 

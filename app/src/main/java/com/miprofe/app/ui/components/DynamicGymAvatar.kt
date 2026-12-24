@@ -1,5 +1,8 @@
 package com.miprofe.app.ui.components
 
+import com.miprofe.app.domain.model.User
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Rect
 import kotlin.math.sin
 import kotlin.math.cos
 import com.miprofe.app.domain.catalog.Medida
@@ -88,6 +91,19 @@ fun legacyAvatarStyle(generoCuerpo: String): AvatarStyle {
     val (base, athletic) = parseBodyStyle(generoCuerpo)
     return AvatarStyle(figura = base, pelo = if (base == "femenino") "largo" else "corto", colorPelo = "", atletico = athletic)
 }
+
+/**
+ * El personaje guardado; quien no ha armado el suyo tiene peinado y colores propios, sin guardarlos.
+ * Los neutros de antes se dibujan con la figura de hombre, como se veían.
+ */
+fun shownAvatar(saved: AvatarStyle?, generoCuerpo: String, id: String): AvatarStyle {
+    // El registro guarda el estilo por defecto: eso tampoco es un personaje armado.
+    if (saved != null && saved != AvatarStyle()) return saved
+    val base = saved ?: legacyAvatarStyle(generoCuerpo).let { if (it.figura == "neutro") it.copy(figura = "masculino") else it }
+    return base.variedFor(id)
+}
+
+fun ownAvatar(user: User) = shownAvatar(user.avatar, user.generoCuerpo, user.id)
 
 /**
  * Personaje ilustrado que responde de forma continua a las medidas del usuario:
@@ -295,43 +311,68 @@ fun AvatarFigure(
         animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "figure_breath"
     )
-    val bmi = bmiOf(72f, 172)
     Canvas(modifier = modifier) {
         val breath = if (reduceMotion) 0f else breathAnim.value
-        drawGymCharacter(
-            AvatarPose(
-                heightFactor = heightFactorOf(172),
-                mass = massOf(bmi),
-                softness = softnessOf(bmi, style.atletico),
-                tone = if (style.atletico) 1f else 0f,
-                ageF = ageFactorOf(25),
-                fem = when (style.figura) {
-                    "femenino" -> 1f
-                    "neutro" -> 0.5f
-                    else -> 0f
-                },
-                style = style,
-                isAthletic = style.atletico,
-                stance = stance,
-                breath = breath,
-                override = angles,
-                eyesClosed = eyesClosed,
-                mouthOpen = mouthOpen,
-                tilt = tilt,
-                plates = plates
-            ),
-            breath
-        )
+        drawGymCharacter(averagePose(style, stance, breath, angles, eyesClosed, mouthOpen, tilt, plates), breath)
     }
 }
 
-private fun DrawScope.drawGymCharacter(p: AvatarPose, breath: Float, close: Boolean = false, tape: Medida? = null) {
+/** La figura con la complexión media, sin las medidas de nadie. */
+private fun averagePose(
+    style: AvatarStyle,
+    stance: Stance,
+    breath: Float = 0f,
+    angles: FloatArray? = null,
+    eyesClosed: Boolean = false,
+    mouthOpen: Boolean = false,
+    tilt: Float? = null,
+    plates: Int = 4
+) = AvatarPose(
+    heightFactor = heightFactorOf(172),
+    mass = massOf(bmiOf(72f, 172)),
+    softness = softnessOf(bmiOf(72f, 172), style.atletico),
+    tone = if (style.atletico) 1f else 0f,
+    ageF = ageFactorOf(25),
+    fem = when (style.figura) {
+        "femenino" -> 1f
+        "neutro" -> 0.5f
+        else -> 0f
+    },
+    style = style,
+    isAthletic = style.atletico,
+    stance = stance,
+    breath = breath,
+    override = angles,
+    eyesClosed = eyesClosed,
+    mouthOpen = mouthOpen,
+    tilt = tilt,
+    plates = plates
+)
+
+/** La cabeza, en unidades del cuadro de la figura. */
+internal val HeadCrop = Rect(Offset(76.5f, 28f), Size(87f, 87f))
+
+/** Un recorte quieto del personaje, para caras y opciones: solo se redibuja si cambia el estilo. */
+@Composable
+internal fun AvatarStill(style: AvatarStyle, crop: Rect, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.graphicsLayer()) {
+        drawGymCharacter(averagePose(style, Stance.LIBRE), 0f, crop = crop)
+    }
+}
+
+private fun DrawScope.drawGymCharacter(
+    p: AvatarPose,
+    breath: Float,
+    close: Boolean = false,
+    tape: Medida? = null,
+    crop: Rect? = null
+) {
     // El cuadro de diseño se ajusta entero al lienzo, sin deformarse.
     // Para medirse se encuadra de la cabeza a los muslos.
-    val width = if (close) p.u(.62f) else AvatarBoxWidth
-    val height = if (close) p.u(.76f) else AvatarBoxHeight
-    val left = if (close) p.centerX - width / 2f else AvatarBoxLeft
-    val top = if (close) p.y(1.07f) else AvatarBoxTop
+    val width = crop?.width ?: if (close) p.u(.62f) else AvatarBoxWidth
+    val height = crop?.height ?: if (close) p.u(.76f) else AvatarBoxHeight
+    val left = crop?.left ?: if (close) p.centerX - width / 2f else AvatarBoxLeft
+    val top = crop?.top ?: if (close) p.y(1.07f) else AvatarBoxTop
     val fit = minOf(size.width / width, size.height / height)
     withTransform({
         translate((size.width - width * fit) / 2f, (size.height - height * fit) / 2f)
