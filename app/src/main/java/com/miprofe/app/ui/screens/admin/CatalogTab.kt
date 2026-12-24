@@ -1,94 +1,107 @@
 package com.miprofe.app.ui.screens.admin
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.data.repository.MiProfeUiState
+import com.miprofe.app.domain.catalog.AdminBoard
+import com.miprofe.app.domain.model.User
 import com.miprofe.app.ui.AdminViewModel
 import com.miprofe.app.ui.components.*
-import com.miprofe.app.ui.theme.MiProfeBorder
-import com.miprofe.app.ui.theme.MiProfeErrorFg
 import com.miprofe.app.ui.theme.MiProfeInk
-import com.miprofe.app.ui.theme.MiProfeMono
-import com.miprofe.app.ui.theme.MiProfeTextMuted
+import com.miprofe.app.ui.theme.MiProfeRaised
 
-internal fun LazyListScope.catalogTab(
-    state: MiProfeUiState,
-    viewModel: AdminViewModel
-) {
-    item {
-        var newKey by remember { mutableStateOf("") }
-        var newLabel by remember { mutableStateOf("") }
-        val normalizedKey = newKey.trim().lowercase().replace(Regex("\\s+"), "_")
-        val keyExists = normalizedKey.isNotEmpty() && state.especialidadesCatalog.any { it.key == normalizedKey }
-        SectionCard(
-            title = "Control maestro de catálogos",
-            subtitle = "Especialidades permitidas en la plataforma",
-            showHeaderDivider = true
-        ) {
-            state.especialidadesCatalog.forEachIndexed { index, cat ->
-                if (index > 0) {
-                    HorizontalDivider(color = MiProfeBorder.copy(alpha = 0.5f))
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                ) {
-                    Text(
-                        text = cat.label,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MiProfeInk
-                    )
-                    Text(
-                        text = cat.key,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MiProfeMono),
-                        color = MiProfeTextMuted,
-                        maxLines = 1
-                    )
-                }
+internal fun LazyListScope.catalogTab(state: MiProfeUiState, coaches: List<User>, viewModel: AdminViewModel) {
+    item { TabTitle("Especialidades de la app", "Las que un coach puede escoger") }
+    item { Pills(state) }
+    item { AddSpecialty(state, viewModel) }
+
+    val taught = state.especialidadesCatalog.map { item ->
+        item.label to coaches.count { state.coachProfiles[it.id]?.especialidades?.contains(item.key) == true }
+    }.sortedByDescending { it.second }
+    if (taught.isNotEmpty()) {
+        item {
+            BlockTitle("Cuántos coaches la enseñan")
+            val max = taught.maxOf { it.second }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                taught.forEach { (label, count) -> CountBar(label, count, max) }
             }
-            HorizontalDivider(color = MiProfeBorder.copy(alpha = 0.6f))
-            OutlinedTextField(
-                value = newKey,
-                onValueChange = { newKey = it },
-                label = { Text("Clave (ej. powerlifting)") },
-                isError = keyExists,
-                supportingText = if (keyExists) {
-                    { Text("Esa clave ya existe en el catálogo", color = MiProfeErrorFg) }
-                } else null,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-            OutlinedTextField(
-                value = newLabel,
-                onValueChange = { newLabel = it },
-                label = { Text("Nombre visible") },
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-            MiProfePrimaryButton(
-                text = "Agregar especialidad",
-                enabled = normalizedKey.isNotEmpty() && newLabel.isNotBlank() && !keyExists,
-                height = 46.dp,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    viewModel.addCatalogSpecialty(normalizedKey, newLabel.trim())
-                    newKey = ""
-                    newLabel = ""
-                }
+        }
+    }
+    val nobody = taught.filter { it.second == 0 }.map { it.first.replaceFirstChar { c -> c.lowercase() } }
+    if (nobody.isNotEmpty()) {
+        item {
+            Text(
+                "Nadie enseña ${AdminBoard.join(nobody)}.",
+                style = MaterialTheme.typography.titleSmall,
+                color = MiProfeInk,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MiProfeRaised).padding(12.dp)
             )
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Pills(state: MiProfeUiState) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        state.especialidadesCatalog.forEach {
+            Text(
+                it.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MiProfeInk,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(MiProfeRaised)
+                    .padding(horizontal = 12.dp, vertical = 8.dp).semantics(mergeDescendants = true) {}
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddSpecialty(state: MiProfeUiState, viewModel: AdminViewModel) {
+    var name by rememberSaveable { mutableStateOf("") }
+    val key = AdminBoard.specialtyKey(name)
+    val repeated = key.isNotEmpty() && state.especialidadesCatalog.any {
+        it.key == key || AdminBoard.specialtyKey(it.label) == key
+    }
+    val add = {
+        if (key.isNotEmpty() && !repeated) {
+            viewModel.addCatalogSpecialty(key, name.trim())
+            name = ""
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Nueva especialidad") },
+            isError = repeated,
+            supportingText = if (repeated) {
+                { Text("Ya está en la lista") }
+            } else null,
+            shape = RoundedCornerShape(10.dp),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { add() }),
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        MiProfePrimaryButton(
+            text = "Agregar",
+            enabled = key.isNotEmpty() && !repeated,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = add
+        )
     }
 }

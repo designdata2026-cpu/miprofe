@@ -30,13 +30,16 @@ fun AccountSheet(
     dirty: Boolean,
     onDismiss: () -> Unit,
     onSignOut: () -> Unit,
-    onReport: () -> Unit,
+    /** Null para el admin, que es quien los recibe. */
+    onReport: (() -> Unit)?,
     content: @Composable (close: (then: () -> Unit) -> Unit) -> Unit
 ) {
     EditSheet("Cuenta y sesión", dirty = dirty, onDismiss = onDismiss) { close ->
         content(close)
-        val about = if (user.rol == UserRole.ALUMNO) "Un error de la app o un entrenador" else "Un error de la app"
-        ProfileRows(listOf(Triple("Reportar un problema", about) { close { onDismiss(); onReport() } }))
+        if (onReport != null) {
+            val about = if (user.rol == UserRole.ALUMNO) "Un error de la app o un entrenador" else "Un error de la app"
+            ProfileRows(listOf(Triple("Reportar un problema", about) { close { onDismiss(); onReport() } }))
+        }
         MiProfeSecondaryButton(
             text = "Cerrar sesión",
             height = 48.dp,

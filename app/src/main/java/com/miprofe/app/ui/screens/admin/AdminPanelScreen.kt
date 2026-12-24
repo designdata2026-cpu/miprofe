@@ -17,6 +17,7 @@ import com.miprofe.app.ui.navigation.PanelScaffold
 import com.miprofe.app.ui.navigation.PanelTab
 import com.miprofe.app.ui.navigation.openTab
 import com.miprofe.app.ui.panelViewModel
+import com.miprofe.app.ui.screens.student.PersonRow
 
 internal enum class AdminTab { RED, VERIFICACION, REPORTES, CATALOGOS }
 
@@ -30,11 +31,15 @@ fun AdminPanelScreen(
     val navController = rememberNavController()
     var showApp by rememberSaveable { mutableStateOf(false) }
     var openCaseId by rememberSaveable { mutableStateOf<String?>(null) }
+    var accountOpen by rememberSaveable { mutableStateOf(false) }
+    var rejectingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmAction by rememberSaveable { mutableStateOf(CoachAction.PAUSE) }
+    var confirmId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val coaches = remember(state.users) { state.users.filter { it.rol == UserRole.COACH } }
     val students = remember(state.users) { state.users.filter { it.rol == UserRole.ALUMNO } }
     val pendingCoaches = remember(coaches) {
-        coaches.filter { it.estadoVerificacion == VerificationStatus.PENDIENTE }
+        coaches.filter { it.estadoVerificacion == VerificationStatus.PENDIENTE }.sortedBy { it.fechaRegistro }
     }
     val cases = remember(state.reports) { AdminBoard.coachCases(state.reports) }
     val issues = remember(state.reports) { AdminBoard.appIssues(state.reports) }
@@ -100,27 +105,34 @@ fun AdminPanelScreen(
             PanelTab(AdminTab.VERIFICACION, "Verificar", PanelIcons.Verificar, badge = pendingCoaches.size),
             PanelTab(AdminTab.REPORTES, "Reportes", PanelIcons.Reportes, badge = cases.size + issues.size),
             PanelTab(AdminTab.CATALOGOS, "Catálogos", PanelIcons.Catalogos)
-        ),
-        topBar = {
-            MiProfeTopBar(
-                user = adminUser,
-                subtitle = if (state.firebaseSynced) "Firestore conectado" else "Modo local / semilla",
-                onSignOut = onSignOut
-            )
-        }
+        )
     ) { tab ->
         when (tab) {
-            AdminTab.RED -> networkTab(pendings, ownAvatar(adminUser), coaches.size, students.size, sessions, demand, zones)
+            AdminTab.RED -> networkTab(pendings, ownAvatar(adminUser), { accountOpen = true }, coaches.size, students.size, sessions, demand, zones)
 
-            AdminTab.VERIFICACION -> verificationTab(state, coaches, viewModel)
+            AdminTab.VERIFICACION -> verificationTab(state, coaches, viewModel, ownAvatar(adminUser), { rejectingId = it }) { action, id ->
+                confirmAction = action
+                confirmId = id
+            }
 
             AdminTab.REPORTES -> reportsTab(state, viewModel, ownAvatar(adminUser), cases, issues, showApp, { showApp = it }, ::openCase)
 
-            AdminTab.CATALOGOS -> catalogTab(state, viewModel)
+            AdminTab.CATALOGOS -> catalogTab(state, coaches, viewModel)
         }
     }
 
     openCaseId?.let { id ->
         CaseSheet(state, id, cases.firstOrNull { it.key == id }, viewModel) { openCaseId = null }
+    }
+    coaches.firstOrNull { it.id == rejectingId }?.let { coach ->
+        RejectSheet(coach, viewModel) { rejectingId = null }
+    }
+    coaches.firstOrNull { it.id == confirmId }?.let { coach ->
+        ConfirmCoachDialog(confirmAction, coach, viewModel) { confirmId = null }
+    }
+    if (accountOpen) {
+        AccountSheet(adminUser, dirty = false, onDismiss = { accountOpen = false }, onSignOut = onSignOut, onReport = null) {
+            PersonRow(adminUser, adminUser.email)
+        }
     }
 }

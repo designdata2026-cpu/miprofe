@@ -39,6 +39,8 @@ object FirestoreMappers {
         const val NOTICES = "avisos"
         const val HEALTH = "salud"
         const val MEASURES = "medidas"
+        /** El motivo de un rechazo. Solo lo borra el admin: no entra en [ALL]. */
+        const val REVIEW = "revision"
         val ALL = listOf(CONTACT, BODY, LOCATION, ONBOARDING, NOTICES, HEALTH, MEASURES)
     }
 

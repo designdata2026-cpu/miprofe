@@ -250,7 +250,7 @@ internal fun CaseSheet(
         if (confirming && coach != null) {
             Text("¿Pausar a $first?", style = MaterialTheme.typography.titleLarge, color = MiProfeInk, modifier = Modifier.semantics { heading() })
             Text(
-                "Deja de salir en Explorar y no recibe propuestas nuevas. Su cuenta y sus datos siguen ahí, y lo reactivas cuando quieras.",
+                PAUSE_EFFECT,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MiProfeInk
             )

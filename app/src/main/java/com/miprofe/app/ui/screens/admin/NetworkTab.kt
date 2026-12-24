@@ -47,20 +47,33 @@ internal class Pending(
 internal fun LazyListScope.networkTab(
     pendings: List<Pending>,
     adminAvatar: AvatarStyle?,
+    onAccount: () -> Unit,
     coaches: Int,
     students: Int,
     sessions: Int,
     demand: List<Pair<String, Int>>,
     zones: List<ZoneCount>
 ) {
+    item {
+        val n = pendings.size
+        val title = when (n) {
+            0 -> "Red"
+            1 -> "Una cosa por resolver"
+            else -> "${AdminBoard.word(n).replaceFirstChar { it.uppercase() }} cosas por resolver"
+        }
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f)) { TabTitle(title, "Lo más urgente va primero".takeIf { n > 0 }) }
+            Box(
+                Modifier.size(48.dp).clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onAccount)
+                    .semantics { contentDescription = "Cuenta y sesión" },
+                contentAlignment = Alignment.Center
+            ) { HeadCircle(adminAvatar ?: AvatarStyle(), 44.dp) }
+        }
+    }
     if (pendings.isEmpty()) {
         item { CharacterEmptyState(avatar = adminAvatar, stance = Stance.FESTEJA, speech = "Todo en orden, no hay nada por revisar") }
     } else {
-        item {
-            val n = pendings.size
-            val title = if (n == 1) "Una cosa por resolver" else "${AdminBoard.word(n).replaceFirstChar { it.uppercase() }} cosas por resolver"
-            TabTitle(title, "Lo más urgente va primero")
-        }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 pendings.take(5).forEach { PendingRow(it) }

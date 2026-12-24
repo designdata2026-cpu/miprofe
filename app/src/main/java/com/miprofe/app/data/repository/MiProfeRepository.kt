@@ -19,6 +19,7 @@ import com.miprofe.app.data.remote.FirestoreMappers.Collections
 import com.miprofe.app.data.remote.FirestoreMappers.Private
 import com.miprofe.app.data.remote.snapshotFlow
 import com.miprofe.app.domain.catalog.BodyMeasures
+import com.miprofe.app.domain.catalog.AdminBoard
 import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.catalog.Medida
 import com.miprofe.app.domain.catalog.Medidas
@@ -841,8 +842,10 @@ class MiProfeRepository(
         return isAdmin
     }
 
-    fun verifyCoach(userId: String, status: VerificationStatus) {
+    fun verifyCoach(userId: String, status: VerificationStatus, motivo: String = "") {
         if (!requireAdmin()) return
+        val reason = motivo.trim().take(AdminBoard.MAX_REASON)
+        if (status == VerificationStatus.RECHAZADO && reason.isEmpty()) return
         // Copia de los títulos revisados: si el coach cambia uno, pierde el sello.
         val studies = if (status == VerificationStatus.VERIFICADO) {
             _uiState.value.coachProfiles[userId]?.estudios.orEmpty()
@@ -864,6 +867,13 @@ class MiProfeRepository(
                         "revisado_en" to FieldValue.serverTimestamp()
                     )
                 )
+                // El motivo va en privado: coach_verificaciones lo lee cualquiera.
+                val review = db.privateDoc(userId, Private.REVIEW)
+                if (status == VerificationStatus.RECHAZADO) {
+                    batch.set(review, mapOf("motivo" to reason, "rechazado_en" to FieldValue.serverTimestamp()))
+                } else if (status == VerificationStatus.VERIFICADO) {
+                    batch.delete(review)
+                }
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.miprofe.app.domain.catalog
 
 import com.miprofe.app.domain.model.AdminReport
+import java.text.Normalizer
 
 /** Lo que el administrador ve junto: los reportes de un entrenador o un mismo error de la app. */
 data class ReportGroup(val key: String, val reports: List<AdminReport>) {
@@ -40,6 +41,16 @@ object AdminBoard {
 
     fun word(n: Int): String = words.getOrNull(n - 1) ?: n.toString()
 
+    const val MAX_REASON = 300
+
+    /** La clave de una especialidad sale de su nombre: minúsculas, sin tildes y espacios como _. */
+    fun specialtyKey(name: String): String =
+        Normalizer.normalize(name.trim().lowercase(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "").replace(Regex("\\s+"), "_")
+
+    fun join(names: List<String>): String =
+        if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " y " + names.last()
+
     fun count(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
 
     private fun open(reports: List<AdminReport>, type: String) =
@@ -74,10 +85,7 @@ object AdminBoard {
         }
     }
 
-    private fun names(zones: List<ZoneCount>): String {
-        val names = zones.map { it.name }
-        return if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " y " + names.last()
-    }
+    private fun names(zones: List<ZoneCount>) = join(zones.map { it.name })
 
     /** Título y explicación; primero donde hay alumnos sin quién los atienda. */
     fun zoneNote(zones: List<ZoneCount>): Pair<String, String>? {
@@ -89,6 +97,7 @@ object AdminBoard {
     }
 
     fun selfCheck() {
+        check(specialtyKey("  Pérdida de  Grasa ") == "perdida_de_grasa")
         fun r(id: String, by: String, coach: String = "", motivo: String = "mal_trato", at: Long = 0, screen: String = "", state: String = "abierto") =
             AdminReport(id = id, tipo = if (coach.isEmpty()) "app" else "coach", motivo = motivo, reportadoPorId = by, coachId = coach, pantalla = screen, creadoEn = at, estado = state)
         val cases = coachCases(listOf(r("1", "a", "x"), r("2", "a", "x"), r("3", "a", "x"), r("4", "a", "y"), r("5", "b", "y", at = 9 * 86_400)))

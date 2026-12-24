@@ -1,5 +1,6 @@
 package com.miprofe.app.ui
 
+import com.miprofe.app.domain.model.VerificationStatus
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -119,7 +120,7 @@ class CoachViewModel(private val repository: MiProfeRepository) : ViewModel() {
 }
 
 class AdminViewModel(repository: MiProfeRepository) : ViewModel() {
-    val verifyCoach = repository::verifyCoach
+    val verifyCoach: (String, VerificationStatus, String) -> Unit = repository::verifyCoach
     val toggleUserActive = repository::toggleUserActive
     val setReportState = repository::setReportState
     val setPaused = repository::setPaused
