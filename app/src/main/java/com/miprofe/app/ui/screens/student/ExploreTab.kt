@@ -1,7 +1,21 @@
 package com.miprofe.app.ui.screens.student
 
+import kotlin.math.roundToInt
+import com.miprofe.app.domain.matching.MatchingEngine
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -23,7 +37,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FilterList
@@ -33,7 +46,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.data.repository.MiProfeUiState
 import com.miprofe.app.domain.catalog.GymCatalogs
@@ -66,7 +78,8 @@ internal fun LazyListScope.exploreTab(
     goTo: (StudentTab) -> Unit,
     onOpenFilters: () -> Unit,
     onContact: (CoachSearchResult) -> Unit,
-    onPublish: () -> Unit
+    onPublish: () -> Unit,
+    onOpenCoach: (id: String, face: Rect) -> Unit
 ) {
     val filterModality = if (viewModel.modalityFiltered) viewModel.modalityOverride else profile.modalidadPreferida
     val showDistance = filterModality != TrainingModality.VIRTUAL && studentUser.ubicacionBase.barrio.isNotBlank()
@@ -211,14 +224,14 @@ internal fun LazyListScope.exploreTab(
                 compared = compared,
                 canCompare = compared || comparedCoachIds.size < 3,
                 onContact = { onContact(res) },
-                onCompare = { viewModel.toggleCompared(res.user.id) }
+                onCompare = { viewModel.toggleCompared(res.user.id) },
+                onOpen = { onOpenCoach(res.user.id, it) }
             )
         }
     }
 }
 
-/** El primer coach va grande y abierto; los demás son filas que se abren al tocarlas. */
-@OptIn(ExperimentalLayoutApi::class)
+/** El primer coach va grande y abierto; los demás son filas que abren su pantalla. */
 @Composable
 private fun CoachEntry(
     res: CoachSearchResult,
@@ -228,102 +241,10 @@ private fun CoachEntry(
     compared: Boolean,
     canCompare: Boolean,
     onContact: () -> Unit,
-    onCompare: () -> Unit
+    onCompare: () -> Unit,
+    onOpen: (face: Rect) -> Unit
 ) {
-    var open by rememberSaveable(res.user.id) { mutableStateOf(false) }
     var credentials by rememberSaveable(res.user.id) { mutableStateOf(false) }
-    val coach = res.profile
-    val specialties = coach.especialidades.joinToString(", ") { GymCatalogs.especialidadLabel(it) }
-    val distance = "%.1f km".format(res.distanciaKm).takeIf { showDistance }
-
-    val body: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            MatchReason(match)
-            if (match.asked > 0) {
-                Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    repeat(match.asked) { i ->
-                        Box(
-                            Modifier
-                                .size(width = 18.dp, height = 7.dp)
-                                .background(if (i < match.met) MiProfeLime else MiProfeBorder, RoundedCornerShape(3.dp))
-                        )
-                    }
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOfNotNull(
-                    "★ ${coach.ratingLabel}",
-                    "${coach.anosExperiencia} años",
-                    distance,
-                    res.user.ubicacionBase.barrio.takeIf { it.isNotBlank() }
-                ).forEach {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
-                }
-            }
-            if (specialties.isNotEmpty()) {
-                Text(specialties, style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
-            }
-            Text(
-                "${formatCopShort(res.tarifaEfectivaCop)} por sesión",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MiProfeInk
-            )
-            if (coach.descuentoActivo.habilitado && coach.descuentoActivo.condiciones.isNotBlank()) {
-                Surface(color = MiProfeSuccessBg, contentColor = MiProfeSuccessFg, shape = RoundedCornerShape(8.dp)) {
-                    Text(
-                        "Promo: ${coach.descuentoActivo.condiciones}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiProfePrimaryButton(text = "Contactar", onClick = onContact, modifier = Modifier.weight(1f))
-                MiProfeSecondaryButton(
-                    text = if (compared) "Comparando" else "Comparar",
-                    icon = if (compared) Icons.Default.Check else null,
-                    selected = compared,
-                    enabled = canCompare,
-                    onClick = onCompare,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            TextButton(onClick = { credentials = !credentials }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                Text(
-                    if (credentials) "Ocultar detalles" else "Títulos y casos",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MiProfeTextMuted
-                )
-            }
-            AnimatedVisibility(
-                visible = credentials,
-                enter = fadeIn(tween(170, easing = EmilEaseOut)) + expandVertically(tween(170, easing = EmilEaseOut)),
-                exit = fadeOut(tween(120, easing = EmilEaseOut)) + shrinkVertically(tween(120, easing = EmilEaseOut))
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(coach.metodologia, style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
-                    val slots = coach.disponibilidadHoraria.flatMap { ds -> ds.franjas.map { "${ds.dia} $it" } }
-                    if (slots.isNotEmpty()) SchedulePillsRow(slots)
-                    coach.estudios.forEach {
-                        Text(
-                            "${it.titulo} · ${it.institucion} (${it.ano})",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MiProfeTextMuted
-                        )
-                    }
-                    coach.casosExito.forEach {
-                        Text(
-                            "Caso (${it.duracionMeses} meses): ${it.descripcion}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MiProfeSuccessFg
-                        )
-                    }
-                }
-            }
-        }
-    }
 
     if (featured) {
         Surface(
@@ -336,18 +257,45 @@ private fun CoachEntry(
                 Box(Modifier.fillMaxWidth().background(MiProfeLime).padding(top = 8.dp)) {
                     AvatarFigure(publicAvatar(res.user), Stance.CADERA, Modifier.fillMaxWidth().height(170.dp))
                 }
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CoachName(res.user, MaterialTheme.typography.titleLarge)
-                    body()
+                    CoachSummary(res, match, showDistance)
+                    CoachActions(compared, canCompare, onContact, onCompare)
+                    TextButton(onClick = { credentials = !credentials }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        Text(
+                            if (credentials) "Ocultar detalles" else "Títulos y casos",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MiProfeTextMuted
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = credentials,
+                        enter = fadeIn(tween(170, easing = EmilEaseOut)) + expandVertically(tween(170, easing = EmilEaseOut)),
+                        exit = fadeOut(tween(120, easing = EmilEaseOut)) + shrinkVertically(tween(120, easing = EmilEaseOut))
+                    ) {
+                        CoachDetails(res.profile)
+                    }
                 }
             }
         }
     } else {
-        Column(Modifier.fillMaxWidth().animateContentSize()) {
+        val specialties = res.profile.especialidades.joinToString(", ") { GymCatalogs.especialidadLabel(it) }
+        val density = LocalDensity.current
+        var face by remember { mutableStateOf(Rect.Zero) }
+        Column(
+            Modifier.fillMaxWidth().onGloballyPositioned {
+                // La cara de PersonRow: 46 dp, a 8 dp del borde de arriba.
+                val row = it.boundsInWindow()
+                face = with(density) { Rect(Offset(row.left, row.top + 8.dp.toPx()), Size(46.dp.toPx(), 46.dp.toPx())) }
+            }
+        ) {
             PersonRow(
                 user = res.user,
-                subtitle = listOfNotNull(specialties.takeIf { it.isNotEmpty() }, distance).joinToString(", "),
-                onClick = { open = !open }
+                subtitle = listOfNotNull(
+                    specialties.takeIf { it.isNotEmpty() },
+                    "%.1f km".format(res.distanciaKm).takeIf { showDistance }
+                ).joinToString(", "),
+                onClick = { onOpen(face) }
             ) {
                 Text(
                     formatCopShort(res.tarifaEfectivaCop),
@@ -356,16 +304,116 @@ private fun CoachEntry(
                     color = MiProfeInk
                 )
             }
-            if (open) {
-                Box(Modifier.padding(bottom = 8.dp)) { body() }
-            }
             HorizontalDivider(color = MiProfeBorder)
         }
     }
 }
 
+/** Por qué encaja, sus datos, el precio y la promo. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CoachName(user: User, style: TextStyle) {
+internal fun CoachSummary(res: CoachSearchResult, match: CoachMatch, showDistance: Boolean) {
+    val coach = res.profile
+    val specialties = coach.especialidades.joinToString(", ") { GymCatalogs.especialidadLabel(it) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        MatchReason(match)
+        if (match.asked > 0) {
+            Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(match.asked) { i ->
+                    Box(
+                        Modifier
+                            .size(width = 18.dp, height = 7.dp)
+                            .background(if (i < match.met) MiProfeLime else MiProfeBorder, RoundedCornerShape(3.dp))
+                    )
+                }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOfNotNull(
+                "★ ${coach.ratingLabel}",
+                "${coach.anosExperiencia} años",
+                "%.1f km".format(res.distanciaKm).takeIf { showDistance },
+                res.user.ubicacionBase.barrio.takeIf { it.isNotBlank() }
+            ).forEach {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
+            }
+        }
+        if (specialties.isNotEmpty()) {
+            Text(specialties, style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
+        }
+        PriceLine(res)
+        if (coach.descuentoActivo.habilitado && coach.descuentoActivo.condiciones.isNotBlank()) {
+            Surface(color = MiProfeSuccessBg, contentColor = MiProfeSuccessFg, shape = RoundedCornerShape(8.dp)) {
+                Text(
+                    "Promo: ${coach.descuentoActivo.condiciones}",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+/** "$40.000 por sesión, antes $50.000", con el de antes tachado. */
+@Composable
+private fun PriceLine(res: CoachSearchResult) {
+    val usual = MatchingEngine.usualRateCop(res.profile, res.tarifaEfectivaCop)
+    val small = MaterialTheme.typography.bodyMedium.toSpanStyle().copy(color = MiProfeTextMuted, fontWeight = FontWeight.Normal)
+    Text(
+        buildAnnotatedString {
+            append("${formatCopShort(res.tarifaEfectivaCop)} por sesión")
+            if (usual != null) {
+                withStyle(small) {
+                    append(", antes\u00A0")
+                    withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(formatCopShort(usual)) }
+                }
+            }
+        },
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MiProfeInk
+    )
+}
+
+@Composable
+internal fun CoachDetails(coach: CoachProfile) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(coach.metodologia, style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
+        val slots = coach.disponibilidadHoraria.flatMap { ds -> ds.franjas.map { "${ds.dia} $it" } }
+        if (slots.isNotEmpty()) SchedulePillsRow(slots)
+        coach.estudios.forEach {
+            Text("${it.titulo} · ${it.institucion} (${it.ano})", style = MaterialTheme.typography.labelSmall, color = MiProfeTextMuted)
+        }
+        coach.casosExito.forEach {
+            Text("Caso (${it.duracionMeses} meses): ${it.descripcion}", style = MaterialTheme.typography.labelSmall, color = MiProfeSuccessFg)
+        }
+    }
+}
+
+@Composable
+internal fun CoachActions(
+    compared: Boolean,
+    canCompare: Boolean,
+    onContact: () -> Unit,
+    onCompare: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MiProfePrimaryButton(text = "Contactar", onClick = onContact, modifier = Modifier.weight(1f))
+        MiProfeSecondaryButton(
+            text = if (compared) "Comparando" else "Comparar",
+            icon = if (compared) Icons.Default.Check else null,
+            selected = compared,
+            enabled = canCompare,
+            onClick = onCompare,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+internal fun CoachName(user: User, style: TextStyle) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(user.nombre, style = style, fontWeight = FontWeight.SemiBold, color = MiProfeInk, modifier = Modifier.weight(1f, fill = false))
         if (user.estadoVerificacion == VerificationStatus.VERIFICADO) {
@@ -374,6 +422,42 @@ private fun CoachName(user: User, style: TextStyle) {
     }
 }
 
+
+private const val MIN_BUDGET = 20_000f
+private const val BUDGET_STEP = 5_000f
+/** La última posición del control: sin tope. */
+private const val NO_BUDGET = 155_000f
+private const val MIN_KM = 2f
+private const val MAX_KM = 25f
+private const val NO_KM = 26f
+
+/** Nombre, valor a la vista y control que se detiene en cada paso. */
+@Composable
+private fun FilterSlider(
+    title: String,
+    value: String,
+    position: Float,
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    onChange: (Float) -> Unit
+) {
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MiProfeInk, modifier = Modifier.weight(1f))
+            Text(value, style = MaterialTheme.typography.labelMedium.copy(fontFamily = MiProfeMono), color = MiProfeInk)
+        }
+        MiProfeSlider(
+            value = position.coerceIn(range.start, range.endInclusive),
+            onValueChange = onChange,
+            valueRange = range,
+            steps = ((range.endInclusive - range.start) / step).roundToInt() - 1,
+            modifier = Modifier.semantics {
+                contentDescription = title
+                stateDescription = value
+            }
+        )
+    }
+}
 
 @Composable
 internal fun ExploreFiltersSheet(
@@ -433,34 +517,23 @@ internal fun ExploreFiltersSheet(
                 }
             }
 
-            OutlinedTextField(
-                value = budgetText,
-                onValueChange = { budgetText = it.filter(Char::isDigit) },
-                label = { Text("Presupuesto máximo por sesión (COP)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+            val budget = budgetText.toIntOrNull()
+            FilterSlider(
+                title = "Presupuesto máximo por sesión",
+                value = budget?.let { formatCopShort(it) } ?: "Sin tope",
+                position = budget?.toFloat() ?: NO_BUDGET,
+                range = MIN_BUDGET..NO_BUDGET,
+                step = BUDGET_STEP,
+                onChange = { budgetText = if (it >= NO_BUDGET) "" else it.roundToInt().toString() }
             )
-
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Radio máximo", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MiProfeInk)
-                    Text(
-                        if (distanceKm > 25) "Sin límite" else "${distanceKm.toInt()} km",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = MiProfeMono),
-                        color = MiProfeInk
-                    )
-                }
-                MiProfeSlider(
-                    value = distanceKm.coerceAtMost(25.0).toFloat(),
-                    onValueChange = { distanceKm = it.toDouble() },
-                    valueRange = 2f..25f
-                )
-            }
+            FilterSlider(
+                title = "Radio máximo",
+                value = if (distanceKm > MAX_KM) "Sin límite" else "${distanceKm.toInt()} km",
+                position = distanceKm.coerceAtMost(NO_KM.toDouble()).toFloat(),
+                range = MIN_KM..NO_KM,
+                step = 1f,
+                onChange = { distanceKm = if (it > MAX_KM) Double.MAX_VALUE else it.roundToInt().toDouble() }
+            )
 
             Text("Experiencia mínima", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MiProfeInk)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

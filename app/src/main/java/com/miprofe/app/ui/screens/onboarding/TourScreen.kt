@@ -138,7 +138,7 @@ private fun BoxScope.Duo(left: Stance, right: Stance, mouthOpen: Boolean, height
 private fun BoxScope.TalkScene() {
     Duo(Stance.MANCUERNA, Stance.TABLA, mouthOpen = false, height = .68f)
     Bubble("¿Tienes libre el lunes?", Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 40.dp, end = 70.dp).rise(480))
-    Bubble("Sí, a las 6. La primera te queda en $40.000", Modifier.align(Alignment.TopEnd).padding(start = 70.dp, top = 92.dp, end = 14.dp).rise(1050))
+    Bubble("Sí, a las 6. Te queda en $40.000", Modifier.align(Alignment.TopEnd).padding(start = 70.dp, top = 92.dp, end = 14.dp).rise(1050))
 }
 
 @OptIn(ExperimentalLayoutApi::class)

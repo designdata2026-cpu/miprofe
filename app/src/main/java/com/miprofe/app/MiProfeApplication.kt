@@ -1,5 +1,6 @@
 package com.miprofe.app
 
+import com.miprofe.app.domain.matching.MatchingEngine
 import com.miprofe.app.domain.catalog.BodyMeasures
 import android.app.Application
 import com.google.firebase.FirebaseApp
@@ -32,6 +33,7 @@ class MiProfeApplication : Application() {
             Schedule.selfCheck()
             NextSession.selfCheck()
             BodyMeasures.selfCheck()
+            MatchingEngine.selfCheck()
         }
         container = AppContainer(this)
     }

@@ -1,5 +1,12 @@
 package com.miprofe.app.ui.screens.student
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -53,7 +60,8 @@ fun SuggestionsScreen(
     onExplore: () -> Unit
 ) {
     val profile = state.studentProfiles[studentUser.id] ?: StudentProfile(userId = studentUser.id)
-    var publishing by remember { mutableStateOf(false) }
+    var publishing by rememberSaveable { mutableStateOf(false) }
+    val touch = remember { TouchOrigin() }
     val suggested = remember(state.users, state.coachProfiles, studentUser, profile, state.health) {
         val coaches = state.users.mapNotNull { user -> state.coachProfiles[user.id]?.let { user to it } }
         Suggestions.suggest(coaches, studentUser, profile, state.health)
@@ -69,6 +77,7 @@ fun SuggestionsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MiProfeSurface)
+            .then(touch.modifier)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
@@ -101,7 +110,7 @@ fun SuggestionsScreen(
     }
 
     if (publishing) {
-        PublishRequestSheet(state, studentUser, profile, onPublish) { publishing = false }
+        PublishRequestSheet(state, studentUser, profile, onPublish, origin = touch.last) { publishing = false }
     }
 }
 
@@ -149,16 +158,33 @@ internal fun PublishRequestSheet(
     profile: StudentProfile,
     onPublish: PublishRequest,
     editing: OpenRequest? = null,
+    origin: Offset? = null,
     onDismiss: () -> Unit
 ) {
-    MiProfeSheet(onDismissRequest = onDismiss) { close ->
+    val reduceMotion = rememberReduceMotion()
+    GrowScreen(onDismiss = onDismiss, enterMs = 420, exitMs = 300) { progress, close ->
+        val light = MiProfeSurface.luminance() > .5f
+        DialogBars(darkStatusIcons = light, darkNavigationIcons = light)
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp)
+                .fillMaxSize()
+                .graphicsLayer { alpha = if (reduceMotion) progress() else (progress() * 3f).coerceAtMost(1f) }
+                .growFrom(origin, progress, reduceMotion)
+                .background(MiProfeSurface)
+                .statusBarsPadding()
                 .navigationBarsPadding()
+                .imePadding()
         ) {
+            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = close) { Icon(Icons.Default.Close, contentDescription = "Cerrar", tint = MiProfeInk) }
+                Text(
+                    if (editing == null) "Tu aviso" else "Editar aviso",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiProfeInk
+                )
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             OpenRequestPublisher(
                 defaultObjetivo = profile.objetivo,
                 defaultZona = studentUser.ubicacionBase.barrio,
@@ -172,10 +198,11 @@ internal fun PublishRequestSheet(
                 especialidades = state.especialidadesCatalog,
                 onPublish = { o, e, z, h, b, m, d ->
                     onPublish(o, e, z, h, b, m, d)
-                    close { onDismiss() }
+                    close()
                 },
                 editing = editing
             )
+            }
         }
     }
 }

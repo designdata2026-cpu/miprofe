@@ -1,5 +1,7 @@
 package com.miprofe.app.ui.screens.student
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.miprofe.app.domain.matching.Suggestions
 import com.miprofe.app.ui.navigation.isOn
 import com.miprofe.app.ui.screens.ProposalFlows
@@ -45,8 +47,11 @@ fun StudentPanelScreen(
     val profile = state.studentProfiles[studentUser.id] ?: StudentProfile(userId = studentUser.id)
     val navController = rememberNavController()
     var filtersExpanded by remember { mutableStateOf(false) }
-    var publishSheetOpen by remember { mutableStateOf(false) }
-    var editingRequest by remember { mutableStateOf<OpenRequest?>(null) }
+    var publishSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openCoachId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openCoachFace by remember { mutableStateOf<Rect?>(null) }
+    val touch = remember { TouchOrigin() }
     var closingRequest by remember { mutableStateOf<OpenRequest?>(null) }
     var proposalTargetCoach by remember { mutableStateOf<CoachSearchResult?>(null) }
 
@@ -108,6 +113,7 @@ fun StudentPanelScreen(
 
     val nextSession = rememberNextSession(myProposals, studentUser.id)
 
+    Box(touch.modifier) {
     PanelScaffold(
         navController = navController,
         tabs = listOf(
@@ -131,11 +137,11 @@ fun StudentPanelScreen(
         bottomStrip = { RejectStrip(inbox, studentUser.id, navController.isOn(StudentTab.BANDEJA)) }
     ) { tab ->
         when (tab) {
-            StudentTab.EXPLORADOR -> exploreTab(nextSession, state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingProposals, navController::openTab, { filtersExpanded = true }, { proposalTargetCoach = it }, { publishSheetOpen = true })
+            StudentTab.EXPLORADOR -> exploreTab(nextSession, state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingProposals, navController::openTab, { filtersExpanded = true }, { proposalTargetCoach = it }, { publishSheetOpen = true }, { id, face -> openCoachFace = face; openCoachId = id })
 
             StudentTab.COMPARADOR -> compareTab(state, studentUser, profile, viewModel, coachPairs, navController::openTab, { proposalTargetCoach = it })
 
-            StudentTab.TABLON -> boardTab(state, studentUser, profile, coachPairs, myOpenRequests, navController::openTab, { publishSheetOpen = true }, { editingRequest = it }, { closingRequest = it }, { proposalTargetCoach = it })
+            StudentTab.TABLON -> boardTab(state, studentUser, profile, coachPairs, myOpenRequests, navController::openTab, { publishSheetOpen = true }, { editingId = it.id }, { closingRequest = it }, { proposalTargetCoach = it })
 
             StudentTab.BANDEJA -> proposalList(
                 state, studentUser, inbox, myProposals,
@@ -178,7 +184,25 @@ fun StudentPanelScreen(
         }
     }
 
+    }
+
     ProposalFlows(state, studentUser, inbox)
+
+    // Antes de la propuesta: así "Contactar" la abre encima del coach.
+    searchResults.firstOrNull { it.user.id == openCoachId }?.let { res ->
+        val compared = res.user.id in comparedCoachIds
+        CoachScreen(
+            res = res,
+            match = Suggestions.evaluate(res.user, res.profile, studentUser, profile, state.health),
+            showDistance = filterModality != TrainingModality.VIRTUAL && studentUser.ubicacionBase.barrio.isNotBlank(),
+            compared = compared,
+            canCompare = compared || comparedCoachIds.size < 3,
+            face = openCoachFace,
+            onContact = { proposalTargetCoach = res },
+            onCompare = { viewModel.toggleCompared(res.user.id) },
+            onDismiss = { openCoachId = null }
+        )
+    }
 
     proposalTargetCoach?.let { coachRes ->
         SendProposalDialog(
@@ -208,10 +232,10 @@ fun StudentPanelScreen(
     }
 
     if (publishSheetOpen) {
-        PublishRequestSheet(state, studentUser, profile, viewModel.publishOpenRequest) { publishSheetOpen = false }
+        PublishRequestSheet(state, studentUser, profile, viewModel.publishOpenRequest, origin = touch.last) { publishSheetOpen = false }
     }
 
-    editingRequest?.let { req ->
+    myOpenRequests.firstOrNull { it.id == editingId }?.let { req ->
         PublishRequestSheet(
             state, studentUser, profile,
             onPublish = { o, e, z, h, b, m, d ->
@@ -219,8 +243,9 @@ fun StudentPanelScreen(
                     req.copy(objetivo = o, especialidad = e, zona = z, horario = h, presupuestoCop = b, modalidad = m, descripcion = d)
                 )
             },
-            editing = req
-        ) { editingRequest = null }
+            editing = req,
+            origin = touch.last
+        ) { editingId = null }
     }
 
     closingRequest?.let { req ->

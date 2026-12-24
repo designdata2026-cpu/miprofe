@@ -120,7 +120,7 @@ private fun chosenChip() = FilterChipDefaults.filterChipColors(
 
 /** Precio por sesión: se escribe o se mueve de a $1.000. */
 @Composable
-fun PriceStepper(value: String, onChange: (String) -> Unit, error: String?, attempt: Int) {
+fun PriceStepper(value: String, onChange: (String) -> Unit, error: String?, attempt: Int, label: String = "Precio (COP)") {
     val amount = value.toIntOrNull() ?: 0
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val top = Modifier.padding(top = 8.dp)
@@ -128,7 +128,7 @@ fun PriceStepper(value: String, onChange: (String) -> Unit, error: String?, atte
         ErrorTextField(
             value = value,
             onValueChange = { onChange(it.filter(Char::isDigit).take(8)) },
-            label = "Precio (COP)",
+            label = label,
             error = error,
             attempt = attempt,
             modifier = Modifier.weight(1f),

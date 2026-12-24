@@ -48,7 +48,8 @@ fun SendProposalDialog(
     val tarifaError = "Escribe una tarifa mayor a cero".takeIf { attempts > 0 && tarifa <= 0 }
     val horarioError = "Elige al menos un día".takeIf { attempts > 0 && !blocks.complete() }
 
-    MiProfeDialog(onDismissRequest = onDismiss) { close ->
+    MiProfeSheet(onDismissRequest = onDismiss) { close ->
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             HeadCircle(avatar, 56.dp)
             Column(Modifier.weight(1f)) {
@@ -120,6 +121,7 @@ fun SendProposalDialog(
         )
         TextButton(onClick = { close(onDismiss) }, modifier = Modifier.fillMaxWidth()) {
             Text("Cancelar", color = MiProfeTextMuted, fontWeight = FontWeight.SemiBold)
+        }
         }
     }
 }

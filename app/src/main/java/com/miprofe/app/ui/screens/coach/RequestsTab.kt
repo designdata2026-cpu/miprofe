@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.coach
 
+import com.miprofe.app.domain.matching.Schedule
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -107,7 +108,7 @@ internal fun LazyListScope.requestsTab(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         MetaTagPill(req.zona, icon = Icons.Default.LocationOn)
-                        MetaTagPill(req.horario, icon = Icons.Default.AccessTime)
+                        MetaTagPill(Schedule.show(req.horario), icon = Icons.Default.AccessTime)
                         MetaTagPill(req.modalidad.label)
                     }
 

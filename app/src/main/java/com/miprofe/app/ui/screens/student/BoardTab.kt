@@ -1,11 +1,13 @@
 package com.miprofe.app.ui.screens.student
 
+import com.miprofe.app.domain.matching.Schedule
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
@@ -17,7 +19,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.data.repository.MiProfeUiState
@@ -172,7 +173,7 @@ private fun NoticeCard(req: OpenRequest, own: Boolean, onEdit: () -> Unit, onClo
             Text(req.descripcion, style = MaterialTheme.typography.bodyMedium)
             listOf(
                 Icons.Default.LocationOn to listOf(req.zona, req.modalidad.label.lowercase()).filter { it.isNotBlank() }.joinToString(", "),
-                Icons.Default.AccessTime to req.horario,
+                Icons.Default.AccessTime to Schedule.show(req.horario),
                 Icons.Default.Check to "Hasta ${formatCopShort(req.presupuestoCop)} por sesión",
                 Icons.Default.FitnessCenter to GymCatalogs.especialidadLabel(req.especialidad)
             ).forEach { (icon, text) ->
@@ -207,6 +208,16 @@ private fun NoticeCard(req: OpenRequest, own: Boolean, onEdit: () -> Unit, onClo
 }
 
 
+private val BlocksSaver = listSaver<List<ScheduleBlock>, String>(
+    save = { blocks -> blocks.map { "${it.days.joinToString(",")}|${it.start}|${it.minutes}" } },
+    restore = { saved ->
+        saved.map { line ->
+            val (days, start, minutes) = line.split("|")
+            ScheduleBlock(days.split(",").filter { it.isNotEmpty() }.toSet(), start.toInt(), minutes.toInt())
+        }
+    }
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun OpenRequestPublisher(
@@ -221,23 +232,22 @@ internal fun OpenRequestPublisher(
     onPublish: (String, String, String, String, Int, TrainingModality, String) -> Unit,
     editing: OpenRequest? = null
 ) {
-    var objetivo by remember { mutableStateOf(editing?.objetivo ?: defaultObjetivo) }
-    var especialidad by remember { mutableStateOf(
+    var objetivo by rememberSaveable { mutableStateOf(editing?.objetivo ?: defaultObjetivo) }
+    var especialidad by rememberSaveable { mutableStateOf(
         especialidades.firstOrNull { it.key == (editing?.especialidad ?: defaultEspecialidad) }?.key ?: especialidades.firstOrNull()?.key.orEmpty()
     ) }
-    var zona by remember { mutableStateOf(editing?.zona ?: defaultZona) }
-    var horario by remember { mutableStateOf(editing?.horario ?: defaultHorario) }
-    var presupuestoText by remember { mutableStateOf((editing?.presupuestoCop ?: defaultBudget)?.toString().orEmpty()) }
-    var modalidad by remember { mutableStateOf(editing?.modalidad ?: defaultModality ?: TrainingModality.PRESENCIAL) }
-    var descripcion by remember { mutableStateOf(editing?.descripcion.orEmpty()) }
+    var zona by rememberSaveable { mutableStateOf(editing?.zona ?: defaultZona) }
+    // Al editar, las horas van como estaban; en un aviso nuevo cada franja arranca en una hora.
+    val before = editing?.horario.orEmpty()
+    val initialBlocks = remember { if (editing == null) newScheduleBlocks(defaultHorario) else scheduleBlocks(before) }
+    var blocks by rememberSaveable(stateSaver = BlocksSaver) { mutableStateOf(initialBlocks) }
+    // Sin tocar las horas, un aviso viejo conserva su texto tal cual.
+    val kept = before.isNotBlank() && blocks == initialBlocks
+    var presupuestoText by rememberSaveable { mutableStateOf((editing?.presupuestoCop ?: defaultBudget)?.toString().orEmpty()) }
+    var modalidad by rememberSaveable { mutableStateOf(editing?.modalidad ?: defaultModality ?: TrainingModality.PRESENCIAL) }
+    var descripcion by rememberSaveable { mutableStateOf(editing?.descripcion.orEmpty()) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            if (editing == null) "Tu aviso" else "Editar aviso",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MiProfeInk
-        )
         Text(
             "Tu teléfono y correo permanecen ocultos hasta que aceptes una oferta",
             style = MaterialTheme.typography.bodySmall,
@@ -249,21 +259,22 @@ internal fun OpenRequestPublisher(
         ChoiceGroup("Zona", GymCatalogs.zonasValleAburra, { it.nombre }, { zona == it.nombre }) { zona = it.nombre }
         ChoiceGroup("Modalidad", TrainingModality.entries, { it.label }, { modalidad == it }) { modalidad = it }
 
-        OutlinedTextField(
-            value = horario,
-            onValueChange = { horario = it },
-            label = { Text("¿Cuándo puedes?") },
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
+        Text("¿Cuándo puedes?", style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
+        if (before.isNotBlank() && Schedule.parse(before) == null) {
+            Text(
+                "Tenías: «$before». Se conserva si no cambias las horas.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MiProfeTextMuted
+            )
+        }
+        ScheduleEditor(blocks = blocks, onChange = { blocks = it })
+        Text("Hasta cuánto por sesión", style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
+        PriceStepper(
             value = presupuestoText,
-            onValueChange = { presupuestoText = it.filter(Char::isDigit) },
-            label = { Text("Hasta cuánto por sesión (COP)") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
+            onChange = { presupuestoText = it },
+            error = null,
+            attempt = 0,
+            label = "COP"
         )
         OutlinedTextField(
             value = descripcion,
@@ -276,14 +287,14 @@ internal fun OpenRequestPublisher(
 
         MiProfePrimaryButton(
             text = if (editing == null) "Publicar aviso" else "Guardar cambios",
-            enabled = objetivo.isNotBlank() && horario.isNotBlank() && (presupuestoText.toIntOrNull() ?: 0) > 0,
+            enabled = objetivo.isNotBlank() && (kept || blocks.complete()) && (presupuestoText.toIntOrNull() ?: 0) > 0,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 onPublish(
                     objetivo,
                     especialidad,
                     zona,
-                    horario,
+                    if (kept) before else blocks.write(),
                     presupuestoText.toIntOrNull() ?: 0,
                     modalidad,
                     descripcion.ifBlank { "Busco coach de gimnasio" + if (zona.isBlank()) "" else " en $zona" }

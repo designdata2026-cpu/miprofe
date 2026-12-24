@@ -65,6 +65,23 @@ object MatchingEngine {
         }
     }
 
+    /** El precio de antes, si [effective] trae descuento; si no, null. */
+    fun usualRateCop(profile: CoachProfile, effective: Int): Int? = profile.modalidades
+        .ifEmpty { listOf(TrainingModality.PRESENCIAL) }
+        .firstOrNull { effectiveRateCop(profile, it) == effective }
+        ?.let { effectiveRateCop(profile.copy(descuentoActivo = ActiveDiscount()), it) }
+        ?.takeIf { it > effective }
+
+    fun selfCheck() {
+        val coach = CoachProfile(
+            modalidades = listOf(TrainingModality.PRESENCIAL),
+            tarifas = CoachRates(sesionPresencialCop = 50000),
+            descuentoActivo = ActiveDiscount(habilitado = true, tipo = DiscountType.MONTO_FIJO, valor = 10000.0)
+        )
+        check(usualRateCop(coach, 40000) == 50000)
+        check(usualRateCop(coach.copy(descuentoActivo = ActiveDiscount()), 50000) == null)
+    }
+
     fun hasScheduleOverlap(
         coachSchedules: List<DaySchedule>,
         studentSchedules: List<StudentSchedule>

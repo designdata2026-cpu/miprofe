@@ -110,7 +110,8 @@ fun MiProfeSlider(
     onValueChange: (Float) -> Unit,
     valueRange: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    steps: Int = 0
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val sliderColors = SliderDefaults.colors(
@@ -127,6 +128,7 @@ fun MiProfeSlider(
         value = value,
         onValueChange = onValueChange,
         valueRange = valueRange,
+        steps = steps,
         enabled = enabled,
         interactionSource = interactionSource,
         colors = sliderColors,

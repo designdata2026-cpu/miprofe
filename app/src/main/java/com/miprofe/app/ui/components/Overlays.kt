@@ -1,5 +1,7 @@
 package com.miprofe.app.ui.components
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.core.Easing
 import com.miprofe.app.ui.theme.MiProfeToast
 import android.os.Build
 import android.view.ViewGroup
@@ -188,27 +190,52 @@ fun MiProfeSheet(
     }
 }
 
+/**
+ * Pantalla completa sobre la actual; [content] decide cómo se ve con el progreso 0..1.
+ * Al girar el celular ya está abierta: no vuelve a entrar.
+ */
+@Composable
+fun GrowScreen(
+    onDismiss: () -> Unit,
+    enterMs: Int,
+    exitMs: Int,
+    easing: Easing = EmilEaseOut,
+    content: @Composable (progress: () -> Float, close: () -> Unit) -> Unit
+) {
+    var entered by rememberSaveable { mutableStateOf(false) }
+    OverlayWindow(enterMs, exitMs, easing, startAt = if (entered) 1f else 0f) { progress, close ->
+        val back = LocalOverlayBack.current
+        SideEffect {
+            entered = true
+            back?.value = { close(onDismiss) }
+        }
+        content(progress) { close(onDismiss) }
+    }
+}
+
 /** Ventana a pantalla completa con un progreso 0..1 que anima la entrada y la salida. */
 @Composable
 private fun OverlayWindow(
     enterMs: Int,
     exitMs: Int,
+    easing: Easing = EmilEaseOut,
+    startAt: Float = 0f,
     content: @Composable (progress: () -> Float, close: (then: () -> Unit) -> Unit) -> Unit
 ) {
     val reduceMotion = rememberReduceMotion()
-    val progress = remember { Animatable(0f) }
+    val progress = remember { Animatable(startAt) }
     val scope = rememberCoroutineScope()
     var closing by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        progress.animateTo(1f, tween(if (reduceMotion) FADE_MS else enterMs, easing = EmilEaseOut))
+        progress.animateTo(1f, tween(if (reduceMotion) FADE_MS else enterMs, easing = easing))
     }
 
     val close: (() -> Unit) -> Unit = { then ->
         if (!closing) {
             closing = true
             scope.launch {
-                progress.animateTo(0f, tween(if (reduceMotion) FADE_MS else exitMs, easing = EmilEaseOut))
+                progress.animateTo(0f, tween(if (reduceMotion) FADE_MS else exitMs, easing = easing))
                 then()
             }
         }
