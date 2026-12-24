@@ -77,6 +77,7 @@ fun OnboardingNavHost(
                 AgeScreen(
                     intro = "Solo usamos el año. MiProfe es para mayores de 18.",
                     figure = if (role == UserRole.COACH.name) SampleCoach else SampleStudent,
+                    onBack = { navController.popBackStack() },
                     onAdult = { year -> navController.navigate("auth?role=$role&year=$year") { launchSingleTop = true } },
                     // Se vacía la pila: atrás no vuelve a la pregunta.
                     onUnderage = { navController.navigate(UNDERAGE) { popUpTo(WELCOME) { inclusive = true } } }

@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -20,6 +22,7 @@ import com.miprofe.app.domain.model.HealthData
 import com.miprofe.app.domain.model.User
 import com.miprofe.app.ui.screens.onboarding.AgeResult
 import com.miprofe.app.ui.screens.onboarding.checkAge
+import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeErrorFg
 import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeTextMuted
@@ -51,6 +54,7 @@ fun MyDataCard(
     var yearError by remember { mutableStateOf<String?>(null) }
     var attempts by remember { mutableIntStateOf(0) }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
     val hasMeasures = user.pesoKg != null || user.estaturaCm != null
     val hasExactLocation = !FirestoreMappers.isZoneCenter(user.ubicacionBase)
     val dirty = nombre.trim() != user.nombre || telefono.trim() != user.telefonoContacto ||
@@ -120,14 +124,20 @@ fun MyDataCard(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
-        ErrorTextField(
-            value = year,
-            onValueChange = { year = it.filter(Char::isDigit).take(4) },
-            label = "Año de nacimiento (solo lo ves tú)",
-            error = yearError,
-            attempt = attempts,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-        )
+        Column {
+            Surface(
+                onClick = { picking = true },
+                color = Color.Transparent,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, if (yearError != null) MiProfeErrorFg else MiProfeBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    DataLine("Año de nacimiento (solo lo ves tú)", year.ifBlank { "Toca para escogerlo" })
+                }
+            }
+            yearError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MiProfeErrorFg) }
+        }
         MiProfePrimaryButton(
             text = "Guardar correcciones",
             height = 48.dp,
@@ -136,7 +146,7 @@ fun MyDataCard(
                 val result = checkAge(year, Year.now().value)
                 nombreError = if (nombre.isBlank()) "Escribe tu nombre o apodo" else null
                 yearError = if (nombreError == null && result != AgeResult.ADULT && year != user.anioNacimiento?.toString()) {
-                    "Con ese año no podemos confirmar que tengas 18"
+                    UNDERAGE_ERROR
                 } else null
                 val value = year.toIntOrNull()
                 if (nombreError != null || yearError != null) attempts++
@@ -164,7 +174,47 @@ fun MyDataCard(
         }
     }
 
+    if (picking) {
+        BirthYearSheet(
+            current = year.toIntOrNull(),
+            saved = user.anioNacimiento,
+            onUse = { year = it.toString(); yearError = null },
+            onDismiss = { picking = false }
+        )
+    }
     if (deleting) DeleteAccountDialog(onDismiss = { deleting = false }, onDelete = onDelete)
+}
+
+private const val UNDERAGE_ERROR = "Con ese año no podemos confirmar que tengas 18"
+
+/** El error de los 18 sale aquí, antes de pasar el año al formulario. */
+@Composable
+private fun BirthYearSheet(current: Int?, saved: Int?, onUse: (Int) -> Unit, onDismiss: () -> Unit) {
+    var chosen by rememberSaveable { mutableIntStateOf(current ?: 2001) }
+    var error by rememberSaveable { mutableStateOf(false) }
+    MiProfeSheet(onDismissRequest = onDismiss) { close ->
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Año de nacimiento", style = MaterialTheme.typography.titleLarge, color = MiProfeInk)
+            YearWheel(chosen, { chosen = it; error = false })
+            if (error) Text(UNDERAGE_ERROR, style = MaterialTheme.typography.bodySmall, color = MiProfeErrorFg)
+            MiProfePrimaryButton(
+                text = "Usar $chosen",
+                height = 50.dp,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    if (chosen != saved && checkAge(chosen.toString(), Year.now().value) != AgeResult.ADULT) error = true
+                    else close { onUse(chosen); onDismiss() }
+                }
+            )
+        }
+    }
 }
 
 @Composable

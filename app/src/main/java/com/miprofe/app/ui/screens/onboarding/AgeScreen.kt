@@ -5,15 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.domain.model.AvatarStyle
@@ -23,12 +23,16 @@ import com.miprofe.app.ui.components.LimeField
 import com.miprofe.app.ui.components.Stance
 import com.miprofe.app.ui.components.MiProfePrimaryButton
 import com.miprofe.app.ui.components.MiProfeSecondaryButton
+import com.miprofe.app.ui.components.YearWheel
+import com.miprofe.app.ui.components.rise
 import com.miprofe.app.ui.theme.MiProfeErrorFg
 import com.miprofe.app.ui.theme.MiProfeInk
+import com.miprofe.app.ui.theme.MiProfeOnLime
 import com.miprofe.app.ui.theme.MiProfeSurface
 import java.time.Year
 
-@OptIn(ExperimentalLayoutApi::class)
+private const val DEFAULT_YEAR = 2001
+
 @Composable
 fun AgeScreen(
     onAdult: (birthYear: Int) -> Unit,
@@ -36,48 +40,54 @@ fun AgeScreen(
     intro: String? = null,
     /** Personaje del rol elegido en la bienvenida: saluda sobre el campo lima. */
     figure: AvatarStyle? = null,
-    onSignOut: (() -> Unit)? = null
+    onSignOut: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null
 ) {
-    var year by rememberSaveable { mutableStateOf("") }
+    var year by rememberSaveable { mutableIntStateOf(DEFAULT_YEAR) }
+    var picked by rememberSaveable { mutableStateOf(false) }
     var askBirthday by rememberSaveable { mutableStateOf(false) }
-    var invalid by rememberSaveable { mutableStateOf(false) }
 
     fun answer(hadBirthday: Boolean? = null) {
-        when (checkAge(year, Year.now().value, hadBirthday)) {
-            AgeResult.INVALID -> invalid = true
+        when (checkAge(year.toString(), Year.now().value, hadBirthday)) {
             AgeResult.ASK_BIRTHDAY -> askBirthday = true
-            AgeResult.ADULT -> onAdult(year.toInt())
+            AgeResult.ADULT -> onAdult(year)
             AgeResult.UNDERAGE -> onUnderage()
+            AgeResult.INVALID -> Unit // La rueda no ofrece años fuera de rango.
         }
     }
 
     OnboardingColumn(
         header = figure?.let { style ->
             {
-                LimeField(height = if (WindowInsets.isImeVisible) 140.dp else 250.dp) {
-                    AvatarFigure(style, Stance.SALUDA, Modifier.align(Alignment.BottomCenter).fillMaxSize())
+                LimeField(height = 220.dp) {
+                    AvatarFigure(style, Stance.SALUDA, Modifier.align(Alignment.BottomCenter).fillMaxSize().rise(120))
+                    if (onBack != null) {
+                        IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(4.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = MiProfeOnLime)
+                        }
+                    }
                 }
             }
         }
     ) {
-        Title("¿En qué año naciste?")
-        intro?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MiProfeInk, textAlign = TextAlign.Center) }
-        OutlinedTextField(
-            value = year,
-            onValueChange = {
-                year = it.filter(Char::isDigit).take(4)
-                invalid = false
-                askBirthday = false
+        Text(
+            "¿En qué año naciste?",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MiProfeInk,
+            modifier = Modifier.fillMaxWidth().rise(240)
+        )
+        intro?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MiProfeInk, modifier = Modifier.fillMaxWidth().rise(280))
+        }
+        YearWheel(
+            year = year,
+            onPick = {
+                if (it != year) askBirthday = false
+                year = it
+                picked = true
             },
-            label = { Text("Año") },
-            isError = invalid,
-            supportingText = if (invalid) {
-                { Text("Escribe un año válido, con 4 cifras", color = MiProfeErrorFg) }
-            } else null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
+            spin = !picked,
+            modifier = Modifier.rise(320)
         )
         if (askBirthday) {
             Title("¿Ya los cumpliste?")
@@ -95,9 +105,10 @@ fun AgeScreen(
             )
         } else {
             MiProfePrimaryButton(
-                text = "Seguir",
+                text = if (picked) "Seguir" else "Gira hasta tu año",
+                enabled = picked,
                 height = 52.dp,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().rise(360),
                 onClick = { answer() }
             )
         }
@@ -143,7 +154,6 @@ private fun OnboardingColumn(header: (@Composable () -> Unit)? = null, content: 
             .background(MiProfeSurface)
             .then(if (header == null) Modifier.statusBarsPadding() else Modifier)
             .navigationBarsPadding()
-            .imePadding()
             .verticalScroll(rememberScrollState())
     ) {
         header?.invoke()
