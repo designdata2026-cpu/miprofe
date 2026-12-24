@@ -36,9 +36,12 @@ object CoachWeek {
     fun proposalSchedule(coach: List<Slot>, student: List<Slot>): String {
         if (student.isEmpty()) return ""
         val slot = student.firstOrNull { overlaps(coach, listOf(it)) }
-            ?: coach.minByOrNull { Schedule.DAYS.indexOf(it.day) * 1440 + it.start }
-        return slot?.let { Schedule.write(listOf(it)) }.orEmpty()
+        return slot?.let { Schedule.write(listOf(it)) } ?: firstFree(coach)
     }
+
+    /** La primera franja de la semana del coach; vacío si no ha marcado ninguna. */
+    fun firstFree(coach: List<Slot>): String =
+        coach.minByOrNull { Schedule.DAYS.indexOf(it.day) * 1440 + it.start }?.let { Schedule.write(listOf(it)) }.orEmpty()
 
     /** Ya entrena con este coach o tiene una propuesta sin responder con él. */
     fun taken(proposals: List<ConnectionProposal>, me: String): Set<String> =

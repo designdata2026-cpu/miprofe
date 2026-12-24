@@ -14,6 +14,8 @@ import androidx.navigation.compose.rememberNavController
 import com.miprofe.app.data.repository.MiProfeUiState
 import com.miprofe.app.domain.matching.CoachWeek
 import com.miprofe.app.domain.matching.MatchingEngine
+import com.miprofe.app.domain.matching.Schedule
+import com.miprofe.app.domain.matching.ScheduleFit
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.CoachViewModel
 import com.miprofe.app.ui.components.*
@@ -48,6 +50,10 @@ fun CoachPanelScreen(
     var requestTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var studentTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var editSchedule by rememberSaveable { mutableStateOf(false) }
+    var recentFirst by rememberSaveable { mutableStateOf(false) }
+    var requestModality by rememberSaveable { mutableStateOf<TrainingModality?>(null) }
+    var onlyMyZones by rememberSaveable { mutableStateOf(false) }
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val inbox = viewModel.inbox
 
     val rejectingId = inbox.rejecting?.id
@@ -77,9 +83,16 @@ fun CoachPanelScreen(
     val matchingOpenRequests = remember(state.openRequests, profile) {
         state.openRequests.filter { req ->
             req.estado == OpenRequestStatus.ABIERTA &&
-                (profile.zonasCobertura.any { it.equals(req.zona, ignoreCase = true) } ||
-                    profile.especialidades.contains(req.especialidad))
+                (profile.covers(req) || req.especialidad in profile.especialidades)
         }
+    }
+    val taken = remember(state.proposals, coachUser.id) { CoachWeek.taken(state.proposals, coachUser.id) }
+    val shownRequests = remember(matchingOpenRequests, profile, recentFirst, requestModality, onlyMyZones) {
+        val filtered = matchingOpenRequests.filter {
+            (requestModality == null || it.modalidad == requestModality) && (!onlyMyZones || profile.covers(it))
+        }
+        val newest = filtered.sortedByDescending { it.fechaCreacion }
+        if (recentFirst) newest else bestFirst(newest, profile)
     }
 
     val proposalTargetRequest = matchingOpenRequests.firstOrNull { it.id == requestTargetId }
@@ -91,7 +104,7 @@ fun CoachPanelScreen(
         navController = navController,
         tabs = listOf(
             PanelTab(CoachTab.RESUMEN, "Resumen", PanelIcons.Resumen),
-            PanelTab(CoachTab.SOLICITUDES, "Solicitudes", PanelIcons.Megafono, badge = matchingOpenRequests.size),
+            PanelTab(CoachTab.SOLICITUDES, "Solicitudes", PanelIcons.Megafono, badge = matchingOpenRequests.count { it.alumnoId !in taken }),
             PanelTab(CoachTab.PROPUESTAS, "Propuestas", PanelIcons.Bandeja, badge = pendingProposalsCount),
             PanelTab(CoachTab.PERFIL, "Perfil", PanelIcons.Perfil, face = ownAvatar(coachUser))
         ),
@@ -105,7 +118,20 @@ fun CoachPanelScreen(
                 onPropose = { studentTargetId = it.user.id }
             )
 
-            CoachTab.SOLICITUDES -> requestsTab(coachUser, matchingOpenRequests, state.users, navController::openTab, { requestTargetId = it.id })
+            CoachTab.SOLICITUDES -> requestsTab(
+                coachUser, profile, shownRequests, matchingOpenRequests.size, taken, state.users,
+                recentFirst = recentFirst,
+                onOrder = { recentFirst = it },
+                activeFilters = listOf(requestModality != null, onlyMyZones).count { it },
+                onFilters = { filtersOpen = true },
+                onClearFilters = { requestModality = null; onlyMyZones = false },
+                goTo = navController::openTab,
+                onSeeProposal = { studentId ->
+                    inbox.filter = if (myProposals.any { it.activa && it.otherId(coachUser.id) == studentId }) 1 else 0
+                    navController.openTab(CoachTab.PROPUESTAS)
+                },
+                onApply = { requestTargetId = it.id }
+            )
 
             CoachTab.PROPUESTAS -> proposalList(
                 state, coachUser, inbox, myProposals,
@@ -158,7 +184,17 @@ fun CoachPanelScreen(
 
     ProposalFlows(state, coachUser, inbox)
 
+    if (filtersOpen) {
+        RequestFilters(requestModality, onlyMyZones, onDismiss = { filtersOpen = false }) { modality, zones ->
+            requestModality = modality
+            onlyMyZones = zones
+            filtersOpen = false
+        }
+    }
+
     proposalTargetRequest?.let { req ->
+        val days = ScheduleFit.days(req.horario, coachSchedulesToPairs(profile.disponibilidadHoraria))
+        val otherDay = days != null && days.miss.isNotEmpty()
         SendProposalDialog(
             targetName = req.alumnoNombre,
             avatar = publicAvatar(state.users.firstOrNull { it.id == req.alumnoId }),
@@ -166,7 +202,11 @@ fun CoachPanelScreen(
             scheduleSummary = req.horario,
             budgetCop = req.presupuestoCop,
             defaultRate = MatchingEngine.effectiveRateCop(profile, req.modalidad),
-            defaultSchedule = req.horario,
+            defaultSchedule = if (days == null || !otherDay) req.horario else {
+                if (days.fit.isNotEmpty()) Schedule.write(days.fit)
+                else CoachWeek.firstFree(CoachWeek.coachSlots(profile.disponibilidadHoraria))
+            },
+            otherDay = otherDay,
             defaultDiscount = if (profile.descuentoActivo.habilitado) profile.descuentoActivo.condiciones else "",
             onDismiss = { requestTargetId = null },
             onConfirm = { msg, rate, discount, schedule ->
@@ -199,6 +239,7 @@ fun CoachPanelScreen(
             ),
             defaultDiscount = if (profile.descuentoActivo.habilitado) profile.descuentoActivo.condiciones else "",
             onDismiss = { studentTargetId = null },
+            otherDay = !suggestion.coincideHorario,
             onConfirm = { msg, rate, discount, schedule ->
                 viewModel.sendProposal(
                     suggestion.user.id,

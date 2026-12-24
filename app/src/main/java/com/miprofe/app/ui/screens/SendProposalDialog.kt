@@ -32,12 +32,14 @@ fun SendProposalDialog(
     defaultSchedule: String,
     defaultDiscount: String,
     onDismiss: () -> Unit,
+    otherDay: Boolean = false,
     onConfirm: (mensaje: String, tarifaCop: Int, descuento: String, horario: String) -> Unit
 ) {
     val firstName = targetName.substringBefore(' ')
     var mensaje by rememberSaveable {
         mutableStateOf(
-            if (isCoachSender) "Hola $firstName, tengo disponibilidad en tu horario para iniciar tu plan de gimnasio."
+            if (otherDay) "Hola $firstName, te propongo otro horario para empezar tu plan de gimnasio."
+            else if (isCoachSender) "Hola $firstName, tengo disponibilidad en tu horario para iniciar tu plan de gimnasio."
             else "Hola $firstName, quiero entrenar contigo. ¿Te sirve este horario?"
         )
     }

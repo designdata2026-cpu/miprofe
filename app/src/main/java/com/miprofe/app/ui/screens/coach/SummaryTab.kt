@@ -55,14 +55,7 @@ internal fun LazyListScope.summaryTab(
     val reviewed = Reports.unseen(state.reports, coachUser.id, state.reportesVistos)
     if (reviewed.isNotEmpty()) item { ReviewedReportNotice { viewModel.markReportsSeen(reviewed) } }
 
-    if (coachUser.pausado) {
-        item {
-            MiProfeAlertBanner(
-                severity = AlertSeverity.WARNING,
-                message = "Tu perfil está en pausa mientras el equipo lo revisa. No sales en Explorar ni envías propuestas nuevas. Tus alumnos siguen contigo."
-            )
-        }
-    }
+    if (coachUser.pausado) item { PausedNotice() }
 
     if (coachUser.estadoVerificacion != VerificationStatus.VERIFICADO) {
         item {
@@ -132,6 +125,14 @@ internal fun LazyListScope.summaryTab(
     }
 
     item { Week(profile, featured, onEditSchedule) }
+}
+
+@Composable
+internal fun PausedNotice() {
+    MiProfeAlertBanner(
+        severity = AlertSeverity.WARNING,
+        message = "Tu perfil está en pausa mientras el equipo lo revisa. No sales en Explorar ni envías propuestas nuevas. Tus alumnos siguen contigo."
+    )
 }
 
 @Composable
