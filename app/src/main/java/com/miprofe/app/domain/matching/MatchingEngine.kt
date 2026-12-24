@@ -132,15 +132,13 @@ object MatchingEngine {
         modality: TrainingModality?,
         maxBudgetCop: Int,
         minExperienceYears: Int,
-        maxDistanceKm: Double,
-        onlyVerified: Boolean = true
+        maxDistanceKm: Double
     ): List<CoachSearchResult> {
         return coaches
             .filter { (user, _) ->
                 user.activo &&
                     user.rol == UserRole.COACH &&
-                    user.estadoVerificacion != VerificationStatus.RECHAZADO &&
-                    (!onlyVerified || user.estadoVerificacion == VerificationStatus.VERIFICADO)
+                    user.estadoVerificacion != VerificationStatus.RECHAZADO
             }
             .mapNotNull { (user, profile) ->
                 if (!specialtyFilter.isNullOrBlank() && !profile.especialidades.contains(specialtyFilter)) {
@@ -168,7 +166,7 @@ object MatchingEngine {
                 )
             }
             .sortedWith(
-                compareByDescending<CoachSearchResult> { it.user.estadoVerificacion == VerificationStatus.VERIFICADO }
+                compareBy<CoachSearchResult, User>(CoachVisibility.order) { it.user }
                     .thenByDescending { it.coincideHorario }
                     .thenBy { it.distanciaKm }
                     .thenBy { it.tarifaEfectivaCop }

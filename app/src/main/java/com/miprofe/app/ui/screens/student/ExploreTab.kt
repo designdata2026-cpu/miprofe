@@ -10,6 +10,7 @@ import com.miprofe.app.ui.components.Stance
 import com.miprofe.app.ui.components.CharacterEmptyState
 import com.miprofe.app.ui.components.ownAvatar
 import kotlin.math.roundToInt
+import com.miprofe.app.domain.matching.CoachVisibility
 import com.miprofe.app.domain.matching.MatchingEngine
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextDecoration
@@ -202,7 +203,7 @@ internal fun LazyListScope.exploreTab(
                 CharacterEmptyState(
                     avatar = ownAvatar(studentUser),
                     stance = Stance.CADERA,
-                    speech = "Aún no hay coaches verificados",
+                    speech = "Aún no hay coaches",
                     detail = "Publica lo que buscas para que te escriban cuando lleguen",
                     actionLabel = "Publicar solicitud",
                     onAction = onPublish
@@ -228,7 +229,10 @@ internal fun LazyListScope.exploreTab(
         // Primero quien más encaja; el porqué puede nombrar molestias, así que no sale de la pantalla.
         val ranked = searchResults
             .map { it to Suggestions.evaluate(it.user, it.profile, studentUser, profile, state.health) }
-            .sortedByDescending { it.second.score }
+            .sortedWith(
+                compareBy<Pair<CoachSearchResult, CoachMatch>, User>(CoachVisibility.order) { it.first.user }
+                    .thenByDescending { it.second.score }
+            )
         itemsIndexed(ranked, key = { _, pair -> pair.first.user.id }) { index, (res, match) ->
             val compared = res.user.id in comparedCoachIds
             Box(Modifier.enterOnce("explorar:${studentUser.id}", index)) {
@@ -310,9 +314,10 @@ private fun CoachEntry(
                 user = res.user,
                 subtitle = listOfNotNull(
                     specialties.takeIf { it.isNotEmpty() },
-                    "%.1f km".format(res.distanciaKm).takeIf { showDistance }
+                    "%.1f km".format(res.distanciaKm).takeIf { showDistance && res.user.ubicacionBase.barrio.isNotBlank() }
                 ).joinToString(", "),
-                onClick = { onOpen(face) }
+                onClick = { onOpen(face) },
+                badge = true
             ) {
                 Text(
                     formatCopShort(res.tarifaEfectivaCop),
@@ -349,7 +354,7 @@ internal fun CoachSummary(res: CoachSearchResult, match: CoachMatch, showDistanc
             listOfNotNull(
                 "★ ${coach.ratingLabel}",
                 "${coach.anosExperiencia} años",
-                "%.1f km".format(res.distanciaKm).takeIf { showDistance },
+                "%.1f km".format(res.distanciaKm).takeIf { showDistance && res.user.ubicacionBase.barrio.isNotBlank() },
                 res.user.ubicacionBase.barrio.takeIf { it.isNotBlank() }
             ).forEach {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
@@ -431,11 +436,9 @@ internal fun CoachActions(
 
 @Composable
 internal fun CoachName(user: User, style: TextStyle) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(user.nombre, style = style, fontWeight = FontWeight.SemiBold, color = MiProfeInk, modifier = Modifier.weight(1f, fill = false))
-        if (user.estadoVerificacion == VerificationStatus.VERIFICADO) {
-            Icon(Icons.Default.VerifiedUser, contentDescription = "Verificado", tint = MiProfeSuccessFg, modifier = Modifier.size(18.dp))
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(user.nombre, style = style, fontWeight = FontWeight.SemiBold, color = MiProfeInk)
+        CoachBadge(user)
     }
 }
 

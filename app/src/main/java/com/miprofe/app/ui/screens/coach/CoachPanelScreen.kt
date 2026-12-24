@@ -71,20 +71,25 @@ fun CoachPanelScreen(
             state.studentProfiles[u.id]?.let { u to it }
         }
     }
+    // Los domicilios se abren con la verificación.
+    val reviewed = coachUser.estadoVerificacion == VerificationStatus.VERIFICADO
     // En pausa o rechazado no puede enviar propuestas, así que no se le sugiere nadie.
     val suggestedStudents = remember(coachUser, profile, studentPairs, state.proposals) {
         if (coachUser.sinPropuestas) return@remember emptyList()
         val taken = CoachWeek.taken(state.proposals, coachUser.id)
         MatchingEngine.suggestStudentsForCoach(coachUser, profile, studentPairs)
-            .filter { it.user.id !in taken }
+            .filter { it.user.id !in taken && (reviewed || it.profile.modalidadPreferida != TrainingModality.DOMICILIO) }
             .sortedWith(compareByDescending<StudentSuggestion> { it.coincideHorario }.thenByDescending { it.coincideZona })
     }
 
-    val matchingOpenRequests = remember(state.openRequests, profile) {
+    val relatedRequests = remember(state.openRequests, profile) {
         state.openRequests.filter { req ->
             req.estado == OpenRequestStatus.ABIERTA &&
                 (profile.covers(req) || req.especialidad in profile.especialidades)
         }
+    }
+    val matchingOpenRequests = remember(relatedRequests, reviewed) {
+        relatedRequests.filter { reviewed || it.modalidad != TrainingModality.DOMICILIO }
     }
     val taken = remember(state.proposals, coachUser.id) { CoachWeek.taken(state.proposals, coachUser.id) }
     val shownRequests = remember(matchingOpenRequests, profile, recentFirst, requestModality, onlyMyZones) {
@@ -119,7 +124,7 @@ fun CoachPanelScreen(
             )
 
             CoachTab.SOLICITUDES -> requestsTab(
-                coachUser, profile, shownRequests, matchingOpenRequests.size, taken, state.users, state.requestsLoading,
+                coachUser, profile, shownRequests, matchingOpenRequests.size, relatedRequests.size - matchingOpenRequests.size, taken, state.users, state.requestsLoading,
                 recentFirst = recentFirst,
                 onOrder = { recentFirst = it },
                 activeFilters = listOf(requestModality != null, onlyMyZones).count { it },

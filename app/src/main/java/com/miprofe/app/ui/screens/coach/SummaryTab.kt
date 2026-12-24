@@ -63,7 +63,14 @@ internal fun LazyListScope.summaryTab(
             MiProfeAlertBanner(
                 severity = if (pending) AlertSeverity.WARNING else AlertSeverity.ERROR,
                 title = "Estado de cuenta: ${coachUser.estadoVerificacion.label}",
-                message = if (pending) {
+                // En pausa ya lo dice PausedNotice: no está a la vista.
+                message = if (pending && !coachUser.pausado) {
+                    if (profile.modalidades.all { it == TrainingModality.DOMICILIO }) {
+                        "Por ahora nadie te ve: solo ofreces domicilio. Suma gimnasio o virtual en Perfil."
+                    } else {
+                        "Ya te ven los alumnos, debajo de los coaches verificados. Los domicilios se abren cuando verifiquemos tu perfil."
+                    }
+                } else if (pending) {
                     "Tu perfil está en revisión por el equipo Mi Profe. Mientras tanto puedes configurar tus horarios y tarifas."
                 } else {
                     state.motivoRechazo?.takeIf { it.isNotBlank() }

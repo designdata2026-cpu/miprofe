@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.miprofe.app.data.repository.MiProfeUiState
 import com.miprofe.app.domain.catalog.Pills
 import com.miprofe.app.domain.matching.CoachMatch
+import com.miprofe.app.domain.matching.CoachVisibility
 import com.miprofe.app.domain.matching.Suggestions
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.components.*
@@ -71,7 +72,7 @@ fun SuggestionsScreen(
     var publishing by rememberSaveable { mutableStateOf(false) }
     val touch = remember { TouchOrigin() }
     val suggested = remember(state.users, state.coachProfiles, studentUser, profile, state.health) {
-        val coaches = state.users.filterNot { it.pausado }.mapNotNull { user -> state.coachProfiles[user.id]?.let { user to it } }
+        val coaches = CoachVisibility.visibleCoaches(state.users, state.coachProfiles)
         Suggestions.suggest(coaches, studentUser, profile, state.health)
     }
     BackHandler { onExplore() }
@@ -153,7 +154,7 @@ private fun Found(user: User, notice: String?, matches: List<CoachMatch>, onExpl
             ) {
                 notice?.let { MiProfeAlertBanner(severity = AlertSeverity.INFO, message = it) }
                 matches.forEachIndexed { index, match ->
-                    PersonRow(match.user, match.reason, Modifier.enterOnce("sugeridos:${user.id}", index)) {
+                    PersonRow(match.user, match.reason, Modifier.enterOnce("sugeridos:${user.id}", index), badge = true) {
                         Text(formatCopShort(match.rateCop), style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
                     }
                 }
@@ -173,10 +174,8 @@ private fun Found(user: User, notice: String?, matches: List<CoachMatch>, onExpl
 private fun LoadingPills(state: MiProfeUiState, studentUser: User) {
     LimeStatusBar()
     val reduceMotion = rememberReduceMotion()
-    val published = state.users.count {
-        it.rol == UserRole.COACH && it.activo && !it.pausado && it.perfilCompletado && it.estadoVerificacion == VerificationStatus.VERIFICADO
-    }
-    val process = Pills.process(studentUser.ubicacionBase.barrio, state.coachProfiles.values, published)
+    val visible = CoachVisibility.visibleCoaches(state.users, state.coachProfiles).map { it.second }
+    val process = Pills.process(studentUser.ubicacionBase.barrio, visible, visible.size)
     val pills = listOf(process) + state.pills.ifEmpty { Pills.fallback }
     var index by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {

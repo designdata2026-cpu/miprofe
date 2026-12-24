@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens
 
+import com.miprofe.app.ui.screens.student.CoachBadge
 import com.miprofe.app.ui.components.EmilEaseOut
 import com.miprofe.app.ui.components.rememberReduceMotion
 import com.miprofe.app.ui.components.enterOnce
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -188,18 +188,13 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 HeadCircle(publicAvatar(other), 56.dp)
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            otherName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MiProfeInk,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (!isCoach && other?.estadoVerificacion == VerificationStatus.VERIFICADO) {
-                            Icon(Icons.Default.VerifiedUser, "Verificado", tint = MiProfeSuccessFg, modifier = Modifier.size(18.dp))
-                        }
-                    }
+                    Text(
+                        otherName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiProfeInk
+                    )
+                    if (!isCoach) other?.let { CoachBadge(it) }
                     val facts = if (isCoach) {
                         listOfNotNull(
                             student?.objetivo?.takeIf { it.isNotBlank() }?.let { GymCatalogs.objetivoLabel(it) },

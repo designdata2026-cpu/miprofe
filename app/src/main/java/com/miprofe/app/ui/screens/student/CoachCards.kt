@@ -2,6 +2,10 @@ package com.miprofe.app.ui.screens.student
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,6 +19,7 @@ import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.components.HeadCircle
 import com.miprofe.app.ui.components.publicAvatar
 import com.miprofe.app.ui.theme.MiProfeInk
+import com.miprofe.app.ui.theme.MiProfeSuccessFg
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 
 /** La fila de una persona: cara, nombre, una línea y algo a la derecha. */
@@ -24,6 +29,7 @@ internal fun PersonRow(
     subtitle: String,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    badge: Boolean = false,
     trailing: @Composable () -> Unit = {}
 ) {
     Row(
@@ -37,9 +43,22 @@ internal fun PersonRow(
         HeadCircle(publicAvatar(user), 46.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(user.nombre, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MiProfeInk)
+            if (badge) CoachBadge(user)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
         }
         trailing()
+    }
+}
+
+/** Lo que el alumno sabe de la revisión de un coach. */
+@Composable
+internal fun CoachBadge(user: User) {
+    if (user.estadoVerificacion == VerificationStatus.RECHAZADO) return
+    val verified = user.estadoVerificacion == VerificationStatus.VERIFICADO
+    val color = if (verified) MiProfeSuccessFg else MiProfeTextMuted
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(if (verified) Icons.Default.VerifiedUser else Icons.Default.Bolt, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Text(if (verified) "Verificado" else "Alta rápida", style = MaterialTheme.typography.labelSmall, color = color)
     }
 }
 

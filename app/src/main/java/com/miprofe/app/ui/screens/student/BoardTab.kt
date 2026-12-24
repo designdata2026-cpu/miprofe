@@ -107,7 +107,8 @@ internal fun LazyListScope.boardTab(
                     PersonRow(
                         coach,
                         "Propone ${formatCopShort(answer.ofertaTarifaCop)}, $status",
-                        onClick = { goTo(StudentTab.BANDEJA) }
+                        onClick = { goTo(StudentTab.BANDEJA) },
+                        badge = true
                     ) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MiProfeTextMuted)
                     }
@@ -125,7 +126,7 @@ internal fun LazyListScope.boardTab(
                 Column {
                     BoardHeading("También encajan")
                     fits.forEach { match ->
-                        PersonRow(match.user, match.reason) {
+                        PersonRow(match.user, match.reason, badge = true) {
                             MiProfeSecondaryButton(
                                 text = "Escribirle",
                                 height = 40.dp,

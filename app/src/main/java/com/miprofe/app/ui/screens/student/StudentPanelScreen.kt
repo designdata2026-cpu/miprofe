@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import com.miprofe.app.data.repository.MiProfeUiState
+import com.miprofe.app.domain.matching.CoachVisibility
 import com.miprofe.app.domain.matching.MatchingEngine
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.StudentViewModel
@@ -64,9 +65,7 @@ fun StudentPanelScreen(
     val inbox = viewModel.inbox
 
     val coachPairs = remember(state.users, state.coachProfiles) {
-        state.users.filter { it.rol == UserRole.COACH && !it.pausado }.mapNotNull { u ->
-            state.coachProfiles[u.id]?.let { u to it }
-        }
+        CoachVisibility.visibleCoaches(state.users, state.coachProfiles)
     }
 
     val searchResults = remember(
@@ -102,7 +101,6 @@ fun StudentPanelScreen(
                 modality = null,
                 maxBudgetCop = Int.MAX_VALUE,
                 minExperienceYears = 0,
-                onlyVerified = false,
                 maxDistanceKm = Double.MAX_VALUE
             ).firstOrNull()
     }
@@ -171,7 +169,7 @@ fun StudentPanelScreen(
                         )
                     } else {
                         others.forEach { match ->
-                            PersonRow(match.user, match.reason) {
+                            PersonRow(match.user, match.reason, badge = true) {
                                 MiProfeSecondaryButton(
                                     text = "Ver",
                                     height = 40.dp,

@@ -61,8 +61,7 @@ object Suggestions {
         limit: Int = 5
     ): Suggested {
         val published = coaches.filter { (user, _) ->
-            user.rol == UserRole.COACH && user.activo && user.perfilCompletado &&
-                user.estadoVerificacion == VerificationStatus.VERIFICADO
+            user.rol == UserRole.COACH && user.activo && user.perfilCompletado
         }
         val found = LinkedHashMap<String, CoachMatch>()
         val relaxed = mutableSetOf<Relax>()
@@ -83,7 +82,8 @@ object Suggestions {
             }
             if (found.size >= ENOUGH) break
         }
-        return Suggested(found.values.take(limit), relaxed.sorted(), strictCount)
+        val ranked = found.values.sortedWith(compareBy<CoachMatch, User>(CoachVisibility.order) { it.user })
+        return Suggested(ranked.take(limit), relaxed.sorted(), strictCount)
     }
 
     /** La coincidencia de un coach que ya salió en una búsqueda, cumpla o no los filtros. */
@@ -294,5 +294,8 @@ object Suggestions {
         check(run(remote).relaxed == listOf(Relax.VIRTUAL))
         check(run(coach("a", zone = "Guayabal", price = 60000)).relaxed == listOf(Relax.PRESUPUESTO, Relax.ZONA))
         check(suggest(emptyList(), me, profile, null).matches.isEmpty())
+        val unreviewed = coach("n").let { (u, p) -> u.copy(estadoVerificacion = VerificationStatus.PENDIENTE) to p }
+        check(run(unreviewed, coach("a", price = 60000)).matches.map { it.user.id } == listOf("a", "n"))
+        check(suggest(listOf(unreviewed, coach("a")), me, profile, null, limit = 1).matches.single().user.id == "a")
     }
 }

@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
+import com.miprofe.app.domain.model.VerificationStatus
+import com.miprofe.app.ui.theme.MiProfeTextMuted
 import com.miprofe.app.domain.matching.CoachMatch
 import com.miprofe.app.domain.model.CoachSearchResult
 import com.miprofe.app.ui.components.*
@@ -84,7 +86,15 @@ internal fun CoachScreen(
                         }
                     }
                     Column(fade.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CoachName(res.user, MaterialTheme.typography.headlineSmall)
+                        Column {
+                            CoachName(res.user, MaterialTheme.typography.headlineSmall)
+                            Text(
+                                if (res.user.estadoVerificacion == VerificationStatus.VERIFICADO) "Revisamos su identidad y soportes."
+                                else "Perfil nuevo. Aún no revisamos sus datos.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MiProfeTextMuted
+                            )
+                        }
                         CoachSummary(res, match, showDistance)
                         Text("Horario, estudios y casos", style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
                         CoachDetails(res.profile)

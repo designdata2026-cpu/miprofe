@@ -56,6 +56,7 @@ internal fun LazyListScope.requestsTab(
     profile: CoachProfile,
     requests: List<OpenRequest>,
     total: Int,
+    lockedHomeVisits: Int,
     taken: Set<String>,
     users: List<User>,
     loading: Boolean,
@@ -81,6 +82,15 @@ internal fun LazyListScope.requestsTab(
             style = MaterialTheme.typography.headlineSmall,
             color = MiProfeInk
         )
+    }
+    if (lockedHomeVisits > 0) {
+        item {
+            MiProfeAlertBanner(
+                severity = AlertSeverity.INFO,
+                message = if (lockedHomeVisits == 1) "Hay 1 solicitud a domicilio. Se abre cuando verifiquemos tu perfil."
+                else "Hay $lockedHomeVisits solicitudes a domicilio. Se abren cuando verifiquemos tu perfil."
+            )
+        }
     }
     if (total == 0 && loading) {
         item { CardSkeletons() }

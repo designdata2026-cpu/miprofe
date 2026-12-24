@@ -96,6 +96,7 @@ internal fun LazyListScope.compareTab(
                             color = if (item != null) MiProfeInk else MiProfeTextMuted,
                             textAlign = TextAlign.Center
                         )
+                        item?.let { CoachBadge(it.user) }
                     }
                 }
             }
@@ -129,7 +130,7 @@ internal fun LazyListScope.compareTab(
                         Box(Modifier.onGloballyPositioned {
                             face = it.boundsInWindow().topLeft + with(density) { Offset(23.dp.toPx(), 31.dp.toPx()) }
                         }) {
-                            PersonRow(match.user, match.reason) {
+                            PersonRow(match.user, match.reason, badge = true) {
                                 MiProfeSecondaryButton(
                                     text = if (added) "Lista" else "Añadir",
                                     icon = if (added) Icons.Default.Check else null,
@@ -167,7 +168,9 @@ internal fun LazyListScope.compareTab(
             val schedule = best(free.map { it.size.toDouble().takeIf { n -> n > 0 } })
             val ratings = best(compared.map { it.profile.valoracionPromedio.takeIf { _ -> it.profile.totalResenas > 0 } })
             val years = best(compared.map { it.profile.anosExperiencia.toDouble() })
-            val distances = if (showDistance) best(compared.map { -it.distanciaKm }) else emptySet()
+            // Sin la zona de todos no se sabe quién queda más cerca.
+            val zoned = compared.map { it.user.ubicacionBase.barrio.isNotBlank() }
+            val distances = if (showDistance && zoned.all { it }) best(compared.map { -it.distanciaKm }) else emptySet()
             val teaches = compared.indices.filter { profile.objetivo in compared[it].profile.especialidades }.toSet()
             val tags = comparisonTags(
                 compared.size,
@@ -192,6 +195,7 @@ internal fun LazyListScope.compareTab(
                                 color = MiProfeInk,
                                 textAlign = TextAlign.Center
                             )
+                            CoachBadge(item.user)
                             tags[i]?.let {
                                 Text(it, style = MaterialTheme.typography.labelSmall, color = MiProfeSuccessFg, textAlign = TextAlign.Center)
                             }
@@ -219,7 +223,7 @@ internal fun LazyListScope.compareTab(
                 CompareRow("Valoración", compared.map { it.profile.ratingLabel }, ratings)
                 CompareRow("Experiencia", compared.map { "${it.profile.anosExperiencia} años" }, years)
                 if (showDistance) {
-                    CompareRow("Distancia", compared.map { "%.1f km".format(it.distanciaKm) }, distances)
+                    CompareRow("Distancia", compared.mapIndexed { i, it -> if (zoned[i]) "%.1f km".format(it.distanciaKm) else "Sin zona" }, distances)
                 }
                 CompareRow(
                     "Título principal",
