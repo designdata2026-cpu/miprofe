@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,16 +35,16 @@ fun SendProposalDialog(
     onConfirm: (mensaje: String, tarifaCop: Int, descuento: String, horario: String) -> Unit
 ) {
     val firstName = targetName.substringBefore(' ')
-    var mensaje by remember {
+    var mensaje by rememberSaveable {
         mutableStateOf(
             if (isCoachSender) "Hola $firstName, tengo disponibilidad en tu horario para iniciar tu plan de gimnasio."
             else "Hola $firstName, quiero entrenar contigo. ¿Te sirve este horario?"
         )
     }
-    var tarifaText by remember { mutableStateOf(defaultRate.toString()) }
-    var descuento by remember { mutableStateOf(defaultDiscount) }
-    var blocks by remember { mutableStateOf(newScheduleBlocks(defaultSchedule)) }
-    var attempts by remember { mutableIntStateOf(0) }
+    var tarifaText by rememberSaveable { mutableStateOf(defaultRate.toString()) }
+    var descuento by rememberSaveable { mutableStateOf(defaultDiscount) }
+    var blocks by rememberSaveable(stateSaver = BlocksSaver) { mutableStateOf(newScheduleBlocks(defaultSchedule)) }
+    var attempts by rememberSaveable { mutableIntStateOf(0) }
     val tarifa = tarifaText.toIntOrNull() ?: 0
     val tarifaError = "Escribe una tarifa mayor a cero".takeIf { attempts > 0 && tarifa <= 0 }
     val horarioError = "Elige al menos un día".takeIf { attempts > 0 && !blocks.complete() }

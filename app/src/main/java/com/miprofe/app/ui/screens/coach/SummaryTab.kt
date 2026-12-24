@@ -149,11 +149,7 @@ internal fun LazyListScope.summaryTab(
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        UserInitialsAvatar(
-                            nombre = suggestion.user.nombre,
-                            fotoUri = suggestion.user.fotoPerfilUri,
-                            size = 44.dp
-                        )
+                        HeadCircle(publicAvatar(suggestion.user), 44.dp)
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)

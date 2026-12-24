@@ -64,6 +64,8 @@ val MiProfeLogo get() = if (dark) R.drawable.logo_mi_profe_oscuro else R.drawabl
 
 // Único acento: la lima del logo. Como texto sobre fondo claro se usa la versión oscura.
 val MiProfeLime = Color(0xFF8CE000)
+/** La lima de la ropa del personaje: sobre un campo [MiProfeLime] se sigue viendo. */
+val GearLime = Color(0xFF5C9C00)
 val MiProfeOnLime = Color(0xFF171717)
 val MiProfeLimeText get() = tone(0xFF3F6B00, 0xFF9EF01A)
 

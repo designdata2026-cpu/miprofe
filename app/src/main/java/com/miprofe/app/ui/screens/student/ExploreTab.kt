@@ -471,10 +471,10 @@ internal fun ExploreFiltersSheet(
     onApply: (TrainingModality?, String, Double, Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var modalidad by remember { mutableStateOf(initialModalidad) }
-    var budgetText by remember { mutableStateOf(initialBudgetText) }
-    var distanceKm by remember { mutableDoubleStateOf(initialDistanceKm) }
-    var minExp by remember { mutableIntStateOf(initialMinExpYears) }
+    var modalidad by rememberSaveable { mutableStateOf(initialModalidad) }
+    var budgetText by rememberSaveable { mutableStateOf(initialBudgetText) }
+    var distanceKm by rememberSaveable { mutableDoubleStateOf(initialDistanceKm) }
+    var minExp by rememberSaveable { mutableIntStateOf(initialMinExpYears) }
 
     MiProfeSheet(onDismissRequest = onDismiss) { close ->
         Column(

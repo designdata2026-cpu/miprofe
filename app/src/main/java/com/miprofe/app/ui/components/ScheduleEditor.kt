@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.components
 
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,16 @@ import com.miprofe.app.ui.theme.MiProfeTextMuted
 
 /** Unos días, una hora de inicio y cuánto dura. */
 data class ScheduleBlock(val days: Set<String> = emptySet(), val start: Int = 18 * 60, val minutes: Int = 60)
+
+val BlocksSaver = listSaver<List<ScheduleBlock>, String>(
+    save = { blocks -> blocks.map { "${it.days.joinToString(",")}|${it.start}|${it.minutes}" } },
+    restore = { saved ->
+        saved.map { line ->
+            val (days, start, minutes) = line.split("|")
+            ScheduleBlock(days.split(",").filter { it.isNotEmpty() }.toSet(), start.toInt(), minutes.toInt())
+        }
+    }
+)
 
 private val DURATIONS = listOf(45 to "45 min", 60 to "1 h", 90 to "1 h 30", 120 to "2 h")
 private val DAY_LABELS = listOf("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")

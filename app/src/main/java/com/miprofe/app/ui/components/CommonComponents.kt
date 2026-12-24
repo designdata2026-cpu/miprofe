@@ -1,5 +1,7 @@
 package com.miprofe.app.ui.components
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.miprofe.app.ui.theme.MiProfeMono
 import android.graphics.BitmapFactory
@@ -602,21 +604,14 @@ fun AnimatedKpiCard(
         interactionSource = interactionSource
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MiProfeTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
+                FitText(label, MaterialTheme.typography.labelMedium, MiProfeTextMuted, Modifier.weight(1f, fill = false))
                 if (highlight) {
                     Box(
                         modifier = Modifier
@@ -1143,3 +1138,26 @@ fun coachSchedulesToPairs(list: List<DaySchedule>): Set<Pair<String, String>> =
 
 fun pairsToCoachSchedules(set: Set<Pair<String, String>>): List<DaySchedule> =
     set.groupBy { it.first }.map { (dia, items) -> DaySchedule(dia, items.map { it.second }) }
+
+/** Una línea que encoge hasta caber: con letra grande no se corta ni parte la palabra. */
+@Composable
+fun FitText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    fontWeight: FontWeight? = null
+) {
+    val density = LocalDensity.current
+    var scale by remember(text, density.fontScale, density.density) { mutableFloatStateOf(1f) }
+    Text(
+        text = text,
+        style = style.copy(fontSize = style.fontSize * scale),
+        color = color,
+        fontWeight = fontWeight,
+        maxLines = 1,
+        softWrap = false,
+        onTextLayout = { if (it.hasVisualOverflow && scale > 0.6f) scale -= 0.05f },
+        modifier = modifier
+    )
+}

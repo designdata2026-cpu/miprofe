@@ -65,6 +65,14 @@ object MatchingEngine {
         }
     }
 
+    /** Lo que se cobra en [zone]; con menos de tres coaches no se dice: sería el precio de alguien. */
+    fun zoneRates(coaches: Collection<CoachProfile>, zone: String, modality: TrainingModality): Pair<Int, Int>? {
+        val rates = coaches
+            .filter { coach -> modality in coach.modalidades && coach.zonasCobertura.any { GymCatalogs.sameZone(it, zone) } }
+            .map { effectiveRateCop(it, modality) }
+        return if (zone.isNotBlank() && rates.size >= 3) rates.min() to rates.max() else null
+    }
+
     /** El precio de antes, si [effective] trae descuento; si no, null. */
     fun usualRateCop(profile: CoachProfile, effective: Int): Int? = profile.modalidades
         .ifEmpty { listOf(TrainingModality.PRESENCIAL) }
@@ -73,6 +81,12 @@ object MatchingEngine {
         ?.takeIf { it > effective }
 
     fun selfCheck() {
+        val near = listOf(40000, 70000, 55000).map {
+            CoachProfile(zonasCobertura = listOf("Sabaneta"), tarifas = CoachRates(sesionPresencialCop = it))
+        }
+        check(zoneRates(near.take(2), "Sabaneta", TrainingModality.PRESENCIAL) == null)
+        check(zoneRates(near, "Sabaneta", TrainingModality.PRESENCIAL) == (40000 to 70000))
+        check(zoneRates(near, "Sabaneta", TrainingModality.VIRTUAL) == null)
         val coach = CoachProfile(
             modalidades = listOf(TrainingModality.PRESENCIAL),
             tarifas = CoachRates(sesionPresencialCop = 50000),

@@ -87,7 +87,7 @@ internal fun CoachProfileTab(
     when (open) {
         Row.ESPECIALIDADES -> {
             val before = profile.especialidades.toSet()
-            var specs by remember { mutableStateOf(before) }
+            var specs by rememberSaveable { mutableStateOf(before) }
             EditSheet("Especialidades", specs != before, close, {
                 save(profile.copy(especialidades = specs.toList().ifEmpty { listOf("hipertrofia") }))
             }) {
@@ -99,10 +99,10 @@ internal fun CoachProfileTab(
 
         Row.TARIFAS -> {
             val rates = profile.tarifas
-            var onsite by remember { mutableStateOf(rates.sesionPresencialCop.toString()) }
-            var virtual by remember { mutableStateOf(rates.asesoriaVirtualCop.toString()) }
-            var monthly by remember { mutableStateOf(rates.paqueteMensualCop.toString()) }
-            var modes by remember { mutableStateOf(profile.modalidades.toSet()) }
+            var onsite by rememberSaveable { mutableStateOf(rates.sesionPresencialCop.toString()) }
+            var virtual by rememberSaveable { mutableStateOf(rates.asesoriaVirtualCop.toString()) }
+            var monthly by rememberSaveable { mutableStateOf(rates.paqueteMensualCop.toString()) }
+            var modes by rememberSaveable { mutableStateOf(profile.modalidades.toSet()) }
             // Las que siguen conservan su orden: la primera manda el precio que se propone.
             val modalities = profile.modalidades.filter { it in modes } + modes.filter { it !in profile.modalidades }
             val changed = CoachRates(
@@ -124,10 +124,10 @@ internal fun CoachProfileTab(
         }
 
         Row.PROMOCION -> {
-            var on by remember { mutableStateOf(turningOn || promo.habilitado) }
-            var type by remember { mutableStateOf(promo.tipo) }
-            var value by remember { mutableStateOf(promo.valor.toInt().toString()) }
-            var terms by remember { mutableStateOf(promo.condiciones) }
+            var on by rememberSaveable { mutableStateOf(turningOn || promo.habilitado) }
+            var type by rememberSaveable { mutableStateOf(promo.tipo) }
+            var value by rememberSaveable { mutableStateOf(promo.valor.toInt().toString()) }
+            var terms by rememberSaveable { mutableStateOf(promo.condiciones) }
             val changed = promo.copy(
                 habilitado = on,
                 tipo = type,
@@ -152,9 +152,9 @@ internal fun CoachProfileTab(
         }
 
         Row.ZONAS -> {
-            var location by remember { mutableStateOf(coachUser.ubicacionBase) }
+            var location by rememberSaveable { mutableStateOf(coachUser.ubicacionBase) }
             val before = profile.zonasCobertura.toSet()
-            var zones by remember { mutableStateOf(before) }
+            var zones by rememberSaveable { mutableStateOf(before) }
             fun saveZones(base: GeoLocation) =
                 save(profile.copy(zonasCobertura = zones.toList().ifEmpty { listOf(base.barrio) }), base)
             val moved = location.barrio != coachUser.ubicacionBase.barrio ||
@@ -176,18 +176,16 @@ internal fun CoachProfileTab(
 
         Row.HORARIO -> {
             val before = coachSchedulesToPairs(profile.disponibilidadHoraria)
-            var slots by remember { mutableStateOf(before) }
+            var slots by rememberSaveable { mutableStateOf(before) }
             EditSheet("Horario", slots != before, close, { save(profile.copy(disponibilidadHoraria = pairsToCoachSchedules(slots))) }) {
-                ScheduleMatrixPicker(
-                    selectedSlots = slots,
-                    onToggleSlot = { day, hours -> slots = if (day to hours in slots) slots - (day to hours) else slots + (day to hours) }
-                )
+                SlotsSpeaker(ownAvatar(coachUser), slots)
+                SlotsEditor(slots) { slots = it }
             }
         }
 
         Row.EXPERIENCIA -> {
-            var years by remember { mutableStateOf(profile.anosExperiencia.toString()) }
-            var method by remember { mutableStateOf(profile.metodologia) }
+            var years by rememberSaveable { mutableStateOf(profile.anosExperiencia.toString()) }
+            var method by rememberSaveable { mutableStateOf(profile.metodologia) }
             val count = years.toIntOrNull() ?: profile.anosExperiencia
             EditSheet("Experiencia y metodología", count != profile.anosExperiencia || method != profile.metodologia, close, {
                 save(
@@ -213,7 +211,7 @@ internal fun CoachProfileTab(
         Row.APARIENCIA -> AppearanceSheet(close)
 
         Row.CUENTA -> {
-            var dirty by remember { mutableStateOf(false) }
+            var dirty by rememberSaveable { mutableStateOf(false) }
             AccountSheet(coachUser, dirty, close, onSignOut) {
                 BmiCard(coachUser.pesoKg, coachUser.estaturaCm, coachUser.anioNacimiento, "")
                 if (coachUser.pesoKg == null || coachUser.estaturaCm == null) {

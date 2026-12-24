@@ -46,14 +46,14 @@ fun StudentPanelScreen(
 ) {
     val profile = state.studentProfiles[studentUser.id] ?: StudentProfile(userId = studentUser.id)
     val navController = rememberNavController()
-    var filtersExpanded by remember { mutableStateOf(false) }
+    var filtersExpanded by rememberSaveable { mutableStateOf(false) }
     var publishSheetOpen by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var openCoachId by rememberSaveable { mutableStateOf<String?>(null) }
     var openCoachFace by remember { mutableStateOf<Rect?>(null) }
     val touch = remember { TouchOrigin() }
     var closingRequest by remember { mutableStateOf<OpenRequest?>(null) }
-    var proposalTargetCoach by remember { mutableStateOf<CoachSearchResult?>(null) }
+    var proposalCoachId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val filterModality = if (viewModel.modalityFiltered) viewModel.modalityOverride else profile.modalidadPreferida
     val maxBudgetText = viewModel.budgetOverride ?: profile.presupuestoMaxCop?.toString().orEmpty()
@@ -91,6 +91,22 @@ fun StudentPanelScreen(
         )
     }
 
+    // Se guarda el id: la hoja sigue abierta al girar, también si los filtros ya no lo muestran.
+    val proposalTargetCoach = proposalCoachId?.let { id ->
+        searchResults.firstOrNull { it.user.id == id }
+            ?: MatchingEngine.searchCoaches(
+                coaches = coachPairs.filter { it.first.id == id },
+                studentLocation = studentUser.ubicacionBase,
+                studentSchedules = profile.horariosDisponibles,
+                specialtyFilter = null,
+                modality = null,
+                maxBudgetCop = Int.MAX_VALUE,
+                minExperienceYears = 0,
+                onlyVerified = false,
+                maxDistanceKm = Double.MAX_VALUE
+            ).firstOrNull()
+    }
+
     val rejectingId = inbox.rejecting?.id
     val myProposals = remember(state.proposals, studentUser.id, rejectingId) {
         state.proposals.filter { it.id != rejectingId && (it.emisorId == studentUser.id || it.receptorId == studentUser.id) }
@@ -126,11 +142,11 @@ fun StudentPanelScreen(
         bottomStrip = { RejectStrip(inbox, studentUser.id, navController.isOn(StudentTab.BANDEJA)) }
     ) { tab ->
         when (tab) {
-            StudentTab.EXPLORADOR -> exploreTab(nextSession, state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingProposals, navController::openTab, { filtersExpanded = true }, { proposalTargetCoach = it }, { publishSheetOpen = true }, { id, face -> openCoachFace = face; openCoachId = id })
+            StudentTab.EXPLORADOR -> exploreTab(nextSession, state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingProposals, navController::openTab, { filtersExpanded = true }, { proposalCoachId = it.user.id }, { publishSheetOpen = true }, { id, face -> openCoachFace = face; openCoachId = id })
 
-            StudentTab.COMPARADOR -> compareTab(state, studentUser, profile, viewModel, coachPairs, navController::openTab, { proposalTargetCoach = it })
+            StudentTab.COMPARADOR -> compareTab(state, studentUser, profile, viewModel, coachPairs, navController::openTab, { proposalCoachId = it.user.id })
 
-            StudentTab.TABLON -> boardTab(state, studentUser, profile, coachPairs, myOpenRequests, navController::openTab, { publishSheetOpen = true }, { editingId = it.id }, { closingRequest = it }, { proposalTargetCoach = it })
+            StudentTab.TABLON -> boardTab(state, studentUser, profile, coachPairs, myOpenRequests, navController::openTab, { publishSheetOpen = true }, { editingId = it.id }, { closingRequest = it }, { proposalCoachId = it.user.id })
 
             StudentTab.BANDEJA -> proposalList(
                 state, studentUser, inbox, myProposals,
@@ -187,7 +203,7 @@ fun StudentPanelScreen(
             compared = compared,
             canCompare = compared || comparedCoachIds.size < 3,
             face = openCoachFace,
-            onContact = { proposalTargetCoach = res },
+            onContact = { proposalCoachId = res.user.id },
             onCompare = { viewModel.toggleCompared(res.user.id) },
             onDismiss = { openCoachId = null }
         )
@@ -203,7 +219,7 @@ fun StudentPanelScreen(
             defaultRate = coachRes.tarifaEfectivaCop,
             defaultSchedule = profile.horariosDisponibles.firstOrNull()?.let { "${it.dia} ${it.franja}" } .orEmpty(),
             defaultDiscount = if (coachRes.profile.descuentoActivo.habilitado) coachRes.profile.descuentoActivo.condiciones else "",
-            onDismiss = { proposalTargetCoach = null },
+            onDismiss = { proposalCoachId = null },
             onConfirm = { msg, rate, discount, schedule ->
                 viewModel.sendProposal(
                     coachRes.user.id,
@@ -215,7 +231,7 @@ fun StudentPanelScreen(
                     discount,
                     schedule
                 )
-                proposalTargetCoach = null
+                proposalCoachId = null
             }
         )
     }

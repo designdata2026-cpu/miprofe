@@ -344,14 +344,24 @@ private fun Tile(
         ) {
             AvatarStill(look, crop, Modifier.fillMaxSize())
         }
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (on) FontWeight.Bold else null,
-            color = if (on) MiProfeInk else MiProfeTextMuted,
-            textAlign = TextAlign.Center,
-            maxLines = 2
-        )
+        // Dos palabras pueden ir en dos líneas; una sola encoge para no partirse.
+        if (' ' in label) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (on) FontWeight.Bold else null,
+                color = if (on) MiProfeInk else MiProfeTextMuted,
+                textAlign = TextAlign.Center,
+                maxLines = 2
+            )
+        } else {
+            FitText(
+                label,
+                MaterialTheme.typography.labelSmall,
+                if (on) MiProfeInk else MiProfeTextMuted,
+                fontWeight = if (on) FontWeight.Bold else null
+            )
+        }
     }
 }
 

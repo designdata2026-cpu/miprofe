@@ -1,23 +1,28 @@
 package com.miprofe.app.ui.screens
 
+import com.miprofe.app.ui.components.slotsSentence
+import com.miprofe.app.ui.components.formatCopShort
+import com.miprofe.app.ui.components.UserInitialsAvatar
+import com.miprofe.app.ui.components.StepScreen
+import com.miprofe.app.ui.components.StepFigure
+import com.miprofe.app.ui.components.Stance
+import com.miprofe.app.ui.components.SlotsEditor
+import com.miprofe.app.ui.components.PriceStepper
+import com.miprofe.app.ui.components.LimeStatusBar
+import com.miprofe.app.ui.components.HeadCircle
+import com.miprofe.app.ui.components.ChipFlow
+import com.miprofe.app.domain.model.CoachProfile
+import com.miprofe.app.domain.matching.MatchingEngine
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -32,7 +37,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -40,7 +44,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
@@ -54,20 +57,14 @@ import com.miprofe.app.domain.model.SetupAnswers
 import com.miprofe.app.domain.model.SetupProgress
 import com.miprofe.app.domain.model.TrainingModality
 import com.miprofe.app.domain.model.User
-import com.miprofe.app.domain.model.UserRole
-import com.miprofe.app.ui.components.AlertSeverity
 import com.miprofe.app.ui.components.AvatarEditor
 import com.miprofe.app.ui.components.BmiCard
 import com.miprofe.app.ui.components.DynamicGymAvatar
 import com.miprofe.app.ui.components.DiscardDialog
-import com.miprofe.app.ui.components.EmilEaseOut
 import com.miprofe.app.ui.components.LocationPickerField
-import com.miprofe.app.ui.components.MiProfeAlertBanner
 import com.miprofe.app.ui.components.MiProfePrimaryButton
 import com.miprofe.app.ui.components.MiProfeSecondaryButton
 import com.miprofe.app.ui.components.MiProfeSlider
-import com.miprofe.app.ui.components.ScheduleMatrixPicker
-import com.miprofe.app.ui.components.SectionCard
 import com.miprofe.app.ui.components.ZonePicker
 import com.miprofe.app.ui.components.formatBodyStyle
 import com.miprofe.app.ui.components.shownAvatar
@@ -80,17 +77,18 @@ import com.miprofe.app.ui.theme.MiProfeSurface
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 import kotlin.math.roundToInt
 
-private const val LAST_STEP = 2
-
-private val stepHints = listOf(
-    "Cuerpo: mueve los controles y mira cómo cambia tu personaje",
-    "Entrenamiento: qué buscas y cuánto puedes invertir",
-    "Horarios y zona: cuándo y dónde entrenas"
+private val CoachTitles = listOf(
+    "¿Cómo te presentas?",
+    "¿Cuáles son tus fuertes?",
+    "¿Dónde das clase?",
+    "¿Cuándo das clase?",
+    "¿Cuánto cobras?",
+    "Así queda tu tarjeta"
 )
 
 /**
- * Perfil inicial en tres pasos: cuerpo (foto, medidas, avatar), entrenamiento
- * (objetivo, especialidades, modalidad, tarifa) y horarios con ubicación.
+ * El alumno edita aquí foto, medidas y personaje ([bodyOnly]). El coach se registra en seis pasos:
+ * cuerpo, especialidades, modalidad y zona, horario, tarifa y vista previa de su tarjeta.
  */
 @Composable
 fun ProfileSetupScreen(
@@ -106,7 +104,9 @@ fun ProfileSetupScreen(
     // El alumno edita aquí solo foto, medidas y personaje.
     bodyOnly: Boolean = false,
     onCancel: (() -> Unit)? = null,
-    cancelLabel: String = "Cancelar"
+    cancelLabel: String = "Cancelar",
+    /** Los demás coaches, para decir lo que se cobra en la zona. */
+    coaches: Collection<CoachProfile> = emptyList()
 ) {
     val context = LocalContext.current
     // Si se cerró a medias, se retoma lo guardado; al editar un perfil ya completo, lo actual.
@@ -130,8 +130,7 @@ fun ProfileSetupScreen(
             answers?.horarios ?: initialHorarios.ifEmpty { setOf("LUN" to "17:00-21:00", "MIE" to "17:00-21:00") }
         )
     }
-    var step by rememberSaveable { mutableIntStateOf(saved?.paso?.coerceIn(0, LAST_STEP) ?: 0) }
-    val lastStep = if (bodyOnly) 0 else LAST_STEP
+    var step by rememberSaveable { mutableIntStateOf(saved?.paso?.coerceIn(0, CoachTitles.lastIndex) ?: 0) }
     val scroll = rememberScrollState()
     val focusManager = LocalFocusManager.current
 
@@ -147,14 +146,6 @@ fun ProfileSetupScreen(
             }
             fotoUri = uri.toString()
         }
-    }
-
-    var saveAttempted by rememberSaveable { mutableStateOf(false) }
-    val canSave = especialidades.isNotEmpty() && horarios.isNotEmpty() && ubicacion.barrio.isNotBlank()
-    val stepValid = when (step) {
-        1 -> especialidades.isNotEmpty()
-        LAST_STEP -> canSave
-        else -> true
     }
 
     fun currentAnswers() = SetupAnswers(
@@ -181,238 +172,220 @@ fun ProfileSetupScreen(
     val before = rememberSaveable(user.id) { currentAnswers() }
     var asking by rememberSaveable { mutableStateOf(false) }
     val cancel = { if (currentAnswers() != before) asking = true else onCancel?.invoke() ?: Unit }
-    BackHandler(enabled = step > 0 || onCancel != null) { if (step > 0) goTo(step - 1) else cancel() }
     if (asking) DiscardDialog(onStay = { asking = false }, onLeave = { asking = false; onCancel?.invoke() })
-    LaunchedEffect(step) { scroll.scrollTo(0) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MiProfeSurface)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-            .verticalScroll(scroll)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = "Tu perfil",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MiProfeInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = stepHints[step],
-                style = MaterialTheme.typography.bodySmall,
-                color = MiProfeTextMuted
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            repeat(lastStep + 1) { i ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(if (i <= step) MiProfeInk else MiProfeBorder)
-                )
-            }
-        }
-
-        AnimatedContent(
-            targetState = step,
-            transitionSpec = {
-                (fadeIn(tween(160, delayMillis = 60, easing = EmilEaseOut)) togetherWith
-                    fadeOut(tween(90, easing = EmilEaseOut)))
-                    .using(SizeTransform(clip = false) { _, _ -> tween(200, easing = EmilEaseOut) })
+    val shown = shownAvatar(avatar, generoCuerpo, user.id)
+    val body: @Composable (Boolean) -> Unit = { stage ->
+        BodyStep(
+            stage = stage,
+            nombre = user.nombre,
+            pesoKg = pesoKg,
+            estaturaCm = estaturaCm,
+            edad = user.edad,
+            anioNacimiento = user.anioNacimiento,
+            userId = user.id,
+            generoCuerpo = generoCuerpo,
+            avatar = avatar,
+            figuraFija = figuraFija,
+            objetivo = objetivo,
+            fotoUri = fotoUri,
+            onPesoChange = { pesoKg = it },
+            onEstaturaChange = { estaturaCm = it },
+            onStyleChange = {
+                avatar = it
+                // Copia para versiones de la app que solo leen genero_cuerpo.
+                generoCuerpo = formatBodyStyle(it.figura, it.atletico)
             },
-            label = "profile_step"
-        ) { current ->
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                when (current) {
-                    0 -> BodyStep(
-                        pesoKg = pesoKg,
-                        estaturaCm = estaturaCm,
-                        edad = user.edad,
-                        anioNacimiento = user.anioNacimiento,
-                        userId = user.id,
-                        generoCuerpo = generoCuerpo,
-                        avatar = avatar,
-                        figuraFija = figuraFija,
-                        objetivo = objetivo,
-                        fotoUri = fotoUri,
-                        onPesoChange = { pesoKg = it },
-                        onEstaturaChange = { estaturaCm = it },
-                        onStyleChange = {
-                            avatar = it
-                            // Copia para versiones de la app que solo leen genero_cuerpo.
-                            generoCuerpo = formatBodyStyle(it.figura, it.atletico)
-                        },
-                        onFiguraFijaChange = { figuraFija = it },
-                        onPickPhoto = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        }
-                    )
-
-                    1 -> SectionCard(
-                        title = "Entrenamiento",
-                        subtitle = "Objetivo, especialidades y presupuesto",
-                        showHeaderDivider = true
-                    ) {
-                        FieldLabel("Objetivo principal")
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(GymCatalogs.objetivosGimnasio) { obj ->
-                                FilterChip(
-                                    selected = objetivo == obj.key,
-                                    onClick = { objetivo = obj.key },
-                                    label = { Text(obj.label) }
-                                )
-                            }
-                        }
-
-                        FieldLabel("Especialidades")
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(GymCatalogs.especialidadesGimnasio) { esp ->
-                                val sel = especialidades.contains(esp.key)
-                                FilterChip(
-                                    selected = sel,
-                                    onClick = {
-                                        especialidades = if (sel) especialidades - esp.key else especialidades + esp.key
-                                    },
-                                    label = { Text(esp.label) },
-                                    modifier = Modifier.semantics {
-                                        contentDescription = "Especialidad ${esp.label}"
-                                        stateDescription = if (sel) "Seleccionado" else "No seleccionado"
-                                    }
-                                )
-                            }
-                        }
-
-                        if (especialidades.isEmpty()) {
-                            MiProfeAlertBanner(
-                                severity = AlertSeverity.WARNING,
-                                message = "Elige al menos una especialidad para mejorar tus coincidencias"
-                            )
-                        }
-
-                        FieldLabel("Modalidad preferida")
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(TrainingModality.entries) { m ->
-                                FilterChip(
-                                    selected = modalidad == m,
-                                    onClick = { modalidad = m },
-                                    label = { Text(m.label) }
-                                )
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = moneyText,
-                            onValueChange = { moneyText = it.filter(Char::isDigit) },
-                            label = {
-                                Text(
-                                    if (user.rol == UserRole.COACH) "Tarifa por sesión presencial (COP)"
-                                    else "Presupuesto máximo por sesión (COP)"
-                                )
-                            },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                    }
-
-                    else -> {
-                        SectionCard(
-                            title = "Disponibilidad de horarios",
-                            subtitle = "Selecciona los días y franjas en los que puedes entrenar",
-                            showHeaderDivider = true
-                        ) {
-                            ScheduleMatrixPicker(
-                                selectedSlots = horarios,
-                                showWarning = saveAttempted,
-                                onToggleSlot = { day, slot ->
-                                    val pair = day to slot
-                                    horarios = if (horarios.contains(pair)) horarios - pair else horarios + pair
-                                }
-                            )
-                        }
-
-                        SectionCard(
-                            title = "Ubicación",
-                            subtitle = "Elige tu zona. El punto del mapa es opcional y solo lo ves tú",
-                            showHeaderDivider = true
-                        ) {
-                            ZonePicker(selected = ubicacion.barrio, onSelected = { ubicacion = it })
-                            LocationPickerField(
-                                location = ubicacion,
-                                avatar = shownAvatar(avatar, generoCuerpo, user.id),
-                                label = "Punto donde vives o entrenas",
-                                // El mapa solo afina el punto; la zona pública sale de la lista.
-                                onLocationSelected = { ubicacion = ubicacion.copy(latitud = it.latitud, longitud = it.longitud) }
-                            )
-                        }
-                    }
-                }
+            onFiguraFijaChange = { figuraFija = it },
+            onPickPhoto = {
+                photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
-        }
+        )
+    }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+    if (bodyOnly) {
+        BackHandler(enabled = onCancel != null) { cancel() }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MiProfeSurface)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(scroll)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            if (step > 0) {
-                MiProfeSecondaryButton(
-                    text = "Atrás",
-                    onClick = { goTo(step - 1) },
-                    height = 50.dp,
-                    modifier = Modifier.weight(1f)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Tu perfil",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MiProfeInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-            } else if (onCancel != null) {
-                MiProfeSecondaryButton(
-                    text = cancelLabel,
-                    onClick = cancel,
-                    height = 50.dp,
-                    modifier = Modifier.weight(1f)
+                Text(
+                    text = "Cuerpo: mueve los controles y mira cómo cambia tu personaje",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MiProfeTextMuted
                 )
             }
-            MiProfePrimaryButton(
-                text = when {
-                    bodyOnly -> "Guardar"
-                    step == lastStep -> "Guardar y entrar"
-                    else -> "Siguiente"
-                },
-                icon = if (step == lastStep) Icons.Default.Check else null,
-                // En el último paso se puede pulsar sin horarios, para que salga el aviso.
-                enabled = if (step == LAST_STEP) especialidades.isNotEmpty() && ubicacion.barrio.isNotBlank() else stepValid,
-                height = 50.dp,
-                modifier = Modifier.weight(1.4f),
-                onClick = {
-                    focusManager.clearFocus()
-                    if (step == LAST_STEP && !canSave) {
-                        saveAttempted = true
-                    } else if (step < lastStep) {
-                        goTo(step + 1)
-                    } else {
+            body(true)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (onCancel != null) {
+                    MiProfeSecondaryButton(text = cancelLabel, onClick = cancel, height = 50.dp, modifier = Modifier.weight(1f))
+                }
+                MiProfePrimaryButton(
+                    text = "Guardar",
+                    icon = Icons.Default.Check,
+                    height = 50.dp,
+                    modifier = Modifier.weight(1.4f),
+                    onClick = {
+                        focusManager.clearFocus()
                         onSaveAndContinue(currentAnswers())
                     }
+                )
+            }
+        }
+        return
+    }
+
+    val zone = ubicacion.barrio
+    val price = moneyText.toIntOrNull() ?: 0
+    val specialties = GymCatalogs.especialidadesGimnasio.filter { it.key in especialidades }.map { it.label }
+    val place = when (modalidad) {
+        TrainingModality.PRESENCIAL -> "en el gimnasio"
+        TrainingModality.DOMICILIO -> "a domicilio"
+        TrainingModality.VIRTUAL -> "por videollamada"
+    }
+    val speech = when (step) {
+        0 -> "Así me van a conocer los alumnos"
+        1 -> if (specialties.isEmpty()) "Escoge tus especialidades" else "Mi fuerte: ${specialties.joinToString().lowercase()}"
+        2 -> "Doy clase $place" + if (zone.isBlank()) "" else " en $zone"
+        3 -> if (horarios.isEmpty()) "¿Cuándo das clase?" else slotsSentence(horarios)
+        4 -> if (price > 0) "Cobro ${formatCopShort(price)} por sesión" else "¿Cuánto cobro?"
+        else -> "Así te ve un alumno"
+    }
+    val specialtiesReady = especialidades.isNotEmpty()
+    val zoneReady = zone.isNotBlank()
+    val hoursReady = horarios.isNotEmpty()
+
+    LimeStatusBar()
+    StepScreen(
+        step = step,
+        titles = CoachTitles,
+        speech = speech,
+        button = if (step == CoachTitles.lastIndex) "Guardar y entrar" else "Seguir",
+        ready = when (step) {
+            1 -> specialtiesReady
+            2 -> zoneReady
+            3 -> hoursReady
+            4 -> price > 0
+            5 -> specialtiesReady && zoneReady && hoursReady && price > 0
+            else -> true
+        },
+        onNext = {
+            focusManager.clearFocus()
+            if (step < CoachTitles.lastIndex) goTo(step + 1) else onSaveAndContinue(currentAnswers())
+        },
+        onBack = if (step > 0) ({ goTo(step - 1) }) else null,
+        figure = { modifier ->
+            if (step == 0) {
+                DynamicGymAvatar(
+                    pesoKg = pesoKg,
+                    estaturaCm = estaturaCm,
+                    edad = user.edad,
+                    generoCuerpo = generoCuerpo,
+                    avatar = shown,
+                    figuraFija = figuraFija,
+                    objetivo = objetivo,
+                    fotoPerfilUri = "",
+                    modifier = modifier,
+                    bare = true
+                )
+            } else {
+                val stance = when (step) {
+                    1 -> Stance.MANCUERNA
+                    2 -> Stance.CADERA
+                    3 -> Stance.SALUDA
+                    4 -> Stance.CRUZADO
+                    else -> Stance.FESTEJA
                 }
-            )
+                StepFigure(shown, stance, modifier)
+            }
+        }
+    ) { current ->
+        when (current) {
+            0 -> body(false)
+            1 -> ChipFlow(GymCatalogs.especialidadesGimnasio, { it.label }, { it.key in especialidades }) {
+                especialidades = if (it.key in especialidades) especialidades - it.key else especialidades + it.key
+            }
+            2 -> {
+                ChipFlow(TrainingModality.entries, { it.label }, { it == modalidad }) { modalidad = it }
+                ZonePicker(selected = zone, onSelected = { ubicacion = it })
+                LocationPickerField(
+                    location = ubicacion,
+                    avatar = shown,
+                    label = "Punto donde vives o entrenas",
+                    // El mapa solo afina el punto; la zona pública sale de la lista.
+                    onLocationSelected = { ubicacion = ubicacion.copy(latitud = it.latitud, longitud = it.longitud) }
+                )
+            }
+            3 -> SlotsEditor(horarios) { horarios = it }
+            4 -> {
+                PriceStepper(
+                    value = moneyText,
+                    onChange = { moneyText = it },
+                    error = null,
+                    attempt = 0,
+                    label = "Tarifa por sesión presencial (COP)"
+                )
+                val rates = remember(coaches, zone) { MatchingEngine.zoneRates(coaches, zone, TrainingModality.PRESENCIAL) }
+                rates?.let { (low, high) ->
+                    Text(
+                        "Otros profes de tu zona cobran entre ${formatCopShort(low)} y ${formatCopShort(high)}.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MiProfeTextMuted
+                    )
+                }
+            }
+            else -> {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MiProfeCard,
+                    border = BorderStroke(1.dp, MiProfeBorder)
+                ) {
+                    Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HeadCircle(shown, 64.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(user.nombre, style = MaterialTheme.typography.titleMedium, color = MiProfeInk)
+                            listOf(
+                                specialties.joinToString(),
+                                "${formatCopShort(price)} por sesión",
+                                "Doy clase $place en $zone",
+                                slotsSentence(horarios)
+                            ).forEach {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
+                            }
+                        }
+                    }
+                }
+                Text(
+                    "Tu celular y tu correo solo se ven cuando los dos aceptan.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MiProfeTextMuted
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun BodyStep(
+    /** false: el personaje ya está arriba, en el campo lima. */
+    stage: Boolean,
+    nombre: String,
     pesoKg: Float?,
     estaturaCm: Int?,
     edad: Int?,
@@ -430,18 +403,22 @@ private fun BodyStep(
     onPickPhoto: () -> Unit
 ) {
     val shown = shownAvatar(avatar, generoCuerpo, userId)
-    DynamicGymAvatar(
-        pesoKg = pesoKg,
-        estaturaCm = estaturaCm,
-        edad = edad,
-        generoCuerpo = generoCuerpo,
-        avatar = shown,
-        figuraFija = figuraFija,
-        objetivo = objetivo,
-        fotoPerfilUri = fotoUri,
-        stageHeight = 340.dp,
-        modifier = Modifier.fillMaxWidth()
-    )
+    if (stage) {
+        DynamicGymAvatar(
+            pesoKg = pesoKg,
+            estaturaCm = estaturaCm,
+            edad = edad,
+            generoCuerpo = generoCuerpo,
+            avatar = shown,
+            figuraFija = figuraFija,
+            objetivo = objetivo,
+            fotoPerfilUri = fotoUri,
+            stageHeight = 340.dp,
+            modifier = Modifier.fillMaxWidth()
+        )
+    } else if (fotoUri.isNotBlank()) {
+        UserInitialsAvatar(nombre = nombre, fotoUri = fotoUri, size = 72.dp)
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -506,16 +483,6 @@ private fun BodyStep(
             bare = true
         )
     }
-}
-
-@Composable
-private fun FieldLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MiProfeInk
-    )
 }
 
 /** Slider delgado con valor escribible: tocar toda la cápsula enfoca el campo y arrastrar sincroniza el texto. */

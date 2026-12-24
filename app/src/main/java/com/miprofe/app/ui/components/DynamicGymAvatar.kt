@@ -354,9 +354,9 @@ internal val HeadCrop = Rect(Offset(76.5f, 28f), Size(87f, 87f))
 
 /** Un recorte quieto del personaje, para caras y opciones: solo se redibuja si cambia el estilo. */
 @Composable
-internal fun AvatarStill(style: AvatarStyle, crop: Rect, modifier: Modifier = Modifier) {
+internal fun AvatarStill(style: AvatarStyle, crop: Rect?, modifier: Modifier = Modifier, stance: Stance = Stance.LIBRE) {
     Canvas(modifier = modifier.graphicsLayer()) {
-        drawGymCharacter(averagePose(style, Stance.LIBRE), 0f, crop = crop)
+        drawGymCharacter(averagePose(style, stance), 0f, crop = crop)
     }
 }
 

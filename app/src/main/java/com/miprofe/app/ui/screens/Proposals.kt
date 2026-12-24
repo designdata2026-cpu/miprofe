@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -594,10 +595,12 @@ private fun CounterSheet(state: MiProfeUiState, viewer: User, proposal: Connecti
     val otherId = proposal.otherId(viewer.id)
     val other = state.users.firstOrNull { it.id == otherId }
     val firstName = proposal.otherName(viewer.id).substringBefore(' ')
-    var price by remember(proposal.id) { mutableStateOf(proposal.ofertaTarifaCop.toString()) }
+    var price by rememberSaveable(proposal.id) { mutableStateOf(proposal.ofertaTarifaCop.toString()) }
     // null mientras no se toque: el horario que había viaja igual, aunque sea texto libre.
-    var edited by remember(proposal.id) { mutableStateOf<List<ScheduleBlock>?>(null) }
-    var attempts by remember(proposal.id) { mutableIntStateOf(0) }
+    var touched by rememberSaveable(proposal.id) { mutableStateOf(false) }
+    var changedBlocks by rememberSaveable(proposal.id, stateSaver = BlocksSaver) { mutableStateOf(scheduleBlocks(proposal.horarioPropuesto)) }
+    val edited = changedBlocks.takeIf { touched }
+    var attempts by rememberSaveable(proposal.id) { mutableIntStateOf(0) }
     val amount = price.toIntOrNull() ?: 0
     val written = edited?.write()
     val sameHours = written == null || Schedule.parse(written)?.toSet() == Schedule.parse(proposal.horarioPropuesto)?.toSet()
@@ -626,7 +629,10 @@ private fun CounterSheet(state: MiProfeUiState, viewer: User, proposal: Connecti
             )
             ScheduleEditor(
                 blocks = edited ?: scheduleBlocks(proposal.horarioPropuesto),
-                onChange = { edited = it },
+                onChange = {
+                    changedBlocks = it
+                    touched = true
+                },
                 error = "Elige al menos un día".takeIf { attempts > 0 && incomplete }
             )
             Text(

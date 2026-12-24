@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.components
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -107,7 +108,7 @@ fun EditSheet(
     onSave: (() -> Unit)? = null,
     content: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit
 ) {
-    var asking by remember { mutableStateOf(false) }
+    var asking by rememberSaveable { mutableStateOf(false) }
     val isDirty by rememberUpdatedState(dirty)
     MiProfeSheet(onDismissRequest = onDismiss, canClose = { if (isDirty) asking = true; !isDirty }) { close ->
         Column(

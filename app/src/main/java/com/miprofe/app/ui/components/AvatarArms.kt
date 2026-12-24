@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import com.miprofe.app.ui.theme.MiProfeLime
+import com.miprofe.app.ui.theme.GearLime
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -120,7 +120,7 @@ private fun DrawScope.drawArm(
                 moveTo(center.x - half.x, center.y - half.y)
                 lineTo(center.x + half.x, center.y + half.y)
             }, GearDark, u(.013f), StrokeCap.Butt)
-            drawCircle(MiProfeLime, u(.0085f), center)
+            drawCircle(GearLime, u(.0085f), center)
         }
     }
 
@@ -200,12 +200,12 @@ private fun DrawScope.drawHand(p: AvatarPose, wrist: Offset, degrees: Float, sid
         }
         if (wears("guantes")) {
             drawPath(curve(pts(-.012f, -.010f, -.0205f, .006f, -.021f, .020f, 0f, .024f, .018f, .020f, .0185f, .006f, .012f, -.010f), closed = true), GearDark)
-            line(curve(pts(-.013f, -.004f, .013f, -.004f)), MiProfeLime, u(.007f))
+            line(curve(pts(-.013f, -.004f, .013f, -.004f)), GearLime, u(.007f))
         }
     }
 }
 
-private val PlateColors = listOf(MiProfeLime, Color(0xFF0066FF), Color(0xFFF4F4F5), Color(0xFF8B93A1))
+private val PlateColors = listOf(GearLime, Color(0xFF0066FF), Color(0xFFF4F4F5), Color(0xFF8B93A1))
 private val PlateEdge = Color(0xFF171717)
 
 /** La barra sigue a las manos en cualquier ángulo, así basta con animar los brazos. */
@@ -237,8 +237,8 @@ private fun DrawScope.drawDumbbell(p: AvatarPose) = with(p) {
     block(-.050f, .074f, PlateInner, .006f)
     block(.049f, .060f, PlateOuter, .006f)
     block(.033f, .074f, PlateInner, .006f)
-    block(-.050f, .012f, MiProfeLime, 0f)
-    block(.033f, .012f, MiProfeLime, 0f)
+    block(-.050f, .012f, GearLime, 0f)
+    block(.033f, .012f, GearLime, 0f)
 }
 
 /** Tabla con la lista marcada, sostenida contra el pecho. */

@@ -77,10 +77,10 @@ internal fun StudentProfileTab(
 
     when (open) {
         Row.META -> {
-            var goal by remember { mutableStateOf(profile.objetivo) }
-            var specs by remember { mutableStateOf(profile.especialidadesInteres.toSet()) }
-            var level by remember { mutableStateOf(profile.nivelExperiencia) }
-            var modality by remember { mutableStateOf(profile.modalidadPreferida) }
+            var goal by rememberSaveable { mutableStateOf(profile.objetivo) }
+            var specs by rememberSaveable { mutableStateOf(profile.especialidadesInteres.toSet()) }
+            var level by rememberSaveable { mutableStateOf(profile.nivelExperiencia) }
+            var modality by rememberSaveable { mutableStateOf(profile.modalidadPreferida) }
             EditSheet(
                 title = "Tu meta",
                 dirty = goal != profile.objetivo || specs != profile.especialidadesInteres.toSet() ||
@@ -108,18 +108,16 @@ internal fun StudentProfileTab(
 
         Row.HORARIO -> {
             val before = studentSchedulesToPairs(profile.horariosDisponibles)
-            var slots by remember { mutableStateOf(before) }
+            var slots by rememberSaveable { mutableStateOf(before) }
             EditSheet("Horario", slots != before, close, { viewModel.updateProfile(profile.copy(horariosDisponibles = pairsToStudentSchedules(slots)), null) }) {
-                ScheduleMatrixPicker(
-                    selectedSlots = slots,
-                    onToggleSlot = { day, hours -> slots = if (day to hours in slots) slots - (day to hours) else slots + (day to hours) }
-                )
+                SlotsSpeaker(ownAvatar(studentUser), slots)
+                SlotsEditor(slots) { slots = it }
             }
         }
 
         Row.PRESUPUESTO -> {
             val before = profile.presupuestoMaxCop?.toString().orEmpty()
-            var budget by remember { mutableStateOf(before) }
+            var budget by rememberSaveable { mutableStateOf(before) }
             EditSheet("Presupuesto", budget != before, close, { viewModel.updateProfile(profile.copy(presupuestoMaxCop = budget.toIntOrNull()), null) }) {
                 OutlinedTextField(
                     value = budget,
@@ -134,7 +132,7 @@ internal fun StudentProfileTab(
         }
 
         Row.ZONA -> {
-            var location by remember { mutableStateOf(studentUser.ubicacionBase) }
+            var location by rememberSaveable { mutableStateOf(studentUser.ubicacionBase) }
             fun save(value: GeoLocation) = viewModel.updateProfile(
                 profile.copy(zonasPreferidas = listOf(value.barrio).filter { it.isNotBlank() }),
                 value
@@ -154,10 +152,10 @@ internal fun StudentProfileTab(
         }
 
         Row.MEDIDAS -> {
-            var weight by remember(studentUser.pesoKg) { mutableStateOf(studentUser.pesoKg) }
-            var height by remember(studentUser.estaturaCm) { mutableStateOf(studentUser.estaturaCm) }
-            var typed by remember { mutableStateOf(mapOf<Medida, String>()) }
-            var asking by remember { mutableStateOf(false) }
+            var weight by rememberSaveable(studentUser.pesoKg) { mutableStateOf(studentUser.pesoKg) }
+            var height by rememberSaveable(studentUser.estaturaCm) { mutableStateOf(studentUser.estaturaCm) }
+            var typed by rememberSaveable { mutableStateOf(mapOf<Medida, String>()) }
+            var asking by rememberSaveable { mutableStateOf(false) }
             val body = typed.filterValues { it.isNotBlank() }
             val valid = body.values.all { it.toIntOrNull() in BodyMeasures.RANGO }
             val basicsChanged = weight != studentUser.pesoKg || height != studentUser.estaturaCm
@@ -202,7 +200,7 @@ internal fun StudentProfileTab(
         Row.APARIENCIA -> AppearanceSheet(close)
 
         Row.CUENTA -> {
-            var dirty by remember { mutableStateOf(false) }
+            var dirty by rememberSaveable { mutableStateOf(false) }
             AccountSheet(studentUser, dirty, close, onSignOut) { closeSheet ->
                 MyDataCard(
                     user = studentUser,

@@ -47,12 +47,12 @@ fun MyDataCard(
     /** Avisa si hay correcciones sin guardar. */
     onDirty: (Boolean) -> Unit = {}
 ) {
-    var nombre by remember(user.nombre) { mutableStateOf(user.nombre) }
-    var telefono by remember(user.telefonoContacto) { mutableStateOf(user.telefonoContacto) }
-    var year by remember(user.anioNacimiento) { mutableStateOf(user.anioNacimiento?.toString().orEmpty()) }
-    var nombreError by remember { mutableStateOf<String?>(null) }
-    var yearError by remember { mutableStateOf<String?>(null) }
-    var attempts by remember { mutableIntStateOf(0) }
+    var nombre by rememberSaveable(user.nombre) { mutableStateOf(user.nombre) }
+    var telefono by rememberSaveable(user.telefonoContacto) { mutableStateOf(user.telefonoContacto) }
+    var year by rememberSaveable(user.anioNacimiento) { mutableStateOf(user.anioNacimiento?.toString().orEmpty()) }
+    var nombreError by rememberSaveable { mutableStateOf<String?>(null) }
+    var yearError by rememberSaveable { mutableStateOf<String?>(null) }
+    var attempts by rememberSaveable { mutableIntStateOf(0) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val hasMeasures = user.pesoKg != null || user.estaturaCm != null

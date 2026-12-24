@@ -163,46 +163,31 @@ internal fun PublishRequestSheet(
 ) {
     val reduceMotion = rememberReduceMotion()
     GrowScreen(onDismiss = onDismiss, enterMs = 420, exitMs = 300) { progress, close ->
-        val light = MiProfeSurface.luminance() > .5f
-        DialogBars(darkStatusIcons = light, darkNavigationIcons = light)
-        Column(
+        DialogBars(darkStatusIcons = true, darkNavigationIcons = MiProfeSurface.luminance() > .5f)
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = if (reduceMotion) progress() else (progress() * 3f).coerceAtMost(1f) }
                 .growFrom(origin, progress, reduceMotion)
-                .background(MiProfeSurface)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
         ) {
-            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = close) { Icon(Icons.Default.Close, contentDescription = "Cerrar", tint = MiProfeInk) }
-                Text(
-                    if (editing == null) "Tu aviso" else "Editar aviso",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiProfeInk
-                )
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             OpenRequestPublisher(
+                avatar = ownAvatar(studentUser),
                 defaultObjetivo = profile.objetivo,
                 defaultZona = studentUser.ubicacionBase.barrio,
-                // Con "No sé, sugiéreme" se propone lo que sirve para la meta.
-                defaultEspecialidad = profile.disciplinaDeseada.takeIf { key -> state.especialidadesCatalog.any { it.key == key } }
-                    ?: Suggestions.goalBranches[profile.objetivo]?.first().orEmpty(),
+                defaultEspecialidad = profile.disciplinaDeseada,
                 defaultHorario = profile.horariosDisponibles.joinToString(", ") { "${it.dia} ${it.franja}" },
                 defaultBudget = profile.presupuestoMaxCop,
                 defaultModality = profile.modalidadPreferida,
                 objetivos = state.objetivosCatalog,
                 especialidades = state.especialidadesCatalog,
+                coaches = state.coachProfiles.values,
+                onClose = close,
                 onPublish = { o, e, z, h, b, m, d ->
                     onPublish(o, e, z, h, b, m, d)
                     close()
                 },
                 editing = editing
             )
-            }
         }
     }
 }

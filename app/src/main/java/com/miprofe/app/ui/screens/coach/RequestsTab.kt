@@ -28,14 +28,12 @@ import com.miprofe.app.ui.theme.MiProfeTextMuted
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.requestsTab(
     matchingOpenRequests: List<OpenRequest>,
+    users: List<User>,
     goTo: (CoachTab) -> Unit,
     onApply: (OpenRequest) -> Unit
 ) {
     item {
-        SectionHeader(
-            title = "Solicitudes en tus zonas",
-            count = matchingOpenRequests.size
-        )
+        Text("Solicitudes en tus zonas", style = MaterialTheme.typography.headlineSmall, color = MiProfeInk)
     }
     if (matchingOpenRequests.isEmpty()) {
         item {
@@ -69,7 +67,7 @@ internal fun LazyListScope.requestsTab(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            UserInitialsAvatar(nombre = req.alumnoNombre, size = 40.dp)
+                            HeadCircle(publicAvatar(users.firstOrNull { it.id == req.alumnoId } ?: User(id = req.alumnoId)), 40.dp)
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = req.alumnoNombre,
@@ -107,7 +105,7 @@ internal fun LazyListScope.requestsTab(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        MetaTagPill(req.zona, icon = Icons.Default.LocationOn)
+                        if (req.zona.isNotBlank()) MetaTagPill(req.zona, icon = Icons.Default.LocationOn)
                         MetaTagPill(Schedule.show(req.horario), icon = Icons.Default.AccessTime)
                         MetaTagPill(req.modalidad.label)
                     }

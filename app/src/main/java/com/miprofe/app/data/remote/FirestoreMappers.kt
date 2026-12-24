@@ -196,7 +196,8 @@ object FirestoreMappers {
     // ---------- private/onboarding ----------
 
     fun setupToMap(rol: UserRole, step: Int, answers: SetupAnswers, finished: Boolean): Map<String, Any> {
-        val names = listOf("cuerpo", "entrenamiento", "horarios")
+        val names = if (rol == UserRole.COACH) listOf("cuerpo", "especialidades", "zona", "horarios", "tarifa", "vista")
+        else listOf("cuerpo", "entrenamiento", "horarios")
         val skipped = listOfNotNull(
             "foto".takeIf { answers.fotoPerfilUri.isBlank() },
             "peso".takeIf { answers.pesoKg == null },

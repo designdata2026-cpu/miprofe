@@ -190,7 +190,8 @@ class MainActivity : ComponentActivity() {
                                     onProgress = { step, answers -> viewModel.saveSetupProgress(step, answers) },
                                     onSaveAndContinue = { viewModel.saveProfileSetup(user.id, it) },
                                     onCancel = if (user.perfilCompletado) viewModel::closeBodyProfileEditor else null,
-                                    cancelLabel = if (viewModel.offeringAvatar) "Saltar" else "Cancelar"
+                                    cancelLabel = if (viewModel.offeringAvatar) "Saltar" else "Cancelar",
+                                    coaches = shown.coachProfiles.values.filter { it.userId != user.id }
                                 )
                             } else if (user.rol == UserRole.ALUMNO && suggesting) {
                                 SuggestionsScreen(

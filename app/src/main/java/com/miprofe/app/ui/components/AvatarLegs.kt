@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
-import com.miprofe.app.ui.theme.MiProfeLime
+import com.miprofe.app.ui.theme.GearLime
 
 // Alturas como fracción de la figura: cadera, rodilla y tobillo.
 private const val HipH = 0.505f
@@ -64,7 +64,7 @@ private fun DrawScope.drawLeg(p: AvatarPose, side: Float) = with(p) {
     )
     if (cloth) {
         drawPath(limb(leg.map { Joint(it.x, it.y, it.left * .62f, -it.left * .30f) }), pantsLight.copy(alpha = .7f))
-        if (jogger) line(curve(leg.map { Offset(it.x + side * (if (side < 0) it.left else it.right) * .86f, it.y) }), MiProfeLime, u(.009f))
+        if (jogger) line(curve(leg.map { Offset(it.x + side * (if (side < 0) it.left else it.right) * .86f, it.y) }), GearLime, u(.009f))
     } else {
         line(Path().apply {
             moveTo(kneeX - u(0.012f), thighY(1f) + u(0.012f))
@@ -87,7 +87,7 @@ private fun DrawScope.drawLeg(p: AvatarPose, side: Float) = with(p) {
         line(Path().apply {
             moveTo(shinX(0.76f) - u(calfF * 0.80f), shinY(0.765f))
             quadraticTo(shinX(0.76f), shinY(0.79f), shinX(0.76f) + u(calfF * 0.80f), shinY(0.765f))
-        }, MiProfeLime, u(0.0075f))
+        }, GearLime, u(0.0075f))
     }
 
     // Tenis en tres cuartos, punta hacia afuera.
@@ -144,7 +144,7 @@ private fun DrawScope.drawShorts(p: AvatarPose) = with(p) {
             line(Path().apply {
                 moveTo(centerX + side * width, y(HipH + 0.02f))
                 lineTo(legX(side) + side * u(legHalf * 0.93f), hem + u(0.02f))
-            }, MiProfeLime, u(0.012f))
+            }, GearLime, u(0.012f))
         }
     }
 }
@@ -187,6 +187,6 @@ private fun DrawScope.drawSkirt(p: AvatarPose) = with(p) {
             }, if (i < pleats / 2f) pantsLight.copy(alpha = .75f) else Color.Black.copy(alpha = .20f))
         }
         val middle = Offset(centerX, waist + (hem - waist) * .90f + u(.010f))
-        line(curve(listOf(point(-1f, .90f), middle, point(1f, .90f))), if (matching) Color.White else MiProfeLime, u(.008f))
+        line(curve(listOf(point(-1f, .90f), middle, point(1f, .90f))), if (matching) Color.White else GearLime, u(.008f))
     }
 }

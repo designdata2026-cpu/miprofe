@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.coach
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.miprofe.app.ui.components.ownAvatar
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -43,8 +44,8 @@ fun CoachPanelScreen(
 ) {
     val profile = state.coachProfiles[coachUser.id] ?: CoachProfile(userId = coachUser.id)
     val navController = rememberNavController()
-    var proposalTargetRequest by remember { mutableStateOf<OpenRequest?>(null) }
-    var proposalTargetStudent by remember { mutableStateOf<StudentSuggestion?>(null) }
+    var requestTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var studentTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     val inbox = viewModel.inbox
 
     val rejectingId = inbox.rejecting?.id
@@ -74,6 +75,9 @@ fun CoachPanelScreen(
         }
     }
 
+    val proposalTargetRequest = matchingOpenRequests.firstOrNull { it.id == requestTargetId }
+    val proposalTargetStudent = suggestedStudents.firstOrNull { it.user.id == studentTargetId }
+
     val nextSession = rememberNextSession(myProposals, coachUser.id)
 
     PanelScaffold(
@@ -87,9 +91,9 @@ fun CoachPanelScreen(
         bottomStrip = { RejectStrip(inbox, coachUser.id, navController.isOn(CoachTab.PROPUESTAS)) }
     ) { tab ->
         when (tab) {
-            CoachTab.RESUMEN -> summaryTab(state, nextSession, coachUser, profile, viewModel, suggestedStudents, matchingOpenRequests, activeStudentsCount, pendingProposalsCount, navController::openTab, { proposalTargetStudent = it })
+            CoachTab.RESUMEN -> summaryTab(state, nextSession, coachUser, profile, viewModel, suggestedStudents, matchingOpenRequests, activeStudentsCount, pendingProposalsCount, navController::openTab, { studentTargetId = it.user.id })
 
-            CoachTab.SOLICITUDES -> requestsTab(matchingOpenRequests, navController::openTab, { proposalTargetRequest = it })
+            CoachTab.SOLICITUDES -> requestsTab(matchingOpenRequests, state.users, navController::openTab, { requestTargetId = it.id })
 
             CoachTab.PROPUESTAS -> proposalList(
                 state, coachUser, inbox, myProposals,
@@ -117,7 +121,8 @@ fun CoachPanelScreen(
                                 ?: User(id = req.alumnoId, nombre = req.alumnoNombre)
                             PersonRow(
                                 student,
-                                "${GymCatalogs.objetivoLabel(req.objetivo)}, ${req.zona}, hasta ${formatCopShort(req.presupuestoCop)}"
+                                listOf(GymCatalogs.objetivoLabel(req.objetivo), req.zona, "hasta ${formatCopShort(req.presupuestoCop)}")
+                                    .filter { it.isNotBlank() }.joinToString()
                             ) {
                                 MiProfeSecondaryButton(
                                     text = "Ver",
@@ -148,7 +153,7 @@ fun CoachPanelScreen(
             defaultRate = MatchingEngine.effectiveRateCop(profile, req.modalidad),
             defaultSchedule = req.horario,
             defaultDiscount = if (profile.descuentoActivo.habilitado) profile.descuentoActivo.condiciones else "",
-            onDismiss = { proposalTargetRequest = null },
+            onDismiss = { requestTargetId = null },
             onConfirm = { msg, rate, discount, schedule ->
                 viewModel.sendProposal(
                     req.alumnoId,
@@ -160,7 +165,7 @@ fun CoachPanelScreen(
                     discount,
                     schedule
                 )
-                proposalTargetRequest = null
+                requestTargetId = null
             }
         )
     }
@@ -175,7 +180,7 @@ fun CoachPanelScreen(
             defaultRate = MatchingEngine.effectiveRateCop(profile, suggestion.profile.modalidadPreferida ?: profile.modalidades.first()),
             defaultSchedule = suggestion.profile.horariosDisponibles.firstOrNull()?.let { "${it.dia} ${it.franja}" }.orEmpty(),
             defaultDiscount = if (profile.descuentoActivo.habilitado) profile.descuentoActivo.condiciones else "",
-            onDismiss = { proposalTargetStudent = null },
+            onDismiss = { studentTargetId = null },
             onConfirm = { msg, rate, discount, schedule ->
                 viewModel.sendProposal(
                     suggestion.user.id,
@@ -187,7 +192,7 @@ fun CoachPanelScreen(
                     discount,
                     schedule
                 )
-                proposalTargetStudent = null
+                studentTargetId = null
             }
         )
     }

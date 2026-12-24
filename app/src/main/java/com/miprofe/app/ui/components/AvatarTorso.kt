@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import com.miprofe.app.ui.theme.MiProfeLime
+import com.miprofe.app.ui.theme.GearLime
 
 // Alturas como fracción de la figura: hombro, pecho, cintura y cadera.
 private const val ShoulderH = 0.795f
@@ -134,13 +134,13 @@ internal fun DrawScope.drawAvatarTorso(p: AvatarPose) = with(p) {
             drawRect(color, Offset(centerX - u(.25f), y(f)), Size(u(.5f), u(height)))
         if (design == "franja" && top != "chaqueta") {
             band(ChestH - .052f, .034f, Color.White.copy(alpha = .9f))
-            band(ChestH - .092f, .012f, MiProfeLime)
+            band(ChestH - .092f, .012f, GearLime)
         }
         if (design == "costados") {
             for (k in listOf(-1f, 1f)) drawPath(curve(listOf(
                 at(k * shoulderF * .80f, ChestH + .02f), at(k * waistF * .66f, WaistH), at(k * hipF * .74f, HipH - .02f),
                 at(k * hipF * 1.6f, HipH - .03f), at(k * shoulderF * 1.4f, ChestH)
-            ), closed = true), MiProfeLime.copy(alpha = .95f))
+            ), closed = true), GearLime.copy(alpha = .95f))
         }
         if (top == "sudadera") {
             drawPath(curve(listOf(
@@ -207,7 +207,7 @@ internal fun DrawScope.drawAvatarTorso(p: AvatarPose) = with(p) {
         style = Stroke(u(.010f), cap = StrokeCap.Butt, join = StrokeJoin.Miter)
     )
     arrow(-k * .3f, Color.White)
-    arrow(k * .75f, MiProfeLime)
+    arrow(k * .75f, GearLime)
 
     if (wears("toalla")) drawTowel(p)
 }
@@ -225,7 +225,7 @@ private fun DrawScope.drawTowel(p: AvatarPose) = with(p) {
         line(Path().apply {
             moveTo(at(1.02f, stripe - .002f).x, at(1.02f, stripe - .002f).y)
             lineTo(at(2.18f, stripe).x, at(2.18f, stripe).y)
-        }, MiProfeLime, u(.010f), StrokeCap.Butt)
+        }, GearLime, u(.010f), StrokeCap.Butt)
         line(curve(listOf(at(1.75f, ShoulderH + .004f), at(1.95f, ChestH), at(1.8f, ChestH + .05f))), TowelFold, u(.005f))
     }
 }

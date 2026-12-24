@@ -3,7 +3,7 @@ package com.miprofe.app.ui.screens.student
 import com.miprofe.app.ui.components.ownAvatar
 import com.miprofe.app.domain.matching.Schedule
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.listSaver
+import com.miprofe.app.ui.components.BlocksSaver
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -136,7 +136,7 @@ internal fun LazyListScope.boardTab(
                 BoardHeading("Avisos cerrados")
                 closed.forEach {
                     Text(
-                        "${GymCatalogs.objetivoLabel(it.objetivo)} · ${it.zona}",
+                        listOf(GymCatalogs.objetivoLabel(it.objetivo), it.zona).filter { z -> z.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MiProfeTextMuted,
                         modifier = Modifier.padding(vertical = 4.dp)
@@ -203,122 +203,6 @@ private fun NoticeCard(req: OpenRequest, own: Boolean, onEdit: () -> Unit, onClo
                         Text("Cerrar aviso", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
                 }
-            }
-        }
-    }
-}
-
-
-private val BlocksSaver = listSaver<List<ScheduleBlock>, String>(
-    save = { blocks -> blocks.map { "${it.days.joinToString(",")}|${it.start}|${it.minutes}" } },
-    restore = { saved ->
-        saved.map { line ->
-            val (days, start, minutes) = line.split("|")
-            ScheduleBlock(days.split(",").filter { it.isNotEmpty() }.toSet(), start.toInt(), minutes.toInt())
-        }
-    }
-)
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun OpenRequestPublisher(
-    defaultObjetivo: String,
-    defaultZona: String,
-    defaultEspecialidad: String,
-    defaultHorario: String,
-    defaultBudget: Int?,
-    defaultModality: TrainingModality?,
-    objetivos: List<CatalogItem>,
-    especialidades: List<CatalogItem>,
-    onPublish: (String, String, String, String, Int, TrainingModality, String) -> Unit,
-    editing: OpenRequest? = null
-) {
-    var objetivo by rememberSaveable { mutableStateOf(editing?.objetivo ?: defaultObjetivo) }
-    var especialidad by rememberSaveable { mutableStateOf(
-        especialidades.firstOrNull { it.key == (editing?.especialidad ?: defaultEspecialidad) }?.key ?: especialidades.firstOrNull()?.key.orEmpty()
-    ) }
-    var zona by rememberSaveable { mutableStateOf(editing?.zona ?: defaultZona) }
-    // Al editar, las horas van como estaban; en un aviso nuevo cada franja arranca en una hora.
-    val before = editing?.horario.orEmpty()
-    val initialBlocks = remember { if (editing == null) newScheduleBlocks(defaultHorario) else scheduleBlocks(before) }
-    var blocks by rememberSaveable(stateSaver = BlocksSaver) { mutableStateOf(initialBlocks) }
-    // Sin tocar las horas, un aviso viejo conserva su texto tal cual.
-    val kept = before.isNotBlank() && blocks == initialBlocks
-    var presupuestoText by rememberSaveable { mutableStateOf((editing?.presupuestoCop ?: defaultBudget)?.toString().orEmpty()) }
-    var modalidad by rememberSaveable { mutableStateOf(editing?.modalidad ?: defaultModality ?: TrainingModality.PRESENCIAL) }
-    var descripcion by rememberSaveable { mutableStateOf(editing?.descripcion.orEmpty()) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            "Tu teléfono y correo permanecen ocultos hasta que aceptes una oferta",
-            style = MaterialTheme.typography.bodySmall,
-            color = MiProfeTextMuted
-        )
-
-        ChoiceGroup("¿Qué quieres lograr?", objetivos, { it.label }, { objetivo == it.key }) { objetivo = it.key }
-        ChoiceGroup("Especialidad", especialidades, { it.label }, { especialidad == it.key }) { especialidad = it.key }
-        ChoiceGroup("Zona", GymCatalogs.zonasValleAburra, { it.nombre }, { zona == it.nombre }) { zona = it.nombre }
-        ChoiceGroup("Modalidad", TrainingModality.entries, { it.label }, { modalidad == it }) { modalidad = it }
-
-        Text("¿Cuándo puedes?", style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
-        if (before.isNotBlank() && Schedule.parse(before) == null) {
-            Text(
-                "Tenías: «$before». Se conserva si no cambias las horas.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MiProfeTextMuted
-            )
-        }
-        ScheduleEditor(blocks = blocks, onChange = { blocks = it })
-        Text("Hasta cuánto por sesión", style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
-        PriceStepper(
-            value = presupuestoText,
-            onChange = { presupuestoText = it },
-            error = null,
-            attempt = 0,
-            label = "COP"
-        )
-        OutlinedTextField(
-            value = descripcion,
-            onValueChange = { descripcion = it },
-            label = { Text("Cuéntanos tu meta") },
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 2
-        )
-
-        MiProfePrimaryButton(
-            text = if (editing == null) "Publicar aviso" else "Guardar cambios",
-            enabled = objetivo.isNotBlank() && (kept || blocks.complete()) && (presupuestoText.toIntOrNull() ?: 0) > 0,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                onPublish(
-                    objetivo,
-                    especialidad,
-                    zona,
-                    if (kept) before else blocks.write(),
-                    presupuestoText.toIntOrNull() ?: 0,
-                    modalidad,
-                    descripcion.ifBlank { "Busco coach de gimnasio" + if (zona.isBlank()) "" else " en $zona" }
-                )
-            }
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun <T> ChoiceGroup(
-    title: String,
-    options: List<T>,
-    label: (T) -> String,
-    selected: (T) -> Boolean,
-    onSelect: (T) -> Unit
-) {
-    Column {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            options.forEach { option ->
-                FilterChip(selected = selected(option), onClick = { onSelect(option) }, label = { Text(label(option)) })
             }
         }
     }

@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import com.miprofe.app.ui.theme.MiProfeLime
+import com.miprofe.app.ui.theme.GearLime
 
 private val BandShade = Color(0xFF6FB400)
 private val Frame = Color(0xFF17181C)
@@ -65,7 +65,7 @@ internal fun DrawScope.drawAvatarBackHair(p: AvatarPose) = with(p) {
             val k = if (covered) .55f else 0f
             drawPath(lock(.30f, -1.14f + k, .72f, -1.62f + k, 1.22f, -1.46f + k, 1.52f, -.84f + k, 1.50f, -.10f, 1.34f, .52f, 1.42f, 1.06f, 1.08f, .66f, 1.02f, 0f, 1.0f, -.50f + k * .4f, .78f, -.86f + k), hairColor)
             wisp(p, hairShade.copy(alpha = .65f), .07f, .74f, -1.36f + k, 1.18f, -1.14f + k, 1.32f, -.42f, 1.20f, .44f)
-            wisp(p, MiProfeLime, .13f, .50f, -1.34f + k, .80f, -1.02f + k)
+            wisp(p, GearLime, .13f, .50f, -1.34f + k, .80f, -1.02f + k)
         }
         "trenzas" -> floatArrayOf(-.98f, -.80f, -.60f, .60f, .80f, .98f).forEachIndexed { i, x ->
             wisp(p, if (i % 2 == 1) hairColor else blend(hairColor, Color.Black, .22f), .19f,
@@ -138,7 +138,7 @@ private fun DrawScope.drawHairstyle(p: AvatarPose) = with(p) {
             for (k in listOf(-1f, 1f)) {
                 wisp(p, hairColor, .19f, k * .86f, -.30f, k * .97f, .16f, k * .95f, .60f, k * .99f, .92f)
                 wisp(p, blend(hairColor, Color.Black, .2f), .15f, k * .80f, -.42f, k * .83f, .10f, k * .80f, .46f, k * .84f, .74f)
-                wisp(p, MiProfeLime, .17f, k * .975f, .74f, k * .985f, .84f)
+                wisp(p, GearLime, .17f, k * .975f, .74f, k * .985f, .84f)
                 for (i in 0..3) wisp(p, shine.copy(alpha = .6f), .03f, k * .97f - .07f, .02f + i * .18f, k * .97f + .07f, .08f + i * .18f)
             }
         }
@@ -216,7 +216,7 @@ private fun DrawScope.drawSideBraid(p: AvatarPose) = with(p) {
             oval(at, r * (.24f - i * .016f), r * (.185f - i * .010f), if (odd) blend(hairColor, hairShade, .35f) else hairColor)
         }
     }
-    wisp(p, MiProfeLime, .12f, .75f, 1.99f, .87f, 2.02f)
+    wisp(p, GearLime, .12f, .75f, 1.99f, .87f, 2.02f)
     drawPath(lock(.74f, 2.04f, .88f, 2.06f, .86f, 2.30f, .74f, 2.40f, .68f, 2.22f), hairColor)
 }
 
@@ -235,7 +235,7 @@ internal fun DrawScope.drawAvatarTopHair(p: AvatarPose) = with(p) {
     if (wears("audifonos")) drawHeadphones(p)
     // La figura atlética lleva la banda, salvo bajo una gorra.
     if ((isAthletic || wears("cinta")) && !covered) {
-        line(strand(-.80f, -.38f, -.42f, -.485f, 0f, -.515f, .42f, -.485f, .80f, -.38f), MiProfeLime, r * .165f, StrokeCap.Butt)
+        line(strand(-.80f, -.38f, -.42f, -.485f, 0f, -.515f, .42f, -.485f, .80f, -.38f), GearLime, r * .165f, StrokeCap.Butt)
         line(strand(.40f, -.487f, .62f, -.445f, .80f, -.38f), BandShade.copy(alpha = .7f), r * .165f, StrokeCap.Butt)
     }
 }
@@ -268,8 +268,8 @@ private fun DrawScope.drawCap(p: AvatarPose) = with(p) {
     drawPath(lock(-.95f, -.36f, -1.0f, -.74f, -.74f, -1.22f, -.28f, -1.44f, .28f, -1.44f, .74f, -1.22f, 1.0f, -.74f, .95f, -.36f, .48f, -.53f, 0f, -.58f, -.48f, -.53f), shirt)
     drawPath(lock(.30f, -1.42f, .74f, -1.22f, 1.0f, -.74f, .95f, -.36f, .62f, -.48f, .66f, -.9f), shirtDark.copy(alpha = .6f))
     drawPath(lock(-.80f, -.47f, -.40f, -.60f, 0f, -.64f, .40f, -.60f, .80f, -.47f, .98f, -.24f, .52f, -.33f, 0f, -.37f, -.52f, -.33f, -.98f, -.24f), shirtDark)
-    line(strand(-.72f, -.47f, 0f, -.60f, .72f, -.47f), MiProfeLime, r * .05f)
-    for ((shift, color) in listOf(0f to Color.White, .17f to MiProfeLime)) {
+    line(strand(-.72f, -.47f, 0f, -.60f, .72f, -.47f), GearLime, r * .05f)
+    for ((shift, color) in listOf(0f to Color.White, .17f to GearLime)) {
         val start = head(shift - .14f, -1.12f)
         val arrow = Path().apply {
             moveTo(start.x, start.y)
@@ -286,7 +286,7 @@ private fun DrawScope.drawBackwardsCap(p: AvatarPose) = with(p) {
     drawPath(lock(.30f, -1.42f, .74f, -1.22f, 1.0f, -.74f, .95f, -.30f, .62f, -.42f, .66f, -.9f), shirtDark.copy(alpha = .6f))
     drawPath(lock(-.34f, -.53f, -.26f, -.80f, 0f, -.90f, .26f, -.80f, .34f, -.53f, 0f, -.56f), if (pelo == "calvo") skinBase else hairColor)
     wisp(p, shirtDark, .10f, -.92f, -.33f, -.46f, -.49f, 0f, -.54f, .46f, -.49f, .92f, -.33f)
-    wisp(p, MiProfeLime, .10f, -.30f, -.525f, 0f, -.545f, .30f, -.525f)
+    wisp(p, GearLime, .10f, -.30f, -.525f, 0f, -.545f, .30f, -.525f)
 }
 
 private fun DrawScope.drawBeanie(p: AvatarPose) = with(p) {
@@ -297,7 +297,7 @@ private fun DrawScope.drawBeanie(p: AvatarPose) = with(p) {
         val lift = (1f - x * x) * .10f
         wisp(p, shirt.copy(alpha = .7f), .04f, x, -.50f - lift, x, -.76f - lift)
     }
-    wisp(p, MiProfeLime, .045f, -.97f, -.40f, -.5f, -.54f, 0f, -.58f, .5f, -.54f, .97f, -.40f)
+    wisp(p, GearLime, .045f, -.97f, -.40f, -.5f, -.54f, 0f, -.58f, .5f, -.54f, .97f, -.40f)
 }
 
 private fun DrawScope.drawHeadphones(p: AvatarPose) = with(p) {
@@ -305,6 +305,6 @@ private fun DrawScope.drawHeadphones(p: AvatarPose) = with(p) {
     line(strand(-.96f, -.02f, -1.02f, -.62f, -.66f, -1.22f, 0f, -1.44f, .66f, -1.22f, 1.02f, -.62f, .96f, -.02f), GearDark, r * .13f)
     for (side in listOf(-1f, 1f)) {
         oval(head(side * .96f, .06f), r * .17f, r * .27f, GearDark)
-        oval(head(side * 1.0f, .06f), r * .07f, r * .15f, MiProfeLime)
+        oval(head(side * 1.0f, .06f), r * .07f, r * .15f, GearLime)
     }
 }

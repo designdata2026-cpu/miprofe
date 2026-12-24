@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.components
 
+import com.miprofe.app.ui.theme.GearLime
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -69,7 +70,7 @@ internal val PantsColors = listOf(
 internal val ShoeColors = listOf(
     ShoeTone("negro", "Negro", Color(0xFF34363D)),
     ShoeTone("blanco", "Blanco", Color(0xFFE9EAEE)),
-    ShoeTone("lima", "Lima", Color(0xFF8CE000)),
+    ShoeTone("lima", "Lima", GearLime),
     ShoeTone("rojo", "Rojo", Color(0xFFC8323D)),
     ShoeTone("azul", "Azul", Color(0xFF1F5FD0))
 )
