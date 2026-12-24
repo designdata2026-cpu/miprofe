@@ -121,6 +121,7 @@ class CoachViewModel(private val repository: MiProfeRepository) : ViewModel() {
 class AdminViewModel(repository: MiProfeRepository) : ViewModel() {
     val verifyCoach = repository::verifyCoach
     val toggleUserActive = repository::toggleUserActive
-    val resolveReport = repository::resolveReport
+    val setReportState = repository::setReportState
+    val setPaused = repository::setPaused
     val addCatalogSpecialty = repository::addCatalogSpecialty
 }

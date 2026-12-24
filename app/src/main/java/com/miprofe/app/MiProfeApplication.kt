@@ -29,6 +29,7 @@ class MiProfeApplication : Application() {
             StudentQuestions.selfCheck()
             Bmi.selfCheck()
             com.miprofe.app.domain.catalog.Reports.selfCheck()
+            com.miprofe.app.domain.catalog.AdminBoard.selfCheck()
             Suggestions.selfCheck()
             Pills.selfCheck()
             ScheduleFit.selfCheck()

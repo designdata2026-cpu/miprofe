@@ -66,7 +66,7 @@ fun SuggestionsScreen(
     var publishing by rememberSaveable { mutableStateOf(false) }
     val touch = remember { TouchOrigin() }
     val suggested = remember(state.users, state.coachProfiles, studentUser, profile, state.health) {
-        val coaches = state.users.mapNotNull { user -> state.coachProfiles[user.id]?.let { user to it } }
+        val coaches = state.users.filterNot { it.pausado }.mapNotNull { user -> state.coachProfiles[user.id]?.let { user to it } }
         Suggestions.suggest(coaches, studentUser, profile, state.health)
     }
     BackHandler { onExplore() }
@@ -122,7 +122,7 @@ fun SuggestionsScreen(
 @Composable
 private fun LoadingPills(state: MiProfeUiState, studentUser: User) {
     val published = state.users.count {
-        it.rol == UserRole.COACH && it.activo && it.perfilCompletado && it.estadoVerificacion == VerificationStatus.VERIFICADO
+        it.rol == UserRole.COACH && it.activo && !it.pausado && it.perfilCompletado && it.estadoVerificacion == VerificationStatus.VERIFICADO
     }
     val process = Pills.process(studentUser.ubicacionBase.barrio, state.coachProfiles.values, published)
     val pills = listOf(process) + state.pills.ifEmpty { Pills.fallback }

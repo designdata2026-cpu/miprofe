@@ -64,7 +64,7 @@ fun StudentPanelScreen(
     val inbox = viewModel.inbox
 
     val coachPairs = remember(state.users, state.coachProfiles) {
-        state.users.filter { it.rol == UserRole.COACH }.mapNotNull { u ->
+        state.users.filter { it.rol == UserRole.COACH && !it.pausado }.mapNotNull { u ->
             state.coachProfiles[u.id]?.let { u to it }
         }
     }

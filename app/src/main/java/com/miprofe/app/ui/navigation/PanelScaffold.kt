@@ -96,6 +96,7 @@ object PanelIcons {
     val Resumen = stroke("M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z")
     val Metricas = stroke("M5 20V11M12 20V4M19 20v-6")
     val Verificar = stroke("M12 3l7.5 3v5.5c0 4.6-3 8-7.5 9.5-4.5-1.5-7.5-4.9-7.5-9.5V6zM8.5 12l2.5 2.5 4.5-5")
+    val Reportes = stroke("M6 21V4M6 5c4-2.5 7 2 12-.5v9c-5 2.5-8-2-12 .5")
     val Catalogos = stroke("M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01")
 
     internal fun stroke(path: String): ImageVector =

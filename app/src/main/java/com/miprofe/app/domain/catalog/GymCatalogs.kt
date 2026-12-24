@@ -392,15 +392,23 @@ object SeedData {
         )
     )
 
+    private fun daysAgo(days: Int) = System.currentTimeMillis() / 1000L - days * 86_400L
+
+    private fun coachReport(id: String, coach: String, motivo: String, by: String, zone: String, days: Int, detail: String = "") =
+        AdminReport(id = id, tipo = "coach", motivo = motivo, detalle = detail, reportadoPorId = by, zonaId = zone, coachId = coach, creadoEn = daysAgo(days))
+
+    private fun appReport(id: String, motivo: String, screen: String, by: String, days: Int, detail: String = "", estado: String = "abierto") =
+        AdminReport(id = id, motivo = motivo, detalle = detail, reportadoPorId = by, pantalla = screen, version = "1.0.0-beta", estado = estado, creadoEn = daysAgo(days))
+
     val reports: List<AdminReport> = listOf(
-        AdminReport(
-            id = "rep_001",
-            tipo = "coach",
-            motivo = "perfil_falso",
-            detalle = "Verificación de certificado SENA pendiente de revisión documental.",
-            reportadoPorId = "seed_s02",
-            coachId = "seed_c04",
-            estado = "abierto"
-        )
+        coachReport("rep_001", "seed_c04", "perfil_falso", "seed_s02", "med-el-poblado", 6, "Verificación de certificado SENA pendiente de revisión documental."),
+        coachReport("rep_002", "seed_c02", "no_llego", "seed_s01", "med-laureles-estadio", 10),
+        coachReport("rep_003", "seed_c02", "cobro_distinto", "seed_s02", "med-belen", 5),
+        coachReport("rep_004", "seed_c02", "no_llego", "seed_s03", "med-laureles-estadio", 1, "Esperé media hora en el gimnasio."),
+        appReport("rep_101", "se_cerro", "Explorar", "seed_s01", 4),
+        appReport("rep_102", "se_cerro", "Explorar", "seed_s02", 1, "Toqué Usar mi ubicación y la app se salió."),
+        appReport("rep_103", "no_carga", "Perfil", "seed_s03", 3, "La foto del perfil no carga.", "en_arreglo"),
+        appReport("rep_104", "otra", "", "seed_s01", 2, "El teclado tapa el mensaje de la propuesta."),
+        appReport("rep_105", "no_carga", "Bandeja", "seed_s02", 8, estado = "resuelto").copy(resueltoEn = daysAgo(7))
     )
 }

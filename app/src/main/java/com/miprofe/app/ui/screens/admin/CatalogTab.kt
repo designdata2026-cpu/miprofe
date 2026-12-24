@@ -1,10 +1,7 @@
 package com.miprofe.app.ui.screens.admin
 
-import com.miprofe.app.domain.catalog.Reports
-import com.miprofe.app.domain.model.AvatarStyle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -20,15 +17,12 @@ import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeErrorFg
 import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeMono
-import com.miprofe.app.ui.theme.MiProfeSuccessBg
-import com.miprofe.app.ui.theme.MiProfeSuccessFg
 import com.miprofe.app.ui.theme.MiProfeTextMuted
-import com.miprofe.app.ui.theme.MiProfeWarnBg
-import com.miprofe.app.ui.theme.MiProfeWarnFg
 
 internal fun LazyListScope.catalogTab(
     state: MiProfeUiState,
-    viewModel: AdminViewModel, adminAvatar: AvatarStyle?) {
+    viewModel: AdminViewModel
+) {
     item {
         var newKey by remember { mutableStateOf("") }
         var newLabel by remember { mutableStateOf("") }
@@ -95,51 +89,6 @@ internal fun LazyListScope.catalogTab(
                     newLabel = ""
                 }
             )
-        }
-    }
-
-    item {
-        SectionHeader(
-            title = "Reportes y auditoría",
-            count = state.reports.size
-        )
-    }
-    if (state.reports.isEmpty()) {
-        item {
-            CharacterEmptyState(
-                avatar = adminAvatar,
-                stance = Stance.FESTEJA,
-                speech = "Todo en orden, no hay nada por revisar"
-            )
-        }
-    } else {
-        items(state.reports, key = { it.id }) { rep ->
-            val reported = state.users.firstOrNull { it.id == rep.coachId }?.nombre ?: "una cuenta eliminada"
-            SectionCard(
-                title = if (rep.tipo == "coach") "Reporte sobre $reported" else "Problema en la app",
-                headerTrailing = {
-                    MetaTagPill(
-                        text = rep.estado.replace('_', ' ').replaceFirstChar { it.uppercase() },
-                        containerColor = if (rep.estado == "abierto") MiProfeWarnBg else MiProfeSuccessBg,
-                        contentColor = if (rep.estado == "abierto") MiProfeWarnFg else MiProfeSuccessFg
-                    )
-                }
-            ) {
-                Text(
-                    listOf(Reports.label(rep.motivo), rep.pantalla, rep.version).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MiProfeInk
-                )
-                if (rep.detalle.isNotBlank()) Text(rep.detalle, style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
-                if (rep.estado != "resuelto") {
-                    MiProfePrimaryButton(
-                        text = "Marcar resuelto",
-                        height = 42.dp,
-                        onClick = { viewModel.resolveReport(rep.id) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
         }
     }
 }

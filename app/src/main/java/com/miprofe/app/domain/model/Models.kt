@@ -397,7 +397,8 @@ data class AdminReport(
     val propuestaId: String = "",
     /** Solo en los problemas de la app. */
     val pantalla: String = "",
-    val version: String = ""
+    val version: String = "",
+    val resueltoEn: Long? = null
 )
 
 data class CoachSearchResult(

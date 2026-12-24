@@ -882,21 +882,40 @@ class MiProfeRepository(
         }
     }
 
-    fun resolveReport(reportId: String) {
+    fun setReportState(ids: List<String>, estado: String) {
+        if (!requireAdmin()) return
+        val done = estado == "resuelto"
+        _uiState.update { state ->
+            state.copy(
+                reports = state.reports.map {
+                    if (it.id !in ids) it
+                    else it.copy(estado = estado, resueltoEn = if (done) System.currentTimeMillis() / 1000L else it.resueltoEn)
+                },
+                statusMessage = if (done) "Marcado como resuelto" else "Marcado en arreglo"
+            )
+        }
+        val changes = buildMap<String, Any> {
+            put("estado", estado)
+            if (done) put("resuelto_en", FieldValue.serverTimestamp())
+        }
+        scope.launch {
+            write("No se pudo actualizar el reporte") { db, batch ->
+                ids.forEach { batch.update(db.collection(Collections.REPORTS).document(it), changes) }
+            }
+        }
+    }
+
+    /** Un coach en pausa deja de salir para los alumnos; su cuenta y sus sesiones siguen. */
+    fun setPaused(userId: String, paused: Boolean) {
         if (!requireAdmin()) return
         _uiState.update { state ->
             state.copy(
-                reports = state.reports.map { if (it.id == reportId) it.copy(estado = "resuelto") else it },
-                statusMessage = "Reporte marcado como resuelto"
+                users = state.users.map { if (it.id == userId) it.copy(pausado = paused) else it },
+                statusMessage = if (paused) "Coach en pausa" else "Coach reactivado"
             )
         }
         scope.launch {
-            write("No se pudo resolver el reporte") { db, batch ->
-                batch.update(
-                    db.collection(Collections.REPORTS).document(reportId),
-                    mapOf("estado" to "resuelto", "resuelto_en" to FieldValue.serverTimestamp())
-                )
-            }
+            write("No se pudo cambiar la pausa") { db, batch -> batch.update(db.userDoc(userId), "pausado", paused) }
         }
     }
 

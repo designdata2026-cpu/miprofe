@@ -540,7 +540,8 @@ object FirestoreMappers {
             coachId = doc.getString("coach_id").orEmpty(),
             propuestaId = doc.getString("propuesta_id").orEmpty(),
             pantalla = doc.getString("pantalla").orEmpty(),
-            version = doc.getString("version").orEmpty()
+            version = doc.getString("version").orEmpty(),
+            resueltoEn = doc.getTimestamp("resuelto_en")?.seconds
         )
     }
 

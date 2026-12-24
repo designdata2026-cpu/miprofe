@@ -49,7 +49,7 @@ internal fun LazyListScope.verificationTab(
             )
         }
     } else {
-        items(coaches, key = { it.id }) { coach ->
+        items(coaches.sortedBy { it.estadoVerificacion != VerificationStatus.PENDIENTE }, key = { it.id }) { coach ->
             val cp = state.coachProfiles[coach.id]
             SectionCard(
                 title = coach.nombre,
