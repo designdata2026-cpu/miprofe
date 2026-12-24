@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.components
 
+import com.miprofe.app.domain.model.UserRole
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,10 +30,13 @@ fun AccountSheet(
     dirty: Boolean,
     onDismiss: () -> Unit,
     onSignOut: () -> Unit,
+    onReport: () -> Unit,
     content: @Composable (close: (then: () -> Unit) -> Unit) -> Unit
 ) {
     EditSheet("Cuenta y sesión", dirty = dirty, onDismiss = onDismiss) { close ->
         content(close)
+        val about = if (user.rol == UserRole.ALUMNO) "Un error de la app o un entrenador" else "Un error de la app"
+        ProfileRows(listOf(Triple("Reportar un problema", about) { close { onDismiss(); onReport() } }))
         MiProfeSecondaryButton(
             text = "Cerrar sesión",
             height = 48.dp,

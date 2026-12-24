@@ -1,5 +1,6 @@
 package com.miprofe.app.data.repository
 
+import android.os.Build
 import com.miprofe.app.domain.matching.MatchingEngine
 import java.time.LocalDate
 import com.google.firebase.FirebaseNetworkException
@@ -53,6 +54,8 @@ data class MiProfeUiState(
     val openRequests: List<OpenRequest> = if (BuildConfig.DEBUG) SeedData.openRequests else emptyList(),
     val proposals: List<ConnectionProposal> = if (BuildConfig.DEBUG) SeedData.connectionProposals else emptyList(),
     val reports: List<AdminReport> = if (BuildConfig.DEBUG) SeedData.reports else emptyList(),
+    /** Reportes resueltos que ya se avisaron; null mientras no se lea private/avisos. */
+    val reportesVistos: Set<String>? = null,
     val objetivosCatalog: List<CatalogItem> = GymCatalogs.objetivosGimnasio,
     val especialidadesCatalog: List<CatalogItem> = GymCatalogs.especialidadesGimnasio,
     val isLoading: Boolean = false,
@@ -211,6 +214,7 @@ class MiProfeRepository(
                 sessionRestoring = false,
                 ageStatus = AgeStatus.OK,
                 setupLoaded = true,
+                reportesVistos = it.reportesVistos.orEmpty(),
                 statusMessage = null
             )
         }
@@ -886,6 +890,55 @@ class MiProfeRepository(
                 statusMessage = "Reporte marcado como resuelto"
             )
         }
+        scope.launch {
+            write("No se pudo resolver el reporte") { db, batch ->
+                batch.update(
+                    db.collection(Collections.REPORTS).document(reportId),
+                    mapOf("estado" to "resuelto", "resuelto_en" to FieldValue.serverTimestamp())
+                )
+            }
+        }
+    }
+
+    fun newReportId(): String = newDocId(Collections.REPORTS)
+
+    /** Con transacción: sin red falla en vez de quedar en cola. */
+    suspend fun sendReport(report: AdminReport): Boolean = scope.async { send(report) }.await()
+
+    private suspend fun send(report: AdminReport): Boolean {
+        val me = _uiState.value.currentUser ?: return false
+        if (_uiState.value.reports.any { it.id == report.id }) return true
+        val full = report.copy(
+            reportadoPorId = me.id,
+            zonaId = GymCatalogs.zoneIdOf(me.ubicacionBase.barrio).orEmpty(),
+            version = "Android ${Build.VERSION.RELEASE} · app ${BuildConfig.VERSION_NAME}"
+        )
+        val db = activeFirestore()
+        if (db != null) {
+            val result = runCatching {
+                db.runTransaction<Unit> { tx ->
+                    tx.set(db.collection(Collections.REPORTS).document(full.id), FirestoreMappers.reportToMap(full))
+                    Unit
+                }.await()
+            }
+            if (result.isFailure) return false
+        }
+        _uiState.update { state -> state.copy(reports = listOf(full) + state.reports.filterNot { it.id == full.id }) }
+        return true
+    }
+
+    fun markReportsSeen(ids: List<String>) {
+        val me = _uiState.value.currentUser ?: return
+        _uiState.update { it.copy(reportesVistos = it.reportesVistos.orEmpty() + ids) }
+        scope.launch {
+            write("No se pudo guardar el aviso") { db, batch ->
+                batch.set(
+                    db.privateDoc(me.id, Private.NOTICES),
+                    mapOf("reportes_vistos" to FieldValue.arrayUnion(*ids.toTypedArray())),
+                    SetOptions.merge()
+                )
+            }
+        }
     }
 
     fun addCatalogSpecialty(key: String, label: String) {
@@ -971,7 +1024,11 @@ class MiProfeRepository(
         launch {
             observe(uid, db.privateDoc(uid, Private.NOTICES).snapshotFlow()) {
                 cache.underage = it.getBoolean("menor_de_edad") == true
-                if (it.exists() || !it.metadata.isFromCache) cache.noticesKnown = true
+                if (it.exists() || !it.metadata.isFromCache) {
+                    cache.noticesKnown = true
+                    val seen = (it.get("reportes_vistos") as? List<*>).orEmpty().filterIsInstance<String>().toSet()
+                    _uiState.update { state -> state.copy(reportesVistos = state.reportesVistos.orEmpty() + seen) }
+                }
                 publishUsers(uid)
             }
         }
@@ -1101,6 +1158,15 @@ class MiProfeRepository(
             val isAdminClaim = runCatching {
                 auth?.currentUser?.getIdToken(false)?.await()?.claims?.get("admin") == true
             }.getOrDefault(false)
+            val reports = db.collection(Collections.REPORTS)
+            val ownReports = if (isAdminClaim) reports else reports.whereEqualTo("reportado_por", uid)
+            launch {
+                // Sin las reglas nuevas desplegadas no se lee: no es "Sin conexión".
+                observe(uid, ownReports.snapshotFlow().catch { }) { snap ->
+                    val remote = snap.documents.mapNotNull { FirestoreMappers.reportFrom(it) }.sortedByDescending { it.creadoEn }
+                    _uiState.update { it.copy(reports = keepSeedIfEmpty(remote, it.reports)) }
+                }
+            }
             val proposals = db.collection(Collections.PROPOSALS)
             // El segundo valor: el servidor ya contestó, así que una lista vacía es de verdad.
             val docsFlow: Flow<Pair<List<DocumentSnapshot>, Boolean>> = if (isAdminClaim) {
@@ -1402,7 +1468,7 @@ class MiProfeRepository(
                 db.collection(Collections.OPEN_REQUESTS).whereEqualTo("alumno_id", me.id).get().await().documents
             }.getOrDefault(emptyList())
             write("No se pudo ocultar tu perfil") { _, batch ->
-                batch.set(db.privateDoc(me.id, Private.NOTICES), mapOf("menor_de_edad" to true))
+                batch.set(db.privateDoc(me.id, Private.NOTICES), mapOf("menor_de_edad" to true), SetOptions.merge())
                 requests.forEach { batch.delete(it.reference) }
                 batch.delete(db.collection(Collections.STUDENT_PROFILES).document(me.id))
                 if (me.rol == UserRole.COACH) batch.delete(db.collection(Collections.COACH_PROFILES).document(me.id))
@@ -1482,10 +1548,15 @@ class MiProfeRepository(
 
         return runCatching {
             val requests = db.collection(Collections.OPEN_REQUESTS).whereEqualTo("alumno_id", me.id).get().await()
+            // Los reportes quedan sin dueño; si no se pueden leer, el borrado sigue.
+            val reports = runCatching {
+                db.collection(Collections.REPORTS).whereEqualTo("reportado_por", me.id).get().await().documents
+            }.getOrDefault(emptyList())
             // Sin listeners mientras se borra, para que no repongan el estado a medias.
             listenersJob?.cancel()
             db.runBatch { batch ->
                 requests.documents.forEach { batch.delete(it.reference) }
+                reports.forEach { batch.update(it.reference, mapOf("reportado_por" to "", "detalle" to "", "zona_id" to "")) }
                 batch.delete(db.collection(Collections.STUDENT_PROFILES).document(me.id))
                 if (me.rol == UserRole.COACH) batch.delete(db.collection(Collections.COACH_PROFILES).document(me.id))
                 Private.ALL.forEach { batch.delete(db.privateDoc(me.id, it)) }

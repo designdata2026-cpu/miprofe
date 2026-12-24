@@ -1,5 +1,7 @@
 package com.miprofe.app.ui.screens.student
 
+import com.miprofe.app.ui.components.ReviewedReportNotice
+import com.miprofe.app.domain.catalog.Reports
 import com.miprofe.app.ui.components.coachSchedulesToPairs
 import com.miprofe.app.ui.components.slotsSentence
 import com.miprofe.app.ui.components.enterOnce
@@ -92,6 +94,9 @@ internal fun LazyListScope.exploreTab(
     val showDistance = filterModality != TrainingModality.VIRTUAL && studentUser.ubicacionBase.barrio.isNotBlank()
     val filterSpecialty = viewModel.filterSpecialty
     val comparedCoachIds = viewModel.comparedCoachIds
+
+    val reviewed = Reports.unseen(state.reports, studentUser.id, state.reportesVistos)
+    if (reviewed.isNotEmpty()) item { ReviewedReportNotice { viewModel.markReportsSeen(reviewed) } }
 
     item {
         Row(

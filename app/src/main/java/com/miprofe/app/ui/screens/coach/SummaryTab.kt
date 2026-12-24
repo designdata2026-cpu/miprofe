@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.coach
 
+import com.miprofe.app.domain.catalog.Reports
 import com.miprofe.app.ui.components.ownAvatar
 import com.miprofe.app.ui.components.Stance
 import com.miprofe.app.ui.components.CharacterEmptyState
@@ -50,6 +51,9 @@ internal fun LazyListScope.summaryTab(
     goTo: (CoachTab) -> Unit,
     onPropose: (StudentSuggestion) -> Unit
 ) {
+    val reviewed = Reports.unseen(state.reports, coachUser.id, state.reportesVistos)
+    if (reviewed.isNotEmpty()) item { ReviewedReportNotice { viewModel.markReportsSeen(reviewed) } }
+
     item {
         AnimatedEntrance {
             MiProfePageHeader(

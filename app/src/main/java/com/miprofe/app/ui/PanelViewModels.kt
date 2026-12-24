@@ -45,6 +45,8 @@ class StudentViewModel(private val repository: MiProfeRepository, userId: String
     var minExpYears by mutableIntStateOf(0)
     var maxDistanceKm by mutableDoubleStateOf(15.0)
     val inbox = ProposalInbox(repository, viewModelScope)
+    val report = ReportForm(repository, viewModelScope)
+    val markReportsSeen = repository::markReportsSeen
 
     override fun onCleared() = inbox.commitReject()
 
@@ -99,6 +101,8 @@ class StudentViewModel(private val repository: MiProfeRepository, userId: String
 
 class CoachViewModel(private val repository: MiProfeRepository) : ViewModel() {
     val inbox = ProposalInbox(repository, viewModelScope)
+    val report = ReportForm(repository, viewModelScope)
+    val markReportsSeen = repository::markReportsSeen
 
     override fun onCleared() = inbox.commitReject()
 

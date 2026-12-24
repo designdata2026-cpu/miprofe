@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.coach
 
+import com.miprofe.app.ui.components.ReportSheet
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -83,6 +84,8 @@ internal fun CoachProfileTab(
     )
 
     }
+
+    ReportSheet(viewModel.report, state, coachUser, listOf("Resumen", "Solicitudes", "Propuestas", "Perfil"))
 
     when (open) {
         Row.ESPECIALIDADES -> {
@@ -212,7 +215,7 @@ internal fun CoachProfileTab(
 
         Row.CUENTA -> {
             var dirty by rememberSaveable { mutableStateOf(false) }
-            AccountSheet(coachUser, dirty, close, onSignOut) {
+            AccountSheet(coachUser, dirty, close, onSignOut, viewModel.report::start) {
                 BmiCard(coachUser.pesoKg, coachUser.estaturaCm, coachUser.anioNacimiento, "")
                 if (coachUser.pesoKg == null || coachUser.estaturaCm == null) {
                     Text(

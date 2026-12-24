@@ -26,6 +26,7 @@ object FirestoreMappers {
         const val VERIFICATIONS = "coach_verificaciones"
         const val PRIVATE = "private"
         const val CONSENTS = "consentimientos"
+        const val REPORTS = "reportes"
         const val CONFIG = "config"
     }
 
@@ -145,7 +146,8 @@ object FirestoreMappers {
             estaturaCm = if (includeBody) doc.getLong("estatura_cm")?.toInt() else null,
             generoCuerpo = doc.getString("genero_cuerpo") ?: "neutro",
             avatar = avatarFrom(doc.get("avatar") as? Map<*, *>),
-            perfilCompletado = doc.getBoolean("perfil_completado") ?: false
+            perfilCompletado = doc.getBoolean("perfil_completado") ?: false,
+            pausado = doc.getBoolean("pausado") ?: false
         )
     }
 
@@ -512,6 +514,35 @@ object FirestoreMappers {
         "turno_de" to prop.decideId,
         "contraofertaron" to prop.contraofertaron
     )
+
+    /** Las claves son las que aceptan las reglas al crear. */
+    fun reportToMap(report: AdminReport): Map<String, Any> = mapOf(
+        "tipo" to report.tipo,
+        "motivo" to report.motivo,
+        "detalle" to report.detalle,
+        "reportado_por" to report.reportadoPorId,
+        "zona_id" to report.zonaId,
+        "estado" to report.estado,
+        "creado_en" to FieldValue.serverTimestamp()
+    ) + if (report.tipo == "coach") mapOf("coach_id" to report.coachId, "propuesta_id" to report.propuestaId)
+    else mapOf("pantalla" to report.pantalla, "version" to report.version)
+
+    fun reportFrom(doc: DocumentSnapshot): AdminReport? {
+        return AdminReport(
+            id = doc.id,
+            tipo = doc.getString("tipo") ?: return null,
+            motivo = doc.getString("motivo").orEmpty(),
+            detalle = doc.getString("detalle").orEmpty(),
+            reportadoPorId = doc.getString("reportado_por").orEmpty(),
+            zonaId = doc.getString("zona_id").orEmpty(),
+            estado = doc.getString("estado") ?: "abierto",
+            creadoEn = doc.getTimestamp("creado_en")?.seconds ?: (System.currentTimeMillis() / 1000L),
+            coachId = doc.getString("coach_id").orEmpty(),
+            propuestaId = doc.getString("propuesta_id").orEmpty(),
+            pantalla = doc.getString("pantalla").orEmpty(),
+            version = doc.getString("version").orEmpty()
+        )
+    }
 
     fun proposalFrom(doc: DocumentSnapshot): ConnectionProposal? {
         val emisorId = doc.getString("emisor_id") ?: return null

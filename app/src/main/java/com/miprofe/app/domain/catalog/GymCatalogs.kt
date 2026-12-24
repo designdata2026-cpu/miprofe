@@ -395,10 +395,11 @@ object SeedData {
     val reports: List<AdminReport> = listOf(
         AdminReport(
             id = "rep_001",
+            tipo = "coach",
+            motivo = "perfil_falso",
+            detalle = "Verificación de certificado SENA pendiente de revisión documental.",
             reportadoPorId = "seed_s02",
-            usuarioReportadoId = "seed_c04",
-            usuarioReportadoNombre = "Camila Ospina",
-            motivo = "Verificación de certificado SENA pendiente de revisión documental.",
+            coachId = "seed_c04",
             estado = "abierto"
         )
     )

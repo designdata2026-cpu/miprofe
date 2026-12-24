@@ -28,6 +28,7 @@ class MiProfeApplication : Application() {
         if (BuildConfig.DEBUG) {
             StudentQuestions.selfCheck()
             Bmi.selfCheck()
+            com.miprofe.app.domain.catalog.Reports.selfCheck()
             Suggestions.selfCheck()
             Pills.selfCheck()
             ScheduleFit.selfCheck()

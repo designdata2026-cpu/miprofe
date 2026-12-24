@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.student
 
+import com.miprofe.app.ui.components.ReportSheet
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -74,6 +75,8 @@ internal fun StudentProfileTab(
     )
 
     }
+
+    ReportSheet(viewModel.report, state, studentUser, listOf("Explorar", "Comparar", "Tablón", "Bandeja", "Perfil"))
 
     when (open) {
         Row.META -> {
@@ -201,7 +204,7 @@ internal fun StudentProfileTab(
 
         Row.CUENTA -> {
             var dirty by rememberSaveable { mutableStateOf(false) }
-            AccountSheet(studentUser, dirty, close, onSignOut) { closeSheet ->
+            AccountSheet(studentUser, dirty, close, onSignOut, viewModel.report::start) { closeSheet ->
                 MyDataCard(
                     user = studentUser,
                     onCorrect = viewModel.correctMyData,

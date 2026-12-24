@@ -350,7 +350,7 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
     }
 }
 
-private fun sentOn(seconds: Long): String? {
+internal fun sentOn(seconds: Long): String? {
     if (seconds <= 0) return null
     val day = Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault()).toLocalDate()
     val today = LocalDate.now()

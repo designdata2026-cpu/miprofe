@@ -125,7 +125,9 @@ data class User(
     val avatar: AvatarStyle? = null,
     /** Privada: el dibujo propio ignora las medidas. */
     val figuraFija: Boolean = false,
-    val perfilCompletado: Boolean = true
+    val perfilCompletado: Boolean = true,
+    /** Lo pone el equipo; la app solo lo lee. */
+    val pausado: Boolean = false
 ) {
     val edad: Int? get() = anioNacimiento?.let { java.time.Year.now().value - it }
 }
@@ -382,12 +384,20 @@ data class CatalogItem(
 
 data class AdminReport(
     val id: String = "",
-    val reportadoPorId: String = "",
-    val usuarioReportadoId: String = "",
-    val usuarioReportadoNombre: String = "",
+    val tipo: String = "app",
     val motivo: String = "",
+    val detalle: String = "",
+    val reportadoPorId: String = "",
+    /** El id de su barrio, nunca su punto. */
+    val zonaId: String = "",
     val estado: String = "abierto",
-    val fecha: Long = System.currentTimeMillis() / 1000L
+    val creadoEn: Long = System.currentTimeMillis() / 1000L,
+    /** Solo en los reportes sobre un entrenador. */
+    val coachId: String = "",
+    val propuestaId: String = "",
+    /** Solo en los problemas de la app. */
+    val pantalla: String = "",
+    val version: String = ""
 )
 
 data class CoachSearchResult(

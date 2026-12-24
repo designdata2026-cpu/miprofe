@@ -120,7 +120,7 @@ fun EditSheet(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = MiProfeInk)
+            if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.titleLarge, color = MiProfeInk)
             content(close)
             if (onSave != null) {
                 MiProfePrimaryButton(
