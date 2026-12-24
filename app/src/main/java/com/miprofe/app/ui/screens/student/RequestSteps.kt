@@ -206,18 +206,7 @@ internal fun OpenRequestPublisher(
                         pickingZone = false
                     }
                 } else {
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MiProfeRaised).padding(start = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                            Text(zona, style = MaterialTheme.typography.titleMedium, color = MiProfeInk)
-                            if (GymCatalogs.sameZone(zona, defaultZona)) {
-                                Text("Es la zona de tu perfil", style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
-                            }
-                        }
-                        TextButton(onClick = { pickingZone = true }) { Text("Cambiar", color = MiProfeInk) }
-                    }
+                    ChosenZone(zona, "Es la zona de tu perfil".takeIf { GymCatalogs.sameZone(zona, defaultZona) }) { pickingZone = true }
                 }
             }
             2 -> {

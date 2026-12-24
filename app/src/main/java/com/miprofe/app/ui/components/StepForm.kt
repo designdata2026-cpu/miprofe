@@ -1,5 +1,7 @@
 package com.miprofe.app.ui.components
 
+import android.app.Activity
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -34,6 +36,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -75,8 +80,11 @@ fun StepScreen(
     above: (Int) -> String? = { null },
     /** "Completar después", bajo el botón. */
     onLater: (() -> Unit)? = null,
+    /** El botón y "Completar después" pesan igual. */
+    evenLater: Boolean = false,
     content: @Composable ColumnScope.(Int) -> Unit
 ) {
+    KeyboardResizes()
     val reduceMotion = rememberReduceMotion()
     BackHandler(enabled = onBack != null && !closes) { onBack?.invoke() }
     val density = LocalDensity.current
@@ -179,16 +187,20 @@ fun StepScreen(
                     .imePadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                MiProfePrimaryButton(
-                    text = button,
-                    enabled = ready,
-                    height = 52.dp,
-                    onClick = onNext,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (onLater != null) {
-                    TextButton(onClick = onLater, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text("Completar después", color = MiProfeInk)
+                if (evenLater && onLater != null) {
+                    SkipOr(button, ready, onLater, onNext)
+                } else {
+                    MiProfePrimaryButton(
+                        text = button,
+                        enabled = ready,
+                        height = 52.dp,
+                        onClick = onNext,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (onLater != null) {
+                        TextButton(onClick = onLater, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text("Completar después", color = MiProfeInk)
+                        }
                     }
                 }
             }
@@ -228,5 +240,58 @@ fun OptionCard(label: String, icon: ImageVector?, selected: Boolean, modifier: M
         val ink = if (selected) MiProfeOnLime else MiProfeInk
         icon?.let { Icon(it, contentDescription = null, tint = ink) }
         Text(label, style = MaterialTheme.typography.labelLarge, color = ink, textAlign = TextAlign.Center)
+    }
+}
+
+private var resizingScreens = 0
+private var inputModeBefore = 0
+
+/** Sin esto el teclado empuja toda la ventana y lo de arriba se sale de la pantalla. */
+@Composable
+fun KeyboardResizes() {
+    val window = (LocalContext.current as? Activity)?.window ?: return
+    DisposableEffect(window) {
+        // En una transición conviven dos pantallas: el modo de antes vuelve cuando se va la última.
+        if (resizingScreens++ == 0) inputModeBefore = window.attributes.softInputMode
+        val resize = Runnable { window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE) }
+        resize.run()
+        // Al recrearse la actividad, Android pone encima el modo de la ventana vieja: se vuelve a pedir después.
+        window.decorView.post(resize)
+        onDispose {
+            window.decorView.removeCallbacks(resize)
+            if (--resizingScreens == 0) window.setSoftInputMode(inputModeBefore)
+        }
+    }
+}
+
+/** "Completar después" y la otra salida, del mismo peso: lado a lado, o apiladas si el texto se cortaría. */
+@Composable
+private fun SkipOr(text: String, enabled: Boolean, onSkip: () -> Unit, onNext: () -> Unit) {
+    val skip = "Completar después"
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Lo que queda para el texto en cada mitad, sin el margen del botón.
+        val room = with(density) { ((maxWidth - 10.dp) / 2 - 28.dp).roundToPx() }
+        val fits = listOf(skip, text).all { label ->
+            // Ninguna palabra partida y, como mucho, las dos líneas que admite el botón.
+            label.split(' ').all { measurer.measure(it, style).size.width <= room } &&
+                !measurer.measure(label, style, maxLines = 2, constraints = Constraints(maxWidth = room)).hasVisualOverflow
+        }
+        val button: @Composable (String, Boolean, () -> Unit, Modifier) -> Unit = { label, on, click, modifier ->
+            MiProfeSecondaryButton(text = label, enabled = on, height = 52.dp, modifier = modifier, onClick = click)
+        }
+        if (fits) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                button(skip, true, onSkip, Modifier.weight(1f))
+                button(text, enabled, onNext, Modifier.weight(1f))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                button(text, enabled, onNext, Modifier.fillMaxWidth())
+                button(skip, true, onSkip, Modifier.fillMaxWidth())
+            }
+        }
     }
 }

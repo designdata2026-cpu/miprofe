@@ -120,6 +120,7 @@ object StudentQuestions {
         val before = since[antiguedad]
         val place = where[lugar] ?: if (lugar == "no_se") "aún no sé dónde" else return "Dime dónde te gusta entrenar"
         return when {
+            antiguedad == "nunca" -> if (lugar == "no_se") "Quiero empezar, $place" else "Quiero empezar $place"
             before != null -> "$before, $place"
             lugar == "no_se" -> "Aún no sé dónde entrenar"
             else -> "Entreno $place"
@@ -142,6 +143,7 @@ object StudentQuestions {
     fun selfCheck() {
         check(placeSpeech("pausa", "gimnasio") == "Vuelvo tras una pausa, en el gimnasio")
         check(placeSpeech("", "casa") == "Entreno en casa" && placeSpeech("nunca", "") == "Dime dónde te gusta entrenar")
+        check(placeSpeech("nunca", "gimnasio") == "Quiero empezar en el gimnasio")
         check(coachSpeech(listOf("exige", "tecnica"), "$50.000") == "Busco un profe que me exija y cuide la técnica, hasta $50.000")
         check(coachSpeech(emptyList(), "$50.000") == "Busco un profe de hasta $50.000")
         check(steps("hipertrofia").indexOf(MOLESTIAS) == steps("hipertrofia").indexOf(PROFE) + 1)

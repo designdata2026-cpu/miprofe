@@ -64,10 +64,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             MiProfeTheme { dark ->
                 // Los iconos de las barras del sistema siguen al tema de la app, no al del teléfono.
-                LaunchedEffect(dark) {
+                // Efecto de composición y no corrutina: corre antes que LimeStatusBar y no lo pisa.
+                DisposableEffect(dark) {
                     val clear = android.graphics.Color.TRANSPARENT
                     val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                    onDispose {}
                 }
                 // El ViewModel sobrevive a rotaciones y al cambio de tema; el repositorio
                 // vive en la Application, así que la sesión ya no se pierde.

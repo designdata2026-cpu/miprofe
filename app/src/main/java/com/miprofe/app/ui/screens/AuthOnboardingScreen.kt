@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -43,9 +42,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import android.app.Activity
 import android.util.Patterns
-import android.view.WindowManager
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
@@ -55,6 +52,7 @@ import com.miprofe.app.BuildConfig
 import com.miprofe.app.data.local.Greeting
 import com.miprofe.app.domain.model.AvatarStyle
 import com.miprofe.app.ui.Entry
+import com.miprofe.app.ui.components.KeyboardResizes
 import com.miprofe.app.ui.components.AvatarFigure
 import com.miprofe.app.ui.components.ErrorTextField
 import com.miprofe.app.ui.components.HeadCircle
@@ -114,13 +112,7 @@ fun AuthOnboardingScreen(
     var forgot by rememberSaveable { mutableStateOf(false) }
     var showDemoAccess by remember { mutableStateOf(false) }
 
-    // Sin esto el teclado empuja toda la ventana y el personaje se sale de la pantalla.
-    val window = (LocalContext.current as? Activity)?.window
-    DisposableEffect(window) {
-        val previous = window?.attributes?.softInputMode
-        window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        onDispose { previous?.let { window.setSoftInputMode(it) } }
-    }
+    KeyboardResizes()
 
     val register = isRegisterMode && role != null && greeting == null
     val busy = entry != Entry.IDLE

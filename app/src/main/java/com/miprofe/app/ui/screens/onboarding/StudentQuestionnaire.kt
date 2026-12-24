@@ -119,7 +119,6 @@ fun StudentQuestionnaireScreen(
     )
     var slots by rememberSaveable(savedSlots) { mutableStateOf(savedSlots) }
     val pairs = slots.map { it.substringBefore('|') to it.substringAfter('|') }.toSet()
-    var noSlots by remember { mutableStateOf(false) }
 
     val hasZone = answered(StudentQuestions.ZONA)
     var city by rememberSaveable { mutableStateOf(profile.ciudad.takeIf { hasZone }.orEmpty()) }
@@ -127,6 +126,27 @@ fun StudentQuestionnaireScreen(
     var latitude by rememberSaveable { mutableStateOf(user.ubicacionBase.latitud.takeIf { hasZone }) }
     var longitude by rememberSaveable { mutableStateOf(user.ubicacionBase.longitud.takeIf { hasZone }) }
     val virtual = profile.lugar == "virtual"
+
+    // Con una sola pregunta abierta, salir con cambios avisa.
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    fun changed() = when (current) {
+        StudentQuestions.NOMBRE -> name != user.nombre || photo != user.fotoPerfilUri ||
+            (drawn != null && drawn != user.avatar) || fixedFigure != user.figuraFija
+        StudentQuestions.ANTIGUEDAD -> since != savedSince
+        StudentQuestions.LUGAR -> place != savedPlace
+        StudentQuestions.META -> goal != savedGoal
+        StudentQuestions.DISCIPLINA -> now != savedNow || wanted != savedWanted
+        StudentQuestions.PROFE -> styles.toSet() != savedStyles.toSet() || budget != savedBudget
+        StudentQuestions.MOLESTIAS -> note != health?.nota.orEmpty() ||
+            sore.toSet() != health?.molestias.orEmpty().map { if (it.actual) "${it.zona}!" else it.zona }.toSet()
+        StudentQuestions.HORARIOS -> slots.toSet() != savedSlots.toSet()
+        else -> city != profile.ciudad.takeIf { hasZone }.orEmpty() ||
+            zone != user.ubicacionBase.barrio.takeIf { hasZone }.orEmpty() ||
+            latitude != user.ubicacionBase.latitud.takeIf { hasZone }
+    }
+    fun leave() {
+        if (changed()) leaving = true else onClose()
+    }
 
     fun advance(newUser: User, newProfile: StudentProfile, fields: Set<String>, skipped: Boolean) {
         val done = saved.copy(
@@ -150,7 +170,7 @@ fun StudentQuestionnaireScreen(
     }
 
     val previous = steps.getOrNull(index - 1)
-    BackHandler(enabled = singleStep != null) { onClose() }
+    BackHandler(enabled = singleStep != null) { leave() }
 
     val focus = LocalFocusManager.current
     val context = LocalContext.current
@@ -187,11 +207,11 @@ fun StudentQuestionnaireScreen(
             else -> "Quiero practicar ${GymCatalogs.especialidadLabel(wanted).lowercase()}"
         }
         StudentQuestions.PROFE -> StudentQuestions.coachSpeech(styles, price?.let { formatCopShort(it) })
-        StudentQuestions.MOLESTIAS -> "Si algo te molesta, cuéntamelo. Solo lo ves tú"
+        StudentQuestions.MOLESTIAS -> "Esto solo lo ves tú"
         StudentQuestions.HORARIOS -> if (pairs.isEmpty()) "¿Cuándo puedes entrenar?" else slotsSentence(pairs)
         else -> when {
             virtual && city.isNotBlank() -> "Estoy en $city"
-            !virtual && zone.isNotBlank() -> "Entreno por $zone"
+            !virtual && zone.isNotBlank() -> "Búscame en $zone"
             else -> "Dime por dónde buscarte"
         }
     }
@@ -218,7 +238,7 @@ fun StudentQuestionnaireScreen(
         StudentQuestions.META -> Goals[goal]?.stance ?: Stance.LIBRE
         StudentQuestions.DISCIPLINA -> pose(wanted.isNotBlank(), Stance.MANCUERNA)
         StudentQuestions.PROFE -> pose(styles.isNotEmpty() || price != null, Stance.CRUZADO)
-        StudentQuestions.MOLESTIAS -> Stance.CADERA
+        StudentQuestions.MOLESTIAS -> Stance.LIBRE
         StudentQuestions.HORARIOS -> pose(pairs.isNotEmpty(), Stance.SALUDA)
         else -> pose(if (virtual) city.isNotBlank() else zone.isNotBlank(), Stance.FESTEJA)
     }
@@ -232,7 +252,7 @@ fun StudentQuestionnaireScreen(
         StudentQuestions.DISCIPLINA -> wanted.isNotBlank()
         StudentQuestions.PROFE -> styles.isNotEmpty() || price != null
         StudentQuestions.MOLESTIAS -> asking || sore.isNotEmpty() || note.isNotBlank()
-        StudentQuestions.HORARIOS -> true
+        StudentQuestions.HORARIOS -> pairs.isNotEmpty()
         else -> if (virtual) city.isNotBlank() else zone.isNotBlank()
     }
 
@@ -267,14 +287,12 @@ fun StudentQuestionnaireScreen(
                     onSaveHealth(HealthData(sore.map { Molestia(it.removeSuffix("!"), it.endsWith("!")) }, note.trim()))
                     advance(user, profile, emptySet(), false)
                 }
-            StudentQuestions.HORARIOS ->
-                if (pairs.isEmpty()) noSlots = true
-                else advance(
-                    user,
-                    profile.copy(horariosDisponibles = slots.map { StudentSchedule(it.substringBefore('|'), it.substringAfter('|')) }),
-                    fields,
-                    false
-                )
+            StudentQuestions.HORARIOS -> advance(
+                user,
+                profile.copy(horariosDisponibles = slots.map { StudentSchedule(it.substringBefore('|'), it.substringAfter('|')) }),
+                fields,
+                false
+            )
             else -> {
                 val location = if (virtual) GeoLocation(barrio = "", ciudad = city) else {
                     val chosen = GymCatalogs.zoneById(GymCatalogs.zoneIdOf(zone)) ?: return
@@ -310,11 +328,15 @@ fun StudentQuestionnaireScreen(
         step = index,
         titles = steps.map(::title),
         speech = speech,
-        button = if (asking) "Sí, quiero contarlo" else "Seguir",
+        button = when {
+            asking -> "Sí, quiero contarlo"
+            singleStep != null -> "Guardar"
+            else -> "Seguir"
+        },
         ready = ready,
         onNext = ::next,
         onBack = when {
-            singleStep != null -> onClose
+            singleStep != null -> ::leave
             previous != null -> ({ focus.clearFocus(); current = previous })
             else -> null
         },
@@ -328,7 +350,9 @@ fun StudentQuestionnaireScreen(
                 "Opcional".takeIf { step in skippable }
             ).joinToString(" · ").ifEmpty { null }
         },
-        onLater = if (current in skippable) ::skip else null,
+        // Suelta, "Completar después" borraría lo ya respondido: solo queda en el permiso, que no tiene respuesta.
+        onLater = if (current in skippable && (singleStep == null || asking)) ::skip else null,
+        evenLater = current == StudentQuestions.MOLESTIAS,
         figure = { StepFigure(style, stance, it) }
     ) { i ->
         when (steps.getOrNull(i) ?: current) {
@@ -398,17 +422,9 @@ fun StudentQuestionnaireScreen(
 
             StudentQuestions.HORARIOS -> {
                 Note("Días y franjas")
-                ScheduleMatrixPicker(
-                    selectedSlots = pairs,
-                    onToggleSlot = { day, hours ->
-                        val entry = "$day|$hours"
-                        slots = ArrayList(if (entry in slots) slots - entry else slots + entry)
-                    }
-                )
+                SlotsEditor(pairs) { chosen -> slots = ArrayList(chosen.map { "${it.first}|${it.second}" }) }
                 if (pairs.isNotEmpty()) {
                     Text(slotsSentence(pairs), style = MaterialTheme.typography.bodyMedium, color = MiProfeInk)
-                } else if (noSlots) {
-                    MiProfeAlertBanner(severity = AlertSeverity.WARNING, message = "Selecciona al menos un día y franja horaria")
                 }
             }
 
@@ -424,6 +440,8 @@ fun StudentQuestionnaireScreen(
             }
         }
     }
+
+    if (leaving) DiscardDialog(onStay = { leaving = false }, onLeave = { leaving = false; onClose() })
 
     if (dressing) {
         AvatarEditorDialog(style, fixedFigure, { drawn = it }, { fixedFigure = it }, { dressing = false }) { modifier ->
@@ -568,6 +586,7 @@ private fun HealthStep(
 private fun ZoneStep(atHome: Boolean, zone: String, onZone: (String, Double?, Double?) -> Unit) {
     val context = LocalContext.current
     var gpsMessage by remember { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable { mutableStateOf(false) }
 
     fun locate() {
         gpsMessage = "Buscando tu ubicación…"
@@ -584,6 +603,7 @@ private fun ZoneStep(atHome: Boolean, zone: String, onZone: (String, Double?, Do
                 gpsMessage = "Estás fuera del Valle de Aburrá. Elige la zona de la lista."
             } else {
                 onZone(nearest.first.nombre, found.latitude, found.longitude)
+                picking = false
                 gpsMessage = "Zona más cercana: ${nearest.first.nombre}. Puedes cambiarla."
             }
         }
@@ -599,10 +619,15 @@ private fun ZoneStep(atHome: Boolean, zone: String, onZone: (String, Double?, Do
         if (atHome) "Los coaches solo ven tu zona: tu dirección no se muestra."
         else "Los coaches solo ven tu zona."
     )
-    ZonePicker(selected = zone, onSelected = {
-        onZone(it.barrio, null, null)
-        gpsMessage = null
-    })
+    if (picking || zone.isBlank()) {
+        ZonePicker(selected = zone, onSelected = {
+            onZone(it.barrio, null, null)
+            picking = false
+            gpsMessage = null
+        })
+    } else {
+        ChosenZone(zone, null) { picking = true }
+    }
     Text(
         "Si eliges de la lista, solo se guarda la zona. Si usas tu ubicación, el punto que entregue tu teléfono " +
             "(exacto o aproximado) se guarda en tu cuenta: los coaches solo ven la zona y puedes borrarlo en " +
