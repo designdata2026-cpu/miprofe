@@ -266,6 +266,113 @@ async function suite(file, strict) {
   await expect('y volver a vincular', true, commit(nico, [patch(q5, { estado: 'aceptada' }), link(eli, nico, 'q5')]));
   await expect('el vínculo nuevo no se borra por la terminada vieja', false, commit(eli, [remove(eliMax)]));
 
+  // ---- Pausa ----
+  const dan = await account('dan@ejemplo.test');
+  const pia = await account('pia@ejemplo.test');
+  await expect('nadie nace en pausa', false, commit(dan, [set(`users/${dan.uid}`, { ...profile('coach'), pausado: true })]));
+  await expect('registro de coach (pausa)', true, commit(dan, registration(dan, 'coach')));
+  await expect('registro de alumna (pausa)', true, commit(pia, registration(pia, 'alumno')));
+  const danDoc = `users/${dan.uid}`;
+  const dropPause = { ...set(danDoc, {}), updateMask: { fieldPaths: ['pausado'] } };
+  await expect('el dueño no se pone en pausa', false, commit(dan, [patch(danDoc, { pausado: true })]));
+  await expect('otro no pone en pausa', false, commit(pia, [patch(danDoc, { pausado: true })]));
+
+  const say = (label, allowed, user, id, from, to, tipo) =>
+    expect(label, allowed, commit(user, [set(`connection_proposals/${id}`, offer(from, to, tipo))]));
+  await say('propuesta antes de la pausa (vínculo)', true, pia, 'z1', pia, dan, 'alumno_a_coach');
+  await say('propuesta antes de la pausa (contraoferta)', true, pia, 'z2', pia, dan, 'alumno_a_coach');
+  await say('propuesta antes de la pausa (rechazo)', true, pia, 'z3', pia, dan, 'alumno_a_coach');
+  await expect('vínculo antes de la pausa', true,
+    commit(dan, [patch('connection_proposals/z1', { estado: 'aceptada' }), link(pia, dan, 'z1')]));
+
+  await expect('admin pone en pausa al coach', true, commit(boss, [patch(danDoc, { pausado: true })]));
+  await expect('en pausa edita su perfil', true, commit(dan, [patch(danDoc, { nombre: 'Dan' })]));
+  await expect('en pausa edita su perfil de coach', true, commit(dan, [patch(`coach_profiles/${dan.uid}`, { user_id: dan.uid, metodologia: 'x' })]));
+  await expect('en pausa no se la quita', false, commit(dan, [patch(danDoc, { pausado: false })]));
+  await expect('en pausa no borra el campo', false, commit(dan, [dropPause]));
+  await expect('en pausa no lo pierde al reescribir su perfil', false, commit(dan, [set(danDoc, profile('coach'))]));
+  await say('en pausa no propone', false, dan, 'z4', dan, pia, 'coach_a_alumno');
+  await say('en pausa no propone falseando el tipo', false, dan, 'z5', dan, pia, 'alumno_a_coach');
+  await say('a quien está en pausa no se le propone', false, pia, 'z6', pia, dan, 'alumno_a_coach');
+  await say('ni falseando el tipo', false, pia, 'z7', pia, dan, 'coach_a_alumno');
+  await expect('su alumno sigue viendo el contacto', true, read(pia, `users/${dan.uid}/private/contacto`));
+  await expect('en pausa contraoferta', true,
+    commit(dan, [counter('connection_proposals/z2', dan, pia, [], old, [70000, 'LUN'])]));
+  await expect('en pausa responde', true, answer(dan, 'connection_proposals/z3', 'rechazada'));
+  await expect('en pausa termina', true,
+    commit(dan, [end('connection_proposals/z1', dan), remove(`vinculos/${pia.uid}_${dan.uid}`)]));
+
+  await expect('admin quita la pausa', true, commit(boss, [patch(danDoc, { pausado: false })]));
+  await say('sin pausa vuelve a proponer', true, dan, 'z8', dan, pia, 'coach_a_alumno');
+  await say('y le vuelven a proponer', true, pia, 'z9', pia, dan, 'alumno_a_coach');
+  await expect('admin pone en pausa a la alumna', true, commit(boss, [patch(`users/${pia.uid}`, { pausado: true })]));
+  await say('alumna en pausa no propone', false, pia, 'z10', pia, dan, 'alumno_a_coach');
+  await say('a alumna en pausa no se le propone', false, dan, 'z11', dan, pia, 'coach_a_alumno');
+
+  // ---- Reportes ----
+  const report = (user, id, value) => commit(user, [stamped(`reportes/${id}`, value, 'creado_en')]);
+  const bug = (extra = {}) =>
+    ({ tipo: 'app', motivo: 'se_cerro', detalle: 'x', reportado_por: pia.uid, estado: 'abierto', ...extra });
+  const claim = (extra = {}) =>
+    bug({ tipo: 'coach', motivo: 'no_llego', coach_id: dan.uid, propuesta_id: 'z9', zona_id: 'med-belen', ...extra });
+  const make = (label, allowed, id, value, user = pia) => expect(label, allowed, report(user, id, value));
+
+  for (const motivo of ['se_cerro', 'no_carga', 'otra']) await make(`reporte de app ${motivo}`, true, `a_${motivo}`, bug({ motivo }));
+  await make('reporte con todas las claves', true, 'a_todo', bug({ zona_id: 'med-belen', pantalla: 'explorar', version: '1.0' }));
+  await make('detalle de 500', true, 'a_500', bug({ detalle: 'x'.repeat(500) }));
+  await make('detalle de 501', false, 'm1', bug({ detalle: 'x'.repeat(501) }));
+  await make('detalle que no es texto', false, 'm2', bug({ detalle: 5 }));
+  await make('a nombre de otro', false, 'm3', bug({ reportado_por: dan.uid }));
+  await make('no nace resuelto', false, 'm4', bug({ estado: 'resuelto' }));
+  await expect('la fecha del reporte la pone el servidor', false, commit(pia, [set('reportes/m5', bug({ creado_en: 1 }))]));
+  await expect('sin fecha no entra', false, commit(pia, [set('reportes/m6', bug())]));
+  await make('clave de más', false, 'm7', bug({ resuelto_en: 1 }));
+  await make('tipo desconocido', false, 'm8', bug({ tipo: 'otro' }));
+  await make('app con motivo de coach', false, 'm9', bug({ motivo: 'no_llego' }));
+  await make('app con coach_id', false, 'm10', bug({ coach_id: dan.uid }));
+
+  for (const motivo of ['no_llego', 'cobro_distinto', 'mal_trato', 'perfil_falso']) {
+    await make(`reporte de coach ${motivo}`, true, `c_${motivo}`, claim({ motivo }));
+  }
+  await make('propuesta que envió el coach', true, 'c_recibida', claim({ propuesta_id: 'z8' }));
+  await make('coach con motivo de app', false, 'n10', claim({ motivo: 'se_cerro' }));
+  const sinPropuesta = claim(); delete sinPropuesta.propuesta_id;
+  await make('coach sin propuesta', false, 'n11', sinPropuesta);
+  const sinCoach = claim(); delete sinCoach.coach_id;
+  await make('coach sin coach_id', false, 'n12', sinCoach);
+  await make('propuesta que no existe', false, 'n13', claim({ propuesta_id: 'nada' }));
+  await make('propuesta de otros', false, 'n14', claim({ propuesta_id: 'p1' }));
+  await make('coach que no es el de la propuesta', false, 'n15', claim({ coach_id: leo.uid }));
+  await make('el coach no reporta como alumno', false, 'n16', claim({ reportado_por: dan.uid, coach_id: pia.uid }), dan);
+
+  const r1 = 'reportes/c_no_llego';
+  await expect('quien reporta lo lee', true, read(pia, r1));
+  await expect('admin lee el reporte', true, read(boss, r1));
+  await expect('admin lista los reportes', true, read(boss, 'reportes'));
+  await expect('el coach reportado no lo lee', false, read(dan, r1));
+  await expect('el coach reportado no lista', false, read(dan, 'reportes'));
+  await expect('un tercero no lo lee', false, read(sol, r1));
+
+  const blank = { reportado_por: '', detalle: '', zona_id: '' };
+  await expect('dueño no cambia el estado', false, commit(pia, [patch(r1, { estado: 'resuelto' })]));
+  await expect('dueño no borra solo el detalle', false, commit(pia, [patch(r1, { detalle: '' })]));
+  await expect('dueño no deja la zona', false, commit(pia, [patch(r1, { reportado_por: '', detalle: '' })]));
+  await expect('dueño no cambia el detalle', false, commit(pia, [patch(r1, { ...blank, detalle: 'otro' })]));
+  await expect('dueño no toca nada más al desligarse', false, commit(pia, [patch(r1, { ...blank, motivo: 'mal_trato' })]));
+  await expect('el coach no lo desliga', false, commit(dan, [patch(r1, blank)]));
+  await expect('un tercero no lo desliga', false, commit(sol, [patch(r1, blank)]));
+  await expect('admin lo pasa a en_arreglo', true, commit(boss, [patch(r1, { estado: 'en_arreglo' })]));
+  await expect('admin lo resuelve', true, commit(boss, [patch(r1, { estado: 'resuelto', resuelto_en: 1 })]));
+  await expect('admin lo reabre', true, commit(boss, [patch(r1, { estado: 'abierto' })]));
+  await expect('estado desconocido', false, commit(boss, [patch(r1, { estado: 'cerrado' })]));
+  await expect('admin no toca el detalle', false, commit(boss, [patch(r1, { detalle: '' })]));
+  await expect('el coach no cambia el estado', false, commit(dan, [patch(r1, { estado: 'resuelto' })]));
+  for (const [who, user] of [['dueño', pia], ['admin', boss], ['coach', dan]]) {
+    await expect(`${who} no borra el reporte`, false, commit(user, [remove(r1)]));
+  }
+  await expect('dueño se desliga', true, commit(pia, [patch(r1, blank)]));
+  await expect('ya desligado no lo lee', false, read(pia, r1));
+
   const mine = `users/${ana.uid}`;
   await expect('ajeno no borra mi cuenta', false, commit(sol, [remove(mine)]));
   await expect('eliminar mi cuenta', true, commit(ana, [

@@ -68,6 +68,7 @@ service cloud.firestore {
           || (request.resource.data.rol == 'alumno' && request.resource.data.estado_verificacion == 'verificado')
         )
         && request.resource.data.activo == true
+        && request.resource.data.get('pausado', false) == false
         && sinDatosPrivados(request.resource.data);
 
       // El dueño solo puede editar sus campos de perfil; no puede escalar rol,
@@ -77,6 +78,7 @@ service cloud.firestore {
         && request.resource.data.rol == resource.data.rol
         && request.resource.data.estado_verificacion == resource.data.estado_verificacion
         && request.resource.data.activo == resource.data.activo
+        && request.resource.data.get('pausado', false) == resource.data.get('pausado', false)
         && sinDatosPrivados(request.resource.data)
       );
 
@@ -187,6 +189,12 @@ service cloud.firestore {
         && d.terminada_en == request.time;
     }
 
+    // En pausa no se abren propuestas nuevas. Se mira a los dos: el tipo se puede falsear.
+    function enPausa(uid) {
+      let p = /databases/$(database)/documents/users/$(uid);
+      return exists(p) && get(p).data.get('pausado', false);
+    }
+
     match /connection_proposals/{proposalId} {
       // Solo emisor, receptor o admin pueden leer la propuesta.
       allow read: if isAdmin()
@@ -196,6 +204,8 @@ service cloud.firestore {
       allow create: if soyMayor()
         && request.resource.data.emisor_id == request.auth.uid
         && request.resource.data.receptor_id != request.auth.uid
+        && !enPausa(request.resource.data.emisor_id)
+        && !enPausa(request.resource.data.receptor_id)
         && request.resource.data.estado == 'pendiente'
         && request.resource.data.get('turno_de', request.resource.data.receptor_id) == request.resource.data.receptor_id
         && request.resource.data.get('contraofertaron', []) == []
@@ -210,6 +220,40 @@ service cloud.firestore {
       ) || (isSignedIn() && termina());
 
       allow delete: if isAdmin();
+    }
+
+    // La propuesta une a quien reporta, como alumno, con ese coach.
+    function reportaASuCoach(d) {
+      let p = get(/databases/$(database)/documents/connection_proposals/$(d.propuesta_id)).data;
+      return (p.tipo == 'alumno_a_coach' && p.emisor_id == request.auth.uid && p.receptor_id == d.coach_id)
+        || (p.tipo == 'coach_a_alumno' && p.emisor_id == d.coach_id && p.receptor_id == request.auth.uid);
+    }
+
+    function reporteNuevo(d) {
+      return d.reportado_por == request.auth.uid
+        && d.estado == 'abierto'
+        && d.creado_en == request.time
+        && d.detalle is string && d.detalle.size() <= 500
+        && d.keys().hasOnly(['tipo', 'motivo', 'detalle', 'reportado_por', 'zona_id', 'estado', 'creado_en',
+            'coach_id', 'propuesta_id', 'pantalla', 'version'])
+        && ((d.tipo == 'app' && d.motivo in ['se_cerro', 'no_carga', 'otra'] && !('coach_id' in d))
+          || (d.tipo == 'coach' && d.motivo in ['no_llego', 'cobro_distinto', 'mal_trato', 'perfil_falso']
+              && reportaASuCoach(d)));
+    }
+
+    // El coach reportado nunca lo lee. Nadie borra.
+    match /reportes/{reporteId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.reportado_por == request.auth.uid);
+      allow create: if isSignedIn() && reporteNuevo(request.resource.data);
+      // El admin solo mueve el estado. El dueño solo se desliga: los tres campos en '' a la vez.
+      allow update: if (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'resuelto_en'])
+          && request.resource.data.estado in ['abierto', 'en_arreglo', 'resuelto'])
+        || (isSignedIn() && resource.data.reportado_por == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportado_por', 'detalle', 'zona_id'])
+          && request.resource.data.reportado_por == ''
+          && request.resource.data.detalle == ''
+          && request.resource.data.zona_id == '');
     }
 
     // Textos de la app (píldoras de carga).
