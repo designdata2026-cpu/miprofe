@@ -182,7 +182,7 @@ class MainActivity : ComponentActivity() {
                                     user = user,
                                     progress = shown.setupProgress,
                                     initialObjetivo = sp?.objetivo ?: "hipertrofia",
-                                    bodyOnly = user.rol == UserRole.ALUMNO,
+                                    bodyOnly = user.rol == UserRole.ALUMNO || user.perfilCompletado,
                                     initialEspecialidades = sp?.especialidadesInteres ?: cp?.especialidades ?: listOf("hipertrofia"),
                                     initialModalidad = sp?.modalidadPreferida ?: cp?.modalidades?.firstOrNull() ?: TrainingModality.PRESENCIAL,
                                     initialPresupuestoOTarifa = sp?.presupuestoMaxCop ?: cp?.tarifas?.sesionPresencialCop ?: 60000,

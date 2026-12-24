@@ -109,7 +109,9 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
 
     // ---- Perfil ----
     fun saveProfileSetup(userId: String, answers: SetupAnswers) {
-        if (repository.uiState.value.currentUser?.rol == UserRole.ALUMNO) repository.updateBody(userId, answers)
+        val me = repository.uiState.value.currentUser
+        // Con el perfil ya completo, el editor solo toca foto, medidas y personaje.
+        if (me?.rol == UserRole.ALUMNO || me?.perfilCompletado == true) repository.updateBody(userId, answers)
         else repository.updateUserProfileSetup(userId, answers)
         _editingBodyProfile.value = false
     }

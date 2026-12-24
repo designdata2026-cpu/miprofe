@@ -59,6 +59,7 @@ import com.miprofe.app.ui.components.AlertSeverity
 import com.miprofe.app.ui.components.AvatarEditor
 import com.miprofe.app.ui.components.BmiCard
 import com.miprofe.app.ui.components.DynamicGymAvatar
+import com.miprofe.app.ui.components.DiscardDialog
 import com.miprofe.app.ui.components.EmilEaseOut
 import com.miprofe.app.ui.components.LocationPickerField
 import com.miprofe.app.ui.components.MiProfeAlertBanner
@@ -176,7 +177,12 @@ fun ProfileSetupScreen(
         if (!user.perfilCompletado) onProgress(next, currentAnswers())
     }
 
-    BackHandler(enabled = step > 0) { goTo(step - 1) }
+    // Al editar un perfil ya completo, salir con cambios avisa.
+    val before = remember(user.id) { currentAnswers() }
+    var asking by remember { mutableStateOf(false) }
+    val cancel = { if (currentAnswers() != before) asking = true else onCancel?.invoke() ?: Unit }
+    BackHandler(enabled = step > 0 || onCancel != null) { if (step > 0) goTo(step - 1) else cancel() }
+    if (asking) DiscardDialog(onStay = { asking = false }, onLeave = { asking = false; onCancel?.invoke() })
     LaunchedEffect(step) { scroll.scrollTo(0) }
 
     Column(
@@ -348,6 +354,7 @@ fun ProfileSetupScreen(
                             ZonePicker(selected = ubicacion.barrio, onSelected = { ubicacion = it })
                             LocationPickerField(
                                 location = ubicacion,
+                                avatar = avatar ?: legacyAvatarStyle(generoCuerpo),
                                 label = "Punto donde vives o entrenas",
                                 // El mapa solo afina el punto; la zona pública sale de la lista.
                                 onLocationSelected = { ubicacion = ubicacion.copy(latitud = it.latitud, longitud = it.longitud) }
@@ -372,7 +379,7 @@ fun ProfileSetupScreen(
             } else if (onCancel != null) {
                 MiProfeSecondaryButton(
                     text = cancelLabel,
-                    onClick = onCancel,
+                    onClick = cancel,
                     height = 50.dp,
                     modifier = Modifier.weight(1f)
                 )
@@ -420,26 +427,21 @@ private fun BodyStep(
     onFiguraFijaChange: (Boolean) -> Unit,
     onPickPhoto: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        DynamicGymAvatar(
-            pesoKg = pesoKg,
-            estaturaCm = estaturaCm,
-            edad = edad,
-            generoCuerpo = generoCuerpo,
-            avatar = avatar,
-            figuraFija = figuraFija,
-            objetivo = objetivo,
-            fotoPerfilUri = fotoUri,
-            compact = true,
-            modifier = Modifier.weight(0.47f)
-        )
+    DynamicGymAvatar(
+        pesoKg = pesoKg,
+        estaturaCm = estaturaCm,
+        edad = edad,
+        generoCuerpo = generoCuerpo,
+        avatar = avatar,
+        figuraFija = figuraFija,
+        objetivo = objetivo,
+        fotoPerfilUri = fotoUri,
+        stageHeight = 340.dp,
+        modifier = Modifier.fillMaxWidth()
+    )
 
-        Surface(
-            modifier = Modifier.weight(0.53f),
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
             color = MiProfeCard,
             border = BorderStroke(1.dp, MiProfeBorder)
@@ -484,7 +486,6 @@ private fun BodyStep(
                 )
             }
         }
-    }
 
     BmiCard(pesoKg, estaturaCm, anioNacimiento, objetivo)
 
@@ -503,7 +504,7 @@ private fun FieldLabel(text: String) {
 
 /** Slider delgado con valor escribible: tocar toda la cápsula enfoca el campo y arrastrar sincroniza el texto. */
 @Composable
-private fun AvatarSliderRow(
+internal fun AvatarSliderRow(
     label: String,
     unit: String,
     value: Float?,

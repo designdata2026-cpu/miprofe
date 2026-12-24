@@ -120,7 +120,7 @@ fun StudentPanelScreen(
         topBar = {
             // Explorar, Comparar y Tablón llevan su propio encabezado.
             val route = navController.currentBackStackEntryAsState().value?.destination?.route
-            if (route == StudentTab.BANDEJA.name || route == StudentTab.PERFIL.name) {
+            if (route == StudentTab.BANDEJA.name) {
                 MiProfeTopBar(
                     user = studentUser,
                     subtitle = studentUser.ubicacionBase.barrio.ifBlank { profile.ciudad },
@@ -172,7 +172,9 @@ fun StudentPanelScreen(
                 }
             )
 
-            StudentTab.PERFIL -> profileTab(state, studentUser, profile, viewModel, onOpenAvatarSetup, onOpenStep)
+            StudentTab.PERFIL -> item {
+                StudentProfileTab(state, studentUser, profile, viewModel, { inbox.commitReject(); onSignOut() }, onOpenAvatarSetup, onOpenStep)
+            }
         }
     }
 

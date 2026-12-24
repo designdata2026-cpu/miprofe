@@ -57,6 +57,7 @@ class StudentViewModel(private val repository: MiProfeRepository, userId: String
     val sendProposal = repository::sendConnectionProposal
     val correctMyData = repository::correctMyData
     val removeMeasures = repository::removeMeasures
+    val updateMeasures = repository::updateMeasures
     val removeExactLocation = repository::removeExactLocation
     val removeHealth = repository::removeHealth
 
@@ -103,6 +104,7 @@ class CoachViewModel(private val repository: MiProfeRepository) : ViewModel() {
     val sendProposal = repository::sendConnectionProposal
     val correctMyData = repository::correctMyData
     val removeMeasures = repository::removeMeasures
+    val updateMeasures = repository::updateMeasures
     val removeExactLocation = repository::removeExactLocation
 
     // En el scope del ViewModel: al borrar, la pantalla se va antes de que termine.

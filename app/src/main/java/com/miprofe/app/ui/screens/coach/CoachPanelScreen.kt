@@ -84,11 +84,14 @@ fun CoachPanelScreen(
             PanelTab(CoachTab.PERFIL, "Perfil", PanelIcons.Perfil)
         ),
         topBar = {
-            MiProfeTopBar(
-                user = coachUser,
-                subtitle = coachUser.ubicacionBase.barrio,
-                onSignOut = { inbox.commitReject(); onSignOut() }
-            )
+            // Perfil lleva su propio encabezado.
+            if (!navController.isOn(CoachTab.PERFIL)) {
+                MiProfeTopBar(
+                    user = coachUser,
+                    subtitle = coachUser.ubicacionBase.barrio,
+                    onSignOut = { inbox.commitReject(); onSignOut() }
+                )
+            }
         },
         bottomStrip = { RejectStrip(inbox, coachUser.id, navController.isOn(CoachTab.PROPUESTAS)) }
     ) { tab ->
@@ -136,7 +139,9 @@ fun CoachPanelScreen(
                 }
             )
 
-            CoachTab.PERFIL -> profileTab(state, coachUser, profile, viewModel, onOpenAvatarSetup)
+            CoachTab.PERFIL -> item {
+                CoachProfileTab(state, coachUser, profile, viewModel, { inbox.commitReject(); onSignOut() }, onOpenAvatarSetup)
+            }
         }
     }
 

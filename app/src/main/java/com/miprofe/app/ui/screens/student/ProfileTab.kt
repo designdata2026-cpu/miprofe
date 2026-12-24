@@ -1,86 +1,26 @@
 package com.miprofe.app.ui.screens.student
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.miprofe.app.data.remote.FirestoreMappers
 import com.miprofe.app.data.repository.MiProfeUiState
+import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.catalog.StudentQuestions
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.StudentViewModel
-import com.miprofe.app.ui.components.AppearanceCard
 import com.miprofe.app.ui.components.*
-import com.miprofe.app.ui.theme.MiProfeBorder
-import com.miprofe.app.ui.theme.MiProfeInk
+import com.miprofe.app.ui.screens.AvatarSliderRow
+import com.miprofe.app.ui.theme.MiProfeTextMuted
+import kotlin.math.roundToInt
 
-internal fun LazyListScope.profileTab(
-    state: MiProfeUiState,
-    studentUser: User,
-    profile: StudentProfile,
-    viewModel: StudentViewModel,
-    onOpenAvatarSetup: () -> Unit,
-    onOpenStep: (String) -> Unit
-) {
-    val missing = StudentQuestions.missing(profile, state.health, studentUser.ubicacionBase.barrio)
-    if (missing.isNotEmpty()) {
-        item { CompleteProfileCard(missing, onOpenStep) }
-    }
-    item {
-        DynamicGymAvatar(
-            pesoKg = studentUser.pesoKg,
-            estaturaCm = studentUser.estaturaCm,
-            edad = studentUser.edad,
-            generoCuerpo = studentUser.generoCuerpo,
-            avatar = studentUser.avatar,
-            figuraFija = studentUser.figuraFija,
-            objetivo = profile.objetivo,
-            fotoPerfilUri = studentUser.fotoPerfilUri,
-            title = studentUser.nombre,
-            subtitle = listOfNotNull(
-                studentUser.ubicacionBase.barrio.ifBlank { profile.ciudad }.takeIf { it.isNotBlank() },
-                studentUser.edad?.let { "$it años" }
-            ).joinToString(" · "),
-            compact = false,
-            onEditClick = onOpenAvatarSetup,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-    if (studentUser.pesoKg != null && studentUser.estaturaCm != null) {
-        item { BmiCard(studentUser.pesoKg, studentUser.estaturaCm, studentUser.anioNacimiento, profile.objetivo) }
-    }
-    item {
-        StudentProfileEditor(
-            studentUser = studentUser,
-            profile = profile,
-            objetivos = state.objetivosCatalog,
-            especialidades = state.especialidadesCatalog,
-            onSave = viewModel.updateProfile
-        )
-    }
-    item { AppearanceCard() }
-    item {
-        MyDataCard(
-            user = studentUser,
-            onCorrect = viewModel.correctMyData,
-            onRemoveMeasures = viewModel.removeMeasures,
-            onRemoveLocation = viewModel.removeExactLocation,
-            onDelete = viewModel::deleteAccount,
-            health = state.health,
-            onEditHealth = { onOpenStep(StudentQuestions.MOLESTIAS) },
-            onRemoveHealth = viewModel.removeHealth
-        )
-    }
-}
+private enum class Row { META, HORARIO, PRESUPUESTO, ZONA, MEDIDAS, APARIENCIA, CUENTA }
 
 private val stepNames = mapOf(
     StudentQuestions.ANTIGUEDAD to "Hace cuánto entrenas",
@@ -94,151 +34,166 @@ private val stepNames = mapOf(
 )
 
 @Composable
-private fun CompleteProfileCard(missing: List<String>, onOpenStep: (String) -> Unit) {
-    SectionCard(title = "Completa tu perfil", subtitle = "Toca lo que quieras responder", showHeaderDivider = true) {
-        missing.forEach { step ->
-            MiProfeSecondaryButton(
-                text = stepNames.getValue(step),
-                height = 44.dp,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { onOpenStep(step) }
-            )
-        }
-    }
-}
-
-
-@Composable
-private fun StudentProfileEditor(
+internal fun StudentProfileTab(
+    state: MiProfeUiState,
     studentUser: User,
     profile: StudentProfile,
-    objetivos: List<CatalogItem>,
-    especialidades: List<CatalogItem>,
-    onSave: (StudentProfile, GeoLocation?) -> Unit
+    viewModel: StudentViewModel,
+    onSignOut: () -> Unit,
+    onOpenAvatarSetup: () -> Unit,
+    onOpenStep: (String) -> Unit
 ) {
-    var objetivo by remember(profile) { mutableStateOf(profile.objetivo) }
-    var specs by remember(profile) { mutableStateOf(profile.especialidadesInteres.toSet()) }
-    var level by remember(profile) { mutableStateOf(profile.nivelExperiencia) }
-    var selectedLocation by remember(studentUser) { mutableStateOf(studentUser.ubicacionBase) }
-    var budgetText by remember(profile) { mutableStateOf(profile.presupuestoMaxCop?.toString().orEmpty()) }
-    var modality by remember(profile) { mutableStateOf(profile.modalidadPreferida) }
-    var horarios by remember(profile) { mutableStateOf(studentSchedulesToPairs(profile.horariosDisponibles)) }
-    var saveAttempted by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf<Row?>(null) }
+    val close = { open = null }
+    val zone = studentUser.ubicacionBase.barrio.ifBlank { profile.ciudad }
 
-    SectionCard(
-        title = "Preferencias de entrenamiento",
-        subtitle = "Actualiza tu meta, presupuesto COP y horarios disponibles",
-        showHeaderDivider = true
-    ) {
-        Text(
-            "Objetivo primario",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MiProfeInk
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    ProfileHeader(studentUser, profile.objetivo, zone, onOpenAvatarSetup)
+
+    // Lo que ya saltó va al final: así no tapa las demás preguntas.
+    val skipped = state.setupProgress?.omitidos.orEmpty()
+    val missing = StudentQuestions.missing(profile, state.health, studentUser.ubicacionBase.barrio).sortedBy { it in skipped }
+    missing.firstOrNull()?.let { step ->
+        PendingQuestion(stepNames.getValue(step), stepNames.size - missing.size, stepNames.size) { onOpenStep(step) }
+    }
+
+    val days = profile.horariosDisponibles.map { it.dia }.distinct()
+    val measures = listOfNotNull(studentUser.pesoKg?.let { "${it.toInt()} kg" }, studentUser.estaturaCm?.let { "$it cm" })
+    ProfileRows(
+        listOf(
+            Triple("Tu meta", profile.objetivo.takeIf { it.isNotBlank() }?.let(GymCatalogs::objetivoLabel) ?: "Sin definir") { open = Row.META },
+            Triple("Horario", if (days.isEmpty()) "Sin definir" else GymCatalogs.diasSemana.filter { it in days }.joinToString(", ")) { open = Row.HORARIO },
+            Triple("Presupuesto", profile.presupuestoMaxCop?.let { "Hasta ${formatCopShort(it)} por sesión" } ?: "Sin definir") { open = Row.PRESUPUESTO },
+            Triple("Zona", zone.ifBlank { "Sin zona" }) { open = Row.ZONA },
+            Triple("Medidas", (if (measures.isEmpty()) "Sin datos" else measures.joinToString(" · ")) + ". Solo las ves tú") { open = Row.MEDIDAS },
+            Triple("Apariencia", themeLabel()) { open = Row.APARIENCIA },
+            Triple("Cuenta y sesión", studentUser.email.ifBlank { "Tus datos" }) { open = Row.CUENTA }
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(objetivos) { obj ->
-                FilterChip(
-                    selected = objetivo == obj.key,
-                    onClick = { objetivo = obj.key },
-                    label = { Text(obj.label) }
+    )
+
+    }
+
+    when (open) {
+        Row.META -> {
+            var goal by remember { mutableStateOf(profile.objetivo) }
+            var specs by remember { mutableStateOf(profile.especialidadesInteres.toSet()) }
+            var level by remember { mutableStateOf(profile.nivelExperiencia) }
+            var modality by remember { mutableStateOf(profile.modalidadPreferida) }
+            EditSheet(
+                title = "Tu meta",
+                dirty = goal != profile.objetivo || specs != profile.especialidadesInteres.toSet() ||
+                    level != profile.nivelExperiencia || modality != profile.modalidadPreferida,
+                onDismiss = close,
+                onSave = {
+                    viewModel.updateProfile(
+                        profile.copy(objetivo = goal, especialidadesInteres = specs.toList(), nivelExperiencia = level, modalidadPreferida = modality),
+                        null
+                    )
+                }
+            ) {
+                FieldTitle("Objetivo primario")
+                ChipFlow(state.objetivosCatalog, { it.label }, { it.key == goal }) { goal = it.key }
+                FieldTitle("Especialidades de interés")
+                ChipFlow(state.especialidadesCatalog, { it.label }, { it.key in specs }) {
+                    specs = if (it.key in specs) specs - it.key else specs + it.key
+                }
+                FieldTitle("Nivel actual")
+                ChipFlow(StudentLevel.entries, { it.label }, { it == level }) { level = it.takeIf { l -> l != level } }
+                FieldTitle("Modalidad preferida")
+                ChipFlow(TrainingModality.entries, { it.label }, { it == modality }) { modality = it.takeIf { m -> m != modality } }
+            }
+        }
+
+        Row.HORARIO -> {
+            val before = studentSchedulesToPairs(profile.horariosDisponibles)
+            var slots by remember { mutableStateOf(before) }
+            EditSheet("Horario", slots != before, close, { viewModel.updateProfile(profile.copy(horariosDisponibles = pairsToStudentSchedules(slots)), null) }) {
+                ScheduleMatrixPicker(
+                    selectedSlots = slots,
+                    onToggleSlot = { day, hours -> slots = if (day to hours in slots) slots - (day to hours) else slots + (day to hours) }
                 )
             }
         }
-        Text(
-            "Especialidades de interés",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MiProfeInk
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(especialidades) { esp ->
-                val selected = specs.contains(esp.key)
-                FilterChip(
-                    selected = selected,
-                    onClick = { specs = if (selected) specs - esp.key else specs + esp.key },
-                    label = { Text(esp.label) }
+
+        Row.PRESUPUESTO -> {
+            val before = profile.presupuestoMaxCop?.toString().orEmpty()
+            var budget by remember { mutableStateOf(before) }
+            EditSheet("Presupuesto", budget != before, close, { viewModel.updateProfile(profile.copy(presupuestoMaxCop = budget.toIntOrNull()), null) }) {
+                OutlinedTextField(
+                    value = budget,
+                    onValueChange = { budget = it.filter(Char::isDigit).take(7) },
+                    label = { Text("Máximo por sesión (COP)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
                 )
             }
         }
-        Text(
-            "Nivel actual",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MiProfeInk
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            StudentLevel.entries.forEach { lv ->
-                FilterChip(
-                    selected = level == lv,
-                    onClick = { level = lv.takeIf { it != level } },
-                    label = { Text(lv.label) }
+
+        Row.ZONA -> {
+            var location by remember { mutableStateOf(studentUser.ubicacionBase) }
+            fun save(value: GeoLocation) = viewModel.updateProfile(
+                profile.copy(zonasPreferidas = listOf(value.barrio).filter { it.isNotBlank() }),
+                value
+            )
+            val changed = location.barrio != studentUser.ubicacionBase.barrio ||
+                location.latitud != studentUser.ubicacionBase.latitud || location.longitud != studentUser.ubicacionBase.longitud
+            EditSheet("Zona", changed, close, { save(location) }) {
+                ZonePicker(selected = location.barrio, onSelected = { location = it })
+                LocationPickerField(
+                    location = location,
+                    avatar = publicAvatar(studentUser),
+                    label = "Punto exacto (opcional, solo lo ves tú)",
+                    // "Guardar este punto" guarda de una vez, con la zona que se ve.
+                    onLocationSelected = { location = it; save(it) }
                 )
             }
         }
-        HorizontalDivider(color = MiProfeBorder.copy(alpha = 0.6f))
-        ZonePicker(selected = selectedLocation.barrio, onSelected = { selectedLocation = it })
-        LocationPickerField(
-            location = selectedLocation,
-            label = "Punto exacto (opcional, solo lo ves tú)",
-            onLocationSelected = { selectedLocation = selectedLocation.copy(latitud = it.latitud, longitud = it.longitud) }
-        )
-        Text(
-            "Modalidad preferida",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MiProfeInk
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(TrainingModality.entries) { m ->
-                FilterChip(
-                    selected = modality == m,
-                    onClick = { modality = m.takeIf { it != modality } },
-                    label = { Text(m.label) }
+
+        Row.MEDIDAS -> {
+            var weight by remember(studentUser.pesoKg) { mutableStateOf(studentUser.pesoKg) }
+            var height by remember(studentUser.estaturaCm) { mutableStateOf(studentUser.estaturaCm) }
+            EditSheet(
+                "Medidas",
+                weight != studentUser.pesoKg || height != studentUser.estaturaCm,
+                close,
+                { viewModel.updateMeasures(weight, height) }
+            ) {
+                Text(
+                    "Solo las ves tú. Con tu peso y estatura armamos tu personaje y te explicamos tu IMC. Es opcional. " +
+                        "Si los pones, das permiso para guardarlos y los puedes quitar cuando quieras.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MiProfeTextMuted
+                )
+                AvatarSliderRow("Peso", "kg", weight, 70f, { weight = it.roundToInt().toFloat() }, 42f..135f)
+                AvatarSliderRow("Estatura", "cm", height?.toFloat(), 170f, { height = it.toInt() }, 145f..205f)
+                BmiCard(weight, height, studentUser.anioNacimiento, profile.objetivo)
+                if (studentUser.pesoKg != null || studentUser.estaturaCm != null) {
+                    MiProfeSecondaryButton(text = "Quitar mis medidas", modifier = Modifier.fillMaxWidth(), onClick = viewModel.removeMeasures)
+                }
+            }
+        }
+
+        Row.APARIENCIA -> AppearanceSheet(close)
+
+        Row.CUENTA -> {
+            var dirty by remember { mutableStateOf(false) }
+            AccountSheet(studentUser, dirty, close, onSignOut) { closeSheet ->
+                MyDataCard(
+                    user = studentUser,
+                    onCorrect = viewModel.correctMyData,
+                    onRemoveMeasures = viewModel.removeMeasures,
+                    onRemoveLocation = viewModel.removeExactLocation,
+                    onDelete = viewModel::deleteAccount,
+                    health = state.health,
+                    onEditHealth = { closeSheet { open = null; onOpenStep(StudentQuestions.MOLESTIAS) } },
+                    onRemoveHealth = viewModel.removeHealth,
+                    onDirty = { dirty = it }
                 )
             }
         }
-        Text(
-            "Disponibilidad horaria",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MiProfeInk
-        )
-        ScheduleMatrixPicker(
-            selectedSlots = horarios,
-            showWarning = saveAttempted,
-            onToggleSlot = { day, slot ->
-                val pair = day to slot
-                horarios = if (horarios.contains(pair)) horarios - pair else horarios + pair
-            }
-        )
-        OutlinedTextField(
-            value = budgetText,
-            onValueChange = { budgetText = it.filter(Char::isDigit) },
-            label = { Text("Techo presupuestario por sesión (COP)") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-        MiProfePrimaryButton(
-            text = "Guardar requerimientos",
-            icon = Icons.Default.Check,
-            height = 48.dp,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                saveAttempted = true
-                val updated = profile.copy(
-                    objetivo = objetivo,
-                    especialidadesInteres = specs.toList(),
-                    nivelExperiencia = level,
-                    zonasPreferidas = listOf(selectedLocation.barrio).filter { it.isNotBlank() },
-                    horariosDisponibles = pairsToStudentSchedules(horarios),
-                    presupuestoMaxCop = budgetText.toIntOrNull(),
-                    modalidadPreferida = modality
-                )
-                onSave(updated, selectedLocation)
-            }
-        )
+
+        null -> Unit
     }
 }

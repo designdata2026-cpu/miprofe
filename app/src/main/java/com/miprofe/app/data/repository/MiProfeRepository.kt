@@ -1357,6 +1357,14 @@ class MiProfeRepository(
         scope.launch { persistOwnData(me, updated) }
     }
 
+    /** Solo peso y estatura; sin dato se queda sin dato. */
+    fun updateMeasures(pesoKg: Float?, estaturaCm: Int?) {
+        val me = _uiState.value.currentUser ?: return
+        val updated = me.copy(pesoKg = pesoKg, estaturaCm = estaturaCm)
+        applyOwn(updated, "Medidas guardadas")
+        scope.launch { persistOwnData(me, updated) }
+    }
+
     fun removeMeasures() {
         val me = _uiState.value.currentUser ?: return
         val updated = me.copy(pesoKg = null, estaturaCm = null)

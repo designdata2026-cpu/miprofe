@@ -136,13 +136,16 @@ fun MiProfeDialog(
 @Composable
 fun MiProfeSheet(
     onDismissRequest: () -> Unit,
+    /** En false, el gesto de cerrar se queda quieto: quien lo pone avisa lo que falta. */
+    canClose: () -> Boolean = { true },
     content: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit
 ) {
     val reduceMotion = rememberReduceMotion()
     var drag by remember { mutableFloatStateOf(0f) }
     val dismissDistance = with(LocalDensity.current) { 96.dp.toPx() }
     OverlayWindow(enterMs = 320, exitMs = 220) { progress, close ->
-        OverlayScrim(progress, { close(onDismissRequest) }) {
+        val dismiss = { if (canClose()) close(onDismissRequest) else drag = 0f }
+        OverlayScrim(progress, dismiss) {
             Box(
                 modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(top = 24.dp),
                 contentAlignment = Alignment.BottomCenter
@@ -160,7 +163,7 @@ fun MiProfeSheet(
                             orientation = Orientation.Vertical,
                             state = rememberDraggableState { drag = (drag + it).coerceAtLeast(0f) },
                             onDragStopped = { velocity ->
-                                if (drag > dismissDistance || velocity > 1200f) close(onDismissRequest) else drag = 0f
+                                if (drag > dismissDistance || velocity > 1200f) dismiss() else drag = 0f
                             }
                         )
                         .swallowClicks(),

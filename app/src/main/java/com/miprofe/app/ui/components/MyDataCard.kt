@@ -35,7 +35,9 @@ fun MyDataCard(
     // Solo el alumno tiene molestias.
     health: HealthData? = null,
     onEditHealth: (() -> Unit)? = null,
-    onRemoveHealth: () -> Unit = {}
+    onRemoveHealth: () -> Unit = {},
+    /** Avisa si hay correcciones sin guardar. */
+    onDirty: (Boolean) -> Unit = {}
 ) {
     var nombre by remember(user.nombre) { mutableStateOf(user.nombre) }
     var telefono by remember(user.telefonoContacto) { mutableStateOf(user.telefonoContacto) }
@@ -46,6 +48,9 @@ fun MyDataCard(
     var deleting by rememberSaveable { mutableStateOf(false) }
     val hasMeasures = user.pesoKg != null || user.estaturaCm != null
     val hasExactLocation = !FirestoreMappers.isZoneCenter(user.ubicacionBase)
+    val dirty = nombre.trim() != user.nombre || telefono.trim() != user.telefonoContacto ||
+        year != user.anioNacimiento?.toString().orEmpty()
+    SideEffect { onDirty(dirty) }
 
     SectionCard(title = "Mis datos", subtitle = "Lo que guardamos de ti", showHeaderDivider = true) {
         DataLine("Correo", user.email.ifBlank { "Sin dato" })

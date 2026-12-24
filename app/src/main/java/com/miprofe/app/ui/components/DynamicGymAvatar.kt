@@ -14,12 +14,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,10 +38,9 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.model.AvatarStyle
 import com.miprofe.app.ui.theme.MiProfeOnLime
 import com.miprofe.app.ui.theme.MiProfeLime
@@ -86,18 +83,6 @@ fun legacyAvatarStyle(generoCuerpo: String): AvatarStyle {
 }
 
 /**
- * Etiqueta legible del estilo de personaje para subtítulos y chips.
- */
-fun bodyStyleLabel(style: AvatarStyle): String {
-    val figure = when (style.figura) {
-        "femenino" -> "Mujer"
-        "neutro" -> "Neutro"
-        else -> "Hombre"
-    }
-    return if (style.atletico) "$figure · Atlético" else "$figure · Estándar"
-}
-
-/**
  * Personaje ilustrado que responde de forma continua a las medidas del usuario:
  * - Peso (IMC sin zona muerta ni tope temprano): escala hombros, pecho, brazos, antebrazos,
  *   cintura, abdomen, cadera, muslos, pantorrillas, cuello, rostro y postura de apoyo.
@@ -116,10 +101,9 @@ fun DynamicGymAvatar(
     fotoPerfilUri: String,
     modifier: Modifier = Modifier,
     edad: Int? = null,
-    title: String? = null,
-    subtitle: String? = null,
-    compact: Boolean = true,
-    onEditClick: (() -> Unit)? = null
+    stageHeight: Dp = 232.dp,
+    /** Solo la figura, sin tarjeta ni foto. */
+    bare: Boolean = false
 ) {
     val context = LocalContext.current
     var photoBitmap by remember(fotoPerfilUri) { mutableStateOf<ImageBitmap?>(null) }
@@ -187,6 +171,31 @@ fun DynamicGymAvatar(
         ),
         label = "avatar_breath"
     )
+    val figure: @Composable (Modifier) -> Unit = { canvas ->
+        Canvas(modifier = canvas) {
+            // Se lee aquí para que la respiración solo vuelva a dibujar, sin recomponer.
+            val breath = if (reduceMotion) 0f else breathAnim.value
+            drawGymCharacter(
+                AvatarPose(
+                    heightFactor = heightFactor,
+                    mass = mass,
+                    softness = softness,
+                    tone = athleticTone,
+                    ageF = ageF,
+                    fem = fem,
+                    style = style,
+                    isAthletic = isAthletic,
+                    stance = if (isMuscular || isCardio) Stance.MANCUERNA else Stance.LIBRE,
+                    breath = breath
+                ),
+                breath
+            )
+        }
+    }
+    if (bare) {
+        figure(modifier.height(stageHeight))
+        return
+    }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
@@ -200,166 +209,48 @@ fun DynamicGymAvatar(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (!compact && (!title.isNullOrBlank() || onEditClick != null)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        AvatarPhotoCircle(photoBitmap = photoBitmap, sizeDp = 46)
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = title ?: "Tu personaje",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = subtitle ?: listOf(bodyStyleLabel(style), GymCatalogs.objetivoLabel(objetivo))
-                                    .filter { it.isNotBlank() }.joinToString(" · "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFA1A1A6),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    if (onEditClick != null) {
-                        val editInteraction = remember { MutableInteractionSource() }
-                        Surface(
-                            onClick = onEditClick,
-                            interactionSource = editInteraction,
-                            color = MiProfeLime,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.pressScale(editInteraction)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = null,
-                                    tint = MiProfeOnLime,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "Editar",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MiProfeOnLime
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AvatarPhotoCircle(photoBitmap = photoBitmap, sizeDp = 36)
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Surface(
-                            color = MiProfeLime.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, MiProfeLime.copy(alpha = 0.30f))
-                        ) {
-                            Text(
-                                text = if (edad != null) stageLabel else "—",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MiProfeLime,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                        if (isAthletic) {
-                            Text(
-                                text = "Atlético",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFA1A1A6),
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (compact) 232.dp else 212.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF1C1C1F)),
-                contentAlignment = Alignment.BottomCenter
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    // Se lee aquí para que la respiración solo vuelva a dibujar, sin recomponer.
-                    val breath = if (reduceMotion) 0f else breathAnim.value
-                    drawGymCharacter(
-                        AvatarPose(
-                            heightFactor = heightFactor,
-                            mass = mass,
-                            softness = softness,
-                            tone = athleticTone,
-                            ageF = ageF,
-                            fem = fem,
-                            style = style,
-                            isAthletic = isAthletic,
-                            stance = if (isMuscular || isCardio) Stance.MANCUERNA else Stance.LIBRE,
-                            breath = breath
-                        ),
-                        breath
-                    )
-                }
-            }
-
-            if (!compact) {
-                Surface(
-                    color = Color.White.copy(alpha = 0.05f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
-                    modifier = Modifier.fillMaxWidth()
+                AvatarPhotoCircle(photoBitmap = photoBitmap, sizeDp = 36)
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        color = MiProfeLime.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, MiProfeLime.copy(alpha = 0.30f))
                     ) {
-                        val cells = listOf(
-                            Triple("Peso", pesoKg?.let { "${it.toInt()} kg" } ?: "—", Color.White),
-                            Triple("Estatura", estaturaCm?.let { "$it cm" } ?: "—", MiProfeLime),
-                            Triple("Edad", edad?.toString() ?: "—", Color.White)
+                        Text(
+                            text = if (edad != null) stageLabel else "—",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MiProfeLime,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
-                        cells.forEachIndexed { i, (label, value, color) ->
-                            if (i > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(1.dp)
-                                        .fillMaxHeight()
-                                        .background(Color.White.copy(alpha = 0.10f))
-                                )
-                            }
-                            AvatarMetricCell(label = label, value = value, valueColor = color, modifier = Modifier.weight(1f))
-                        }
+                    }
+                    if (isAthletic) {
+                        Text(
+                            text = "Atlético",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFA1A1A6),
+                            maxLines = 1
+                        )
                     }
                 }
             }
+
+            figure(
+                Modifier
+                    .fillMaxWidth()
+                    .height(stageHeight)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF1C1C1F))
+            )
         }
     }
 }
@@ -476,33 +367,5 @@ private fun AvatarPhotoCircle(
                 modifier = Modifier.size((sizeDp * 0.48f).dp)
             )
         }
-    }
-}
-
-@Composable
-private fun AvatarMetricCell(
-    label: String,
-    value: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier.padding(horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp)
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge.copy(fontFamily = MiProfeMono),
-            fontWeight = FontWeight.SemiBold,
-            color = valueColor,
-            maxLines = 1
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFFA1A1A6),
-            maxLines = 1
-        )
     }
 }
