@@ -95,7 +95,9 @@ internal fun LazyListScope.summaryTab(
                 HorizontalDivider(color = MiProfeBorder)
             }
         }
-    } else if (!coachUser.pausado) {
+    } else if (!coachUser.sinPropuestas && (state.coachesLoading || state.studentsLoading)) {
+        item { CardSkeletons() }
+    } else if (!coachUser.sinPropuestas) {
         item {
             CharacterEmptyState(
                 avatar = ownAvatar(coachUser),

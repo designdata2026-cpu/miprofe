@@ -1,23 +1,17 @@
 package com.miprofe.app.ui.components
 
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.runtime.saveable.rememberSaveable
 import com.miprofe.app.ui.theme.MiProfeMono
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -32,8 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
@@ -53,17 +45,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.model.DaySchedule
 import com.miprofe.app.domain.model.ProposalStatus
 import com.miprofe.app.domain.model.StudentSchedule
-import com.miprofe.app.domain.model.User
 import com.miprofe.app.domain.model.VerificationStatus
 import com.miprofe.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -513,153 +502,6 @@ fun SectionHeader(
     }
 }
 
-/**
- * Tarjeta de cifra: etiqueta, número en mono y, si hay algo pendiente, un punto lima.
- */
-@Composable
-fun AnimatedKpiCard(
-    label: String,
-    targetValue: Int,
-    suffix: String = "",
-    onClick: (() -> Unit)? = null,
-    highlight: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    val animated by animateIntAsState(
-        targetValue = targetValue,
-        animationSpec = tween(durationMillis = 260, easing = EmilEaseOut),
-        label = "kpi_anim"
-    )
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        modifier = modifier
-            .then(if (onClick != null) Modifier.pressScale(interactionSource) else Modifier),
-        color = MiProfeCard,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MiProfeBorder),
-        onClick = onClick ?: {},
-        enabled = onClick != null,
-        interactionSource = interactionSource
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                FitText(label, MaterialTheme.typography.labelMedium, MiProfeTextMuted, Modifier.weight(1f, fill = false))
-                if (highlight) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .background(MiProfeLime, CircleShape)
-                    )
-                }
-            }
-            Text(
-                text = "$animated$suffix",
-                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MiProfeMono),
-                color = MiProfeInk,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-/**
- * Cabecera de página sin fondo: título que nombra el contexto, una línea de apoyo,
- * cifras en mono y, como mucho, una acción (el único uso de lima de la cabecera).
- */
-@Composable
-fun MiProfePageHeader(
-    title: String,
-    subtitle: String,
-    metrics: List<Pair<String, String>> = emptyList(),
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-    greeting: String? = null
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            greeting?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MiProfeInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                color = MiProfeInk
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MiProfeTextMuted
-            )
-        }
-
-        if (metrics.isNotEmpty() || (!actionLabel.isNullOrBlank() && onAction != null)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    metrics.forEach { (label, value) ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = value,
-                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MiProfeMono),
-                                color = MiProfeInk,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MiProfeTextMuted,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                if (!actionLabel.isNullOrBlank() && onAction != null) {
-                    val actionInteraction = remember { MutableInteractionSource() }
-                    Surface(
-                        onClick = onAction,
-                        interactionSource = actionInteraction,
-                        color = MiProfeLime,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .padding(start = 12.dp)
-                            .pressScale(actionInteraction)
-                    ) {
-                        Text(
-                            text = actionLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MiProfeOnLime,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun MetaTagPill(
     text: String,
@@ -745,31 +587,6 @@ fun ProposalStatusBadge(status: ProposalStatus) {
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
-    }
-}
-
-/**
- * Entrada suave sin scale(0). Mantiene animaciones cortas y no intrusivas.
- */
-@Composable
-fun AnimatedEntrance(
-    delayMillis: Int = 0,
-    content: @Composable () -> Unit
-) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (delayMillis > 0) kotlinx.coroutines.delay(delayMillis.toLong())
-        visible = true
-    }
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(animationSpec = tween(durationMillis = 190, easing = EmilEaseOut)) +
-            slideInVertically(
-                initialOffsetY = { (it * 0.03f).toInt() },
-                animationSpec = tween(durationMillis = 190, easing = EmilEaseOut)
-            )
-    ) {
-        content()
     }
 }
 

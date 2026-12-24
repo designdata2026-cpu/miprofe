@@ -97,7 +97,7 @@ fun ReportSheet(form: ReportForm, state: MiProfeUiState, user: User, places: Lis
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Lock, contentDescription = null, tint = MiProfeTextMuted, modifier = Modifier.size(16.dp))
                         Text(
-                            "${picked.first.nombre.trim().substringBefore(' ')} no ve quién lo reportó",
+                            "${picked.first.nombre.trim().substringBefore(' ')} no ve quién hizo el reporte",
                             style = MaterialTheme.typography.bodySmall,
                             color = MiProfeTextMuted
                         )

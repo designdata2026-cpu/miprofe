@@ -3,6 +3,7 @@ package com.miprofe.app.ui.screens.coach
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -57,6 +58,7 @@ internal fun LazyListScope.requestsTab(
     total: Int,
     taken: Set<String>,
     users: List<User>,
+    loading: Boolean,
     recentFirst: Boolean,
     onOrder: (recent: Boolean) -> Unit,
     activeFilters: Int,
@@ -79,6 +81,10 @@ internal fun LazyListScope.requestsTab(
             style = MaterialTheme.typography.headlineSmall,
             color = MiProfeInk
         )
+    }
+    if (total == 0 && loading) {
+        item { CardSkeletons() }
+        return
     }
     if (total == 0) {
         item {
@@ -117,11 +123,11 @@ internal fun LazyListScope.requestsTab(
             )
         }
     }
-    items(requests, key = { it.id }) { request ->
+    itemsIndexed(requests, key = { _, it -> it.id }) { index, request ->
         val days = ScheduleFit.days(request.horario, coachSchedulesToPairs(profile.disponibilidadHoraria))
-        RequestCard(request, users.firstOrNull { it.id == request.alumnoId }, days) {
+        RequestCard(request, users.firstOrNull { it.id == request.alumnoId }, days, Modifier.enterOnce("solicitudes:${coachUser.id}", index)) {
             when {
-                coachUser.pausado -> Unit
+                coachUser.sinPropuestas -> Unit
                 request.alumnoId in taken -> MiProfeSecondaryButton(
                     text = "Ver propuesta",
                     onClick = { onSeeProposal(request.alumnoId) },
@@ -136,9 +142,9 @@ internal fun LazyListScope.requestsTab(
 }
 
 @Composable
-private fun RequestCard(request: OpenRequest, student: User?, days: ScheduleFit.DayFit?, action: @Composable () -> Unit) {
+private fun RequestCard(request: OpenRequest, student: User?, days: ScheduleFit.DayFit?, modifier: Modifier, action: @Composable () -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, MiProfeBorder)

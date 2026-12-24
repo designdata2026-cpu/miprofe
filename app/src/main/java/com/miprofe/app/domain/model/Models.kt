@@ -129,6 +129,8 @@ data class User(
     /** Lo pone el equipo; la app solo lo lee. */
     val pausado: Boolean = false
 ) {
+    /** En pausa o rechazado: no propone ni le proponen. El pendiente sí. */
+    val sinPropuestas: Boolean get() = pausado || estadoVerificacion == VerificationStatus.RECHAZADO
     val edad: Int? get() = anioNacimiento?.let { java.time.Year.now().value - it }
 }
 

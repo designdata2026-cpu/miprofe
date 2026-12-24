@@ -180,10 +180,11 @@ service cloud.firestore {
         && d.terminada_en == request.time;
     }
 
-    // En pausa no se abren propuestas nuevas. Se mira a los dos: el tipo se puede falsear.
+    // En pausa o rechazado no se abren propuestas nuevas. Se mira a los dos: el tipo se puede falsear.
     function enPausa(uid) {
       let p = /databases/$(database)/documents/users/$(uid);
-      return exists(p) && get(p).data.get('pausado', false);
+      return exists(p)
+        && (get(p).data.get('pausado', false) || get(p).data.get('estado_verificacion', '') == 'rechazado');
     }
 
     match /connection_proposals/{proposalId} {
@@ -220,11 +221,14 @@ service cloud.firestore {
         || (p.tipo == 'coach_a_alumno' && p.emisor_id == d.coach_id && p.receptor_id == request.auth.uid);
     }
 
+    function corto(d, k) { return d.get(k, '') is string && d.get(k, '').size() <= 60; }
+
     function reporteNuevo(d) {
       return d.reportado_por == request.auth.uid
         && d.estado == 'abierto'
         && d.creado_en == request.time
         && d.detalle is string && d.detalle.size() <= 500
+        && corto(d, 'zona_id') && corto(d, 'pantalla') && corto(d, 'version')
         && d.keys().hasOnly(['tipo', 'motivo', 'detalle', 'reportado_por', 'zona_id', 'estado', 'creado_en',
             'coach_id', 'propuesta_id', 'pantalla', 'version'])
         && ((d.tipo == 'app' && d.motivo in ['se_cerro', 'no_carga', 'otra'] && !('coach_id' in d))

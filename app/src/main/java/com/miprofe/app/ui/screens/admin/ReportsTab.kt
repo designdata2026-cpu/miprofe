@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
@@ -95,20 +96,31 @@ internal fun LazyListScope.reportsTab(
 
     val paused = state.users.filter { user -> user.pausado && cases.none { it.key == user.id } }
     if (if (showApp) issues.isEmpty() else cases.isEmpty()) {
-        item { CharacterEmptyState(avatar = adminAvatar, stance = Stance.FESTEJA, speech = "Todo en orden, no hay nada por revisar") }
+        item {
+            if (state.reportsLoading) CardSkeletons()
+            else CharacterEmptyState(avatar = adminAvatar, stance = Stance.FESTEJA, speech = "Todo en orden, no hay nada por revisar")
+        }
     }
 
     if (showApp) {
-        items(issues, key = { it.key }) { IssueCard(it, viewModel) }
+        itemsIndexed(issues, key = { _, it -> it.key }) { index, issue ->
+            Box(Modifier.enterOnce("reportes:app", index)) { IssueCard(issue, viewModel) }
+        }
     } else {
-        cases.firstOrNull()?.let { case -> item(key = case.key) { TopCase(state, case, openCase) } }
-        items(cases.drop(1), key = { it.key }) { case ->
+        cases.firstOrNull()?.let { case ->
+            item(key = case.key) { Box(Modifier.enterOnce("reportes:coach", 0)) { TopCase(state, case, openCase) } }
+        }
+        itemsIndexed(cases.drop(1), key = { _, it -> it.key }) { index, case ->
             val coach = state.users.firstOrNull { it.id == case.key }
             val line = if (coach?.pausado == true) "En pausa mientras revisas" else Reports.label(case.first.motivo)
-            CaseRow(coach, line, AdminBoard.count(case.reports.size, "reporte", "reportes")) { openCase(case.key) }
+            Box(Modifier.enterOnce("reportes:coach", index + 1)) {
+                CaseRow(coach, line, AdminBoard.count(case.reports.size, "reporte", "reportes")) { openCase(case.key) }
+            }
         }
-        items(paused, key = { "pause:${it.id}" }) { coach ->
-            CaseRow(coach, "En pausa mientras revisas", null) { openCase(coach.id) }
+        itemsIndexed(paused, key = { _, it -> "pause:${it.id}" }) { index, coach ->
+            Box(Modifier.enterOnce("reportes:coach", cases.size + index)) {
+                CaseRow(coach, "En pausa mientras revisas", null) { openCase(coach.id) }
+            }
         }
         if (cases.isNotEmpty()) item {
             Text(
@@ -288,7 +300,7 @@ internal fun CaseSheet(
                     color = MiProfeWarnFg,
                     modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }
                 )
-                TextButton(onClick = { viewModel.setPaused(coach.id, false) }) { Text("Reactivar", color = MiProfeWarnFg) }
+                TextButton(onClick = { viewModel.setPaused(coach.id, false) }) { Text("Quitar pausa", color = MiProfeWarnFg) }
             }
         }
         case?.reports?.asReversed()?.forEach { report ->

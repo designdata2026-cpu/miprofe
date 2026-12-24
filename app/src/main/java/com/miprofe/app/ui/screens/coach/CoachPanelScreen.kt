@@ -71,9 +71,9 @@ fun CoachPanelScreen(
             state.studentProfiles[u.id]?.let { u to it }
         }
     }
-    // En pausa no puede enviar propuestas, así que no se le sugiere nadie.
+    // En pausa o rechazado no puede enviar propuestas, así que no se le sugiere nadie.
     val suggestedStudents = remember(coachUser, profile, studentPairs, state.proposals) {
-        if (coachUser.pausado) return@remember emptyList()
+        if (coachUser.sinPropuestas) return@remember emptyList()
         val taken = CoachWeek.taken(state.proposals, coachUser.id)
         MatchingEngine.suggestStudentsForCoach(coachUser, profile, studentPairs)
             .filter { it.user.id !in taken }
@@ -119,7 +119,7 @@ fun CoachPanelScreen(
             )
 
             CoachTab.SOLICITUDES -> requestsTab(
-                coachUser, profile, shownRequests, matchingOpenRequests.size, taken, state.users,
+                coachUser, profile, shownRequests, matchingOpenRequests.size, taken, state.users, state.requestsLoading,
                 recentFirst = recentFirst,
                 onOrder = { recentFirst = it },
                 activeFilters = listOf(requestModality != null, onlyMyZones).count { it },

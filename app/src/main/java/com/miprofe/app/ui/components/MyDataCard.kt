@@ -118,10 +118,12 @@ fun MyDataCard(
         OutlinedTextField(
             value = telefono,
             onValueChange = { telefono = it },
-            label = { Text("Teléfono (lo ve quien acepte una propuesta contigo)") },
+            label = { Text("Teléfono") },
+            supportingText = { Text("Lo ve quien acepte una propuesta contigo") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth(),
+            // Con letra grande la etiqueta sube hasta la ayuda del nombre.
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             singleLine = true
         )
         Column {

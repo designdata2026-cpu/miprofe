@@ -79,6 +79,8 @@ data class MiProfeUiState(
     val coachesLoading: Boolean = false,
     /** Todavía no llegó el primer dato de avisos o de propuestas. */
     val requestsLoading: Boolean = false,
+    val studentsLoading: Boolean = false,
+    val reportsLoading: Boolean = false,
     val proposalsLoading: Boolean = false,
     /** Textos de config/pildoras; vacío si no cargaron. */
     val pills: List<String> = emptyList()
@@ -605,6 +607,10 @@ class MiProfeRepository(
     ) {
         val current = _uiState.value.currentUser ?: return
         if (receptorId == current.id) return
+        if (current.sinPropuestas || _uiState.value.users.any { it.id == receptorId && it.sinPropuestas }) {
+            _uiState.update { it.copy(statusMessage = "Ahora no se puede enviar esa propuesta", statusIsError = true) }
+            return
+        }
         val proposal = ConnectionProposal(
             id = newDocId(Collections.PROPOSALS),
             emisorId = current.id,
@@ -939,10 +945,12 @@ class MiProfeRepository(
     private suspend fun send(report: AdminReport): Boolean {
         val me = _uiState.value.currentUser ?: return false
         if (_uiState.value.reports.any { it.id == report.id }) return true
+        // Las reglas admiten hasta 60 en estos tres.
         val full = report.copy(
             reportadoPorId = me.id,
-            zonaId = GymCatalogs.zoneIdOf(me.ubicacionBase.barrio).orEmpty(),
-            version = "Android ${Build.VERSION.RELEASE} · app ${BuildConfig.VERSION_NAME}"
+            zonaId = GymCatalogs.zoneIdOf(me.ubicacionBase.barrio).orEmpty().take(60),
+            pantalla = report.pantalla.take(60),
+            version = "Android ${Build.VERSION.RELEASE} · app ${BuildConfig.VERSION_NAME}".take(60)
         )
         val db = activeFirestore()
         if (db != null) {
@@ -999,7 +1007,7 @@ class MiProfeRepository(
 
     private fun CoroutineScope.startListeners(db: FirebaseFirestore, uid: String) {
         val cache = this@MiProfeRepository.cache
-        _uiState.update { it.copy(coachesLoading = true, requestsLoading = true, proposalsLoading = true) }
+        _uiState.update { it.copy(coachesLoading = true, requestsLoading = true, proposalsLoading = true, studentsLoading = true, reportsLoading = true) }
 
         // Si las reglas aún no abren config, se usan las píldoras fijas sin avisar.
         launch {
@@ -1014,7 +1022,8 @@ class MiProfeRepository(
             cache.bodyKnown = true
             cache.noticesKnown = true
             _uiState.update {
-                it.copy(sessionRestoring = false, setupLoaded = true, coachesLoading = false, requestsLoading = false, proposalsLoading = false)
+                it.copy(sessionRestoring = false, setupLoaded = true, coachesLoading = false, requestsLoading = false, proposalsLoading = false,
+                    studentsLoading = false, reportsLoading = false)
             }
             publishUsers(uid)
         }
@@ -1166,12 +1175,13 @@ class MiProfeRepository(
                     .first()
             }.getOrNull() ?: return@launch
             val students = db.collection(Collections.STUDENT_PROFILES)
-            val docs: Flow<List<DocumentSnapshot>> = if (role == UserRole.ALUMNO) {
-                students.document(uid).snapshotFlow().map { listOfNotNull(it.takeIf { doc -> doc.exists() }) }
+            val docs: Flow<Pair<List<DocumentSnapshot>, Boolean>> = if (role == UserRole.ALUMNO) {
+                students.document(uid).snapshotFlow().map { listOfNotNull(it.takeIf { doc -> doc.exists() }) to true }
             } else {
-                students.snapshotFlow().map { it.documents }
+                students.snapshotFlow(MetadataChanges.INCLUDE).map { it.documents to !it.metadata.isFromCache }
             }
-            observe(uid, docs) { list ->
+            observe(uid, docs) { (list, fromServer) ->
+                if (fromServer || list.isNotEmpty()) _uiState.update { it.copy(studentsLoading = false) }
                 val remote = list.associate { doc ->
                     val profile = FirestoreMappers.studentProfileFrom(doc)
                     profile.userId to profile
@@ -1198,7 +1208,10 @@ class MiProfeRepository(
             val ownReports = if (isAdminClaim) reports else reports.whereEqualTo("reportado_por", uid)
             launch {
                 // Sin las reglas nuevas desplegadas no se lee: no es "Sin conexión".
-                observe(uid, ownReports.snapshotFlow().catch { }) { snap ->
+                val readable = ownReports.snapshotFlow(MetadataChanges.INCLUDE)
+                    .catch { _uiState.update { it.copy(reportsLoading = false) } }
+                observe(uid, readable) { snap ->
+                    if (!snap.metadata.isFromCache || !snap.isEmpty) _uiState.update { it.copy(reportsLoading = false) }
                     val remote = snap.documents.mapNotNull { FirestoreMappers.reportFrom(it) }.sortedByDescending { it.creadoEn }
                     _uiState.update { it.copy(reports = keepSeedIfEmpty(remote, it.reports)) }
                 }
@@ -1246,6 +1259,8 @@ class MiProfeRepository(
                     coachesLoading = false,
                     requestsLoading = false,
                     proposalsLoading = false,
+                    studentsLoading = false,
+                    reportsLoading = false,
                     statusMessage = failText("Sin conexión: puede que no veas los datos más recientes", e),
                     statusIsError = true
                 )

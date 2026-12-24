@@ -1,6 +1,7 @@
 package com.miprofe.app.ui.screens.admin
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,7 +78,7 @@ internal fun LazyListScope.networkTab(
     } else {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                pendings.take(5).forEach { PendingRow(it) }
+                pendings.take(5).forEachIndexed { i, it -> Box(Modifier.enterOnce("red", i)) { PendingRow(it) } }
             }
         }
     }
@@ -179,9 +181,17 @@ private fun Figure(value: Int, label: String, modifier: Modifier) {
 
 @Composable
 private fun Bar(value: Int, max: Int, modifier: Modifier, alignment: Alignment = Alignment.CenterStart) {
-    val share by animateFloatAsState(if (max > 0) value.toFloat() / max else 0f, label = "bar")
+    val target = if (max > 0) value.toFloat() / max else 0f
+    val reduceMotion = rememberReduceMotion()
+    // Crece solo la primera vez: al volver a la pestaña ya está llena.
+    var grown by rememberSaveable { mutableStateOf(false) }
+    val share = remember { Animatable(if (grown || reduceMotion) target else 0f) }
+    LaunchedEffect(target) {
+        grown = true
+        if (reduceMotion) share.snapTo(target) else share.animateTo(target, tween(280, easing = EmilEaseOut))
+    }
     Box(modifier.height(8.dp).clip(RoundedCornerShape(4.dp)).background(MiProfeRaised), contentAlignment = alignment) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(share).clip(RoundedCornerShape(4.dp)).background(MiProfeInk))
+        Box(Modifier.fillMaxHeight().fillMaxWidth(share.value).clip(RoundedCornerShape(4.dp)).background(MiProfeInk))
     }
 }
 

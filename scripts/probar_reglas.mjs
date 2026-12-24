@@ -309,6 +309,28 @@ async function suite(file, strict) {
   await say('alumna en pausa no propone', false, pia, 'z10', pia, dan, 'alumno_a_coach');
   await say('a alumna en pausa no se le propone', false, dan, 'z11', dan, pia, 'coach_a_alumno');
 
+  // ---- Rechazado ----
+  const rex = await account('rex@ejemplo.test');
+  const uma = await account('uma@ejemplo.test');
+  await expect('registro de coach (rechazo)', true, commit(rex, registration(rex, 'coach')));
+  await expect('registro de alumna (rechazo)', true, commit(uma, registration(uma, 'alumno')));
+  await say('pendiente propone', true, rex, 'y1', rex, uma, 'coach_a_alumno');
+  await say('a un pendiente se le propone', true, uma, 'y2', uma, rex, 'alumno_a_coach');
+  await say('otra antes del rechazo (vínculo)', true, uma, 'y3', uma, rex, 'alumno_a_coach');
+  await say('otra antes del rechazo (contraoferta)', true, uma, 'y4', uma, rex, 'alumno_a_coach');
+  await expect('vínculo antes del rechazo', true,
+    commit(rex, [patch('connection_proposals/y3', { estado: 'aceptada' }), link(uma, rex, 'y3')]));
+  await expect('admin rechaza al coach', true, commit(boss, [patch(`users/${rex.uid}`, { estado_verificacion: 'rechazado' })]));
+  await say('rechazado no propone', false, rex, 'y5', rex, uma, 'coach_a_alumno');
+  await say('rechazado no propone falseando el tipo', false, rex, 'y6', rex, uma, 'alumno_a_coach');
+  await say('a un rechazado no se le propone', false, uma, 'y7', uma, rex, 'alumno_a_coach');
+  await expect('rechazado contraoferta lo que ya tenía', true,
+    commit(rex, [counter('connection_proposals/y4', rex, uma, [], old, [70000, 'LUN'])]));
+  await expect('rechazado responde', true, answer(rex, 'connection_proposals/y2', 'rechazada'));
+  await expect('su alumna sigue viendo el contacto', true, read(uma, `users/${rex.uid}/private/contacto`));
+  await expect('rechazado termina', true,
+    commit(rex, [end('connection_proposals/y3', rex), remove(`vinculos/${uma.uid}_${rex.uid}`)]));
+
   // ---- Reportes ----
   const report = (user, id, value) => commit(user, [stamped(`reportes/${id}`, value, 'creado_en')]);
   const bug = (extra = {}) =>
@@ -320,6 +342,12 @@ async function suite(file, strict) {
   for (const motivo of ['se_cerro', 'no_carga', 'otra']) await make(`reporte de app ${motivo}`, true, `a_${motivo}`, bug({ motivo }));
   await make('reporte con todas las claves', true, 'a_todo', bug({ zona_id: 'med-belen', pantalla: 'explorar', version: '1.0' }));
   await make('detalle de 500', true, 'a_500', bug({ detalle: 'x'.repeat(500) }));
+  for (const campo of ['zona_id', 'pantalla', 'version']) {
+    await make(`${campo} de 60`, true, `l_${campo}`, bug({ [campo]: 'x'.repeat(60) }));
+    await make(`${campo} de 61`, false, `l1_${campo}`, bug({ [campo]: 'x'.repeat(61) }));
+    await make(`${campo} número`, false, `l2_${campo}`, bug({ [campo]: 5 }));
+    await make(`${campo} lista`, false, `l3_${campo}`, bug({ [campo]: ['x'] }));
+  }
   await make('detalle de 501', false, 'm1', bug({ detalle: 'x'.repeat(501) }));
   await make('detalle que no es texto', false, 'm2', bug({ detalle: 5 }));
   await make('a nombre de otro', false, 'm3', bug({ reportado_por: dan.uid }));

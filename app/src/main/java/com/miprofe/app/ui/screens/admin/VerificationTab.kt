@@ -3,7 +3,7 @@ package com.miprofe.app.ui.screens.admin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FitnessCenter
@@ -61,10 +61,18 @@ internal fun LazyListScope.verificationTab(
             }
         )
     }
+    // Sin los perfiles, las tarjetas dirían "0 años" y "Sin títulos".
+    if (state.coachesLoading) {
+        item { CardSkeletons() }
+        return
+    }
     if (pending.isEmpty()) {
         item { CharacterEmptyState(avatar = adminAvatar, stance = Stance.FESTEJA, speech = "No hay perfiles por revisar") }
     }
-    items(pending, key = { it.id }) { coach -> ReviewCard(state, coach, viewModel, onReject) }
+    itemsIndexed(pending, key = { _, it -> it.id }) { index, coach ->
+        Box(Modifier.enterOnce("verificar", index)) { ReviewCard(state, coach, viewModel, onReject) }
+    }
+    var shown = pending.size
 
     listOf(
         "Ya verificados" to VerificationStatus.VERIFICADO,
@@ -73,7 +81,11 @@ internal fun LazyListScope.verificationTab(
         val group = coaches.filter { it.estadoVerificacion == status }.sortedBy { it.nombre }
         if (group.isNotEmpty()) {
             item(key = title) { BlockTitle("$title ${group.size}") }
-            items(group, key = { it.id }) { coach -> CoachRow(state, coach, viewModel, onReject, onConfirm) }
+            val first = shown
+            shown += group.size
+            itemsIndexed(group, key = { _, it -> it.id }) { index, coach ->
+                Box(Modifier.enterOnce("verificar", first + index)) { CoachRow(state, coach, viewModel, onReject, onConfirm) }
+            }
         }
     }
 }
@@ -159,7 +171,7 @@ private fun CoachRow(
                 fun choice(text: String, action: () -> Unit) = @Composable {
                     DropdownMenuItem(text = { Text(text) }, onClick = { open = false; action() })
                 }
-                choice(if (coach.pausado) "Reactivar" else "Pausar") {
+                choice(if (coach.pausado) "Quitar pausa" else "Pausar") {
                     if (coach.pausado) viewModel.setPaused(coach.id, false) else onConfirm(CoachAction.PAUSE, coach.id)
                 }()
                 if (coach.estadoVerificacion == VerificationStatus.VERIFICADO) {

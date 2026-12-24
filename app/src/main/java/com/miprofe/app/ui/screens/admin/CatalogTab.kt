@@ -1,6 +1,9 @@
 package com.miprofe.app.ui.screens.admin
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,6 +72,7 @@ private fun Pills(state: MiProfeUiState) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AddSpecialty(state: MiProfeUiState, viewModel: AdminViewModel) {
     var name by rememberSaveable { mutableStateOf("") }
@@ -82,7 +86,15 @@ private fun AddSpecialty(state: MiProfeUiState, viewModel: AdminViewModel) {
             name = ""
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Con el teclado abierto, el aviso de repetida queda debajo si no se corre la lista.
+    val inView = remember { BringIntoViewRequester() }
+    LaunchedEffect(repeated, name) {
+        if (repeated) {
+            withFrameNanos { }
+            inView.bringIntoView()
+        }
+    }
+    Column(Modifier.bringIntoViewRequester(inView), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
