@@ -73,7 +73,7 @@ internal fun CoachProfileTab(
     ProfileRows(
         listOf(
             Triple("Especialidades", specialties.joinToString(", ").ifBlank { "Sin definir" }) { open = Row.ESPECIALIDADES },
-            Triple("Tarifas", "${formatCopShort(profile.tarifas.sesionPresencialCop)} presencial") { open = Row.TARIFAS },
+            Triple("Tarifas", ratesSummary(profile)) { open = Row.TARIFAS },
             Triple("Zonas", profile.zonasCobertura.filter { it.isNotBlank() }.joinToString(", ").ifBlank { "Sin definir" }) { open = Row.ZONAS },
             Triple("Horario", if (days.isEmpty()) "Sin definir" else GymCatalogs.diasSemana.filter { it in days }.joinToString(", ")) { open = Row.HORARIO },
             Triple("Experiencia y metodología", "${profile.anosExperiencia} años") { open = Row.EXPERIENCIA },
@@ -248,3 +248,11 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
         singleLine = true
     )
 }
+
+/** Solo las tarifas de las modalidades que da. */
+private fun ratesSummary(profile: CoachProfile) = listOfNotNull(
+    "${formatCopShort(profile.tarifas.sesionPresencialCop)} presencial".takeIf { TrainingModality.PRESENCIAL in profile.modalidades },
+    "${formatCopShort(profile.tarifas.sesionPresencialCop)} a domicilio"
+        .takeIf { TrainingModality.DOMICILIO in profile.modalidades && TrainingModality.PRESENCIAL !in profile.modalidades },
+    "${formatCopShort(profile.tarifas.asesoriaVirtualCop)} virtual".takeIf { TrainingModality.VIRTUAL in profile.modalidades }
+).joinToString(" · ").ifEmpty { "Sin definir" }

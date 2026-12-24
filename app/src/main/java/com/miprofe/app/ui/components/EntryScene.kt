@@ -62,14 +62,37 @@ fun LimeStatusBar() {
     }
 }
 
-/** Sube y aparece al entrar. Sin animaciones, ya está en su sitio. */
-fun Modifier.rise(delayMs: Int = 0, from: Dp = 12.dp, durationMs: Int = 240): Modifier = composed {
+/** Entra desde [from] abajo, o desde [fromX] al lado, y aparece. Sin animaciones, solo se funde. */
+fun Modifier.rise(delayMs: Int = 0, from: Dp = 12.dp, durationMs: Int = 240, fromX: Dp = 0.dp): Modifier = composed {
     val reduceMotion = rememberReduceMotion()
-    val progress = remember { Animatable(if (reduceMotion) 1f else 0f) }
-    LaunchedEffect(Unit) { progress.animateTo(1f, tween(durationMs, delayMs, EmilEaseOut)) }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1f, if (reduceMotion) tween(150) else tween(durationMs, delayMs, EmilEaseOut))
+    }
     graphicsLayer {
         alpha = progress.value
-        translationY = (1f - progress.value) * from.toPx()
+        if (!reduceMotion) {
+            translationX = (1f - progress.value) * fromX.toPx()
+            translationY = (1f - progress.value) * from.toPx()
+        }
+    }
+}
+
+/** Listas que ya entraron: al volver, sus tarjetas ya están. */
+private val enteredLists = mutableSetOf<String>()
+
+/** Las primeras seis tarjetas de [list] entran una por una, solo la primera vez. */
+fun Modifier.enterOnce(list: String, index: Int): Modifier = composed {
+    val first = remember { index < 6 && list !in enteredLists }
+    val reduceMotion = rememberReduceMotion()
+    val progress = remember { Animatable(if (first) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        enteredLists += list
+        if (first) progress.animateTo(1f, if (reduceMotion) tween(150) else tween(280, index * 55, EmilEaseOut))
+    }
+    graphicsLayer {
+        alpha = progress.value
+        if (!reduceMotion) translationY = (1f - progress.value) * 18.dp.toPx()
     }
 }
 

@@ -1,5 +1,25 @@
 package com.miprofe.app.ui.screens.student
 
+import com.miprofe.app.domain.catalog.GymCatalogs
+import com.miprofe.app.ui.components.rememberReduceMotion
+import com.miprofe.app.ui.components.EmilInOut
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.zIndex
+import com.miprofe.app.ui.components.ownAvatar
+import com.miprofe.app.ui.components.Stance
+import com.miprofe.app.ui.components.CharacterEmptyState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -55,7 +75,8 @@ internal fun LazyListScope.compareTab(
             CompareHeading("Compara antes de decidir", "Elige hasta tres. Precio, horario y distancia, en la misma fila.")
         }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Por encima de las filas de abajo: la cara llega volando desde ellas.
+            Row(Modifier.fillMaxWidth().zIndex(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(MAX_COMPARED) { i ->
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         val item = compared.getOrNull(i)
@@ -82,10 +103,11 @@ internal fun LazyListScope.compareTab(
         val suggested = Suggestions.suggest(coachPairs, studentUser, profile, state.health).matches.take(MAX_COMPARED)
         if (suggested.isEmpty()) {
             item {
-                EmptyStateCard(
-                    icon = Icons.Default.Add,
-                    title = "Todavía no hay coaches para sugerirte",
-                    subtitle = "Búscalos en Explorar",
+                CharacterEmptyState(
+                    avatar = ownAvatar(studentUser),
+                    stance = Stance.MANCUERNA,
+                    speech = "Todavía no hay coaches para sugerirte",
+                    detail = "Búscalos en Explorar",
                     actionLabel = "Ir a Explorar",
                     onAction = { goTo(StudentTab.EXPLORADOR) }
                 )
@@ -101,14 +123,24 @@ internal fun LazyListScope.compareTab(
                     )
                     suggested.forEach { match ->
                         val added = match.user.id in viewModel.comparedCoachIds
-                        PersonRow(match.user, match.reason) {
-                            MiProfeSecondaryButton(
-                                text = if (added) "Lista" else "Añadir",
-                                icon = if (added) Icons.Default.Check else null,
-                                selected = added,
-                                height = 40.dp,
-                                onClick = { viewModel.toggleCompared(match.user.id) }
-                            )
+                        // La cara de PersonRow: 46 dp, a 8 dp del borde de arriba.
+                        val density = LocalDensity.current
+                        var face by remember { mutableStateOf(Offset.Zero) }
+                        Box(Modifier.onGloballyPositioned {
+                            face = it.boundsInWindow().topLeft + with(density) { Offset(23.dp.toPx(), 31.dp.toPx()) }
+                        }) {
+                            PersonRow(match.user, match.reason) {
+                                MiProfeSecondaryButton(
+                                    text = if (added) "Lista" else "Añadir",
+                                    icon = if (added) Icons.Default.Check else null,
+                                    selected = added,
+                                    height = 40.dp,
+                                    onClick = {
+                                        if (!added) flight = match.user.id to face
+                                        viewModel.toggleCompared(match.user.id)
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -128,9 +160,29 @@ internal fun LazyListScope.compareTab(
             CompareHeading("$count profes, lado a lado", "Marcamos lo mejor de cada fila")
         }
         item {
+            val prices = best(compared.map { -it.tarifaEfectivaCop.toDouble() })
+            val months = best(compared.map { -it.profile.tarifas.paqueteMensualCop.toDouble() })
+            val days = profile.horariosDisponibles.map { it.dia.uppercase() }.distinct()
+            val free = compared.map { item -> matchingDays(item.profile, profile) }
+            val schedule = best(free.map { it.size.toDouble().takeIf { n -> n > 0 } })
+            val ratings = best(compared.map { it.profile.valoracionPromedio.takeIf { _ -> it.profile.totalResenas > 0 } })
+            val years = best(compared.map { it.profile.anosExperiencia.toDouble() })
+            val distances = if (showDistance) best(compared.map { -it.distanciaKm }) else emptySet()
+            val teaches = compared.indices.filter { profile.objetivo in compared[it].profile.especialidades }.toSet()
+            val tags = comparisonTags(
+                compared.size,
+                listOf(
+                    "Mejor precio" to prices,
+                    "Enseña ${GymCatalogs.especialidadLabel(profile.objetivo).lowercase()}" to teaches,
+                    "Va con tu horario" to schedule,
+                    "Mejor valoración" to ratings,
+                    "Más años" to years,
+                    "Más cerca" to distances
+                )
+            )
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    compared.forEach { item ->
+                Row(Modifier.zIndex(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    compared.forEachIndexed { i, item ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             ComparedFace(item.user) { viewModel.toggleCompared(item.user.id) }
                             Text(
@@ -140,18 +192,17 @@ internal fun LazyListScope.compareTab(
                                 color = MiProfeInk,
                                 textAlign = TextAlign.Center
                             )
+                            tags[i]?.let {
+                                Text(it, style = MaterialTheme.typography.labelSmall, color = MiProfeSuccessFg, textAlign = TextAlign.Center)
+                            }
                         }
                     }
                 }
 
-                CompareRow("Sesión", compared.map { formatCopShort(it.tarifaEfectivaCop) },
-                    best(compared.map { -it.tarifaEfectivaCop.toDouble() }))
-                CompareRow("Mes completo", compared.map { formatCopShort(it.profile.tarifas.paqueteMensualCop) },
-                    best(compared.map { -it.profile.tarifas.paqueteMensualCop.toDouble() }))
+                CompareRow("Sesión", compared.map { formatCopShort(it.tarifaEfectivaCop) }, prices)
+                CompareRow("Mes completo", compared.map { formatCopShort(it.profile.tarifas.paqueteMensualCop) }, months)
 
-                val days = profile.horariosDisponibles.map { it.dia.uppercase() }.distinct()
                 if (days.isNotEmpty()) {
-                    val free = compared.map { item -> matchingDays(item.profile, profile) }
                     CompareRow(
                         "Tu horario",
                         free.map {
@@ -162,16 +213,13 @@ internal fun LazyListScope.compareTab(
                                 else -> "${it.size} de ${days.size} días"
                             }
                         },
-                        best(free.map { it.size.toDouble().takeIf { n -> n > 0 } })
+                        schedule
                     )
                 }
-                CompareRow("Valoración", compared.map { it.profile.ratingLabel },
-                    best(compared.map { it.profile.valoracionPromedio.takeIf { _ -> it.profile.totalResenas > 0 } }))
-                CompareRow("Experiencia", compared.map { "${it.profile.anosExperiencia} años" },
-                    best(compared.map { it.profile.anosExperiencia.toDouble() }))
+                CompareRow("Valoración", compared.map { it.profile.ratingLabel }, ratings)
+                CompareRow("Experiencia", compared.map { "${it.profile.anosExperiencia} años" }, years)
                 if (showDistance) {
-                    CompareRow("Distancia", compared.map { "%.1f km".format(it.distanciaKm) },
-                        best(compared.map { -it.distanciaKm }))
+                    CompareRow("Distancia", compared.map { "%.1f km".format(it.distanciaKm) }, distances)
                 }
                 CompareRow(
                     "Título principal",
@@ -229,9 +277,47 @@ private fun CompareHeading(title: String, subtitle: String) {
     }
 }
 
+/** En qué gana cada columna: solo lo que gana sola, una cosa por profe y sin repetir. */
+private fun comparisonTags(columns: Int, rows: List<Pair<String, Set<Int>>>): List<String?> {
+    val tags = MutableList<String?>(columns) { null }
+    for ((label, winners) in rows) {
+        val only = winners.singleOrNull() ?: continue
+        if (tags[only] == null) tags[only] = label
+    }
+    return tags
+}
+
+fun compareSelfCheck() {
+    val rows = listOf("Precio" to setOf(0, 1), "Horario" to setOf(1), "Años" to setOf(1), "Cerca" to setOf(0))
+    check(comparisonTags(3, rows) == listOf("Cerca", "Horario", null))
+}
+
+/** A quién se acaba de añadir y desde dónde sale su cara, en la pantalla. */
+private var flight: Pair<String, Offset>? = null
+
 @Composable
-private fun ComparedFace(user: User, onRemove: () -> Unit) {
-    Box {
+private fun ComparedFace(user: User, onRemove: () -> Unit) = key(user.id) {
+    val reduceMotion = rememberReduceMotion()
+    val from = remember { flight?.takeIf { it.first == user.id }?.second.also { if (it != null) flight = null } }
+    var travel by remember { mutableStateOf<Offset?>(null) }
+    val progress = remember { Animatable(if (from == null) 1f else 0f) }
+    LaunchedEffect(travel) {
+        if (travel != null) progress.animateTo(1f, tween(if (reduceMotion) 150 else 380, easing = EmilInOut))
+    }
+    Box(
+        Modifier
+            .onGloballyPositioned { if (from != null && travel == null) travel = from - it.boundsInWindow().center }
+            .graphicsLayer {
+                if (reduceMotion) alpha = progress.value
+                else {
+                    alpha = if (from != null && travel == null) 0f else 1f
+                    travel?.let {
+                        translationX = it.x * (1f - progress.value)
+                        translationY = it.y * (1f - progress.value)
+                    }
+                }
+            }
+    ) {
         Box(Modifier.padding(horizontal = 10.dp)) { HeadCircle(publicAvatar(user), 62.dp) }
         Surface(
             onClick = onRemove,

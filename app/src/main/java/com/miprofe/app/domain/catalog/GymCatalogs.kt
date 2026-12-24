@@ -28,7 +28,7 @@ object GymCatalogs {
         CatalogItem("preparacion_fisica", "Preparación física")
     )
 
-    val diasSemana: List<String> = listOf("LUN", "MAR", "MIE", "JUE", "VIE", "SAB")
+    val diasSemana: List<String> = listOf("LUN", "MAR", "MIE", "JUE", "VIE", "SAB", "DOM")
 
     val franjasHorarias: List<String> = listOf(
         "06:00-09:00",

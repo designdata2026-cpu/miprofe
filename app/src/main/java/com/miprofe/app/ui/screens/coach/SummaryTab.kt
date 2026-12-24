@@ -1,5 +1,9 @@
 package com.miprofe.app.ui.screens.coach
 
+import com.miprofe.app.ui.components.ownAvatar
+import com.miprofe.app.ui.components.Stance
+import com.miprofe.app.ui.components.CharacterEmptyState
+import com.miprofe.app.domain.model.mainRateCop
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -52,7 +56,7 @@ internal fun LazyListScope.summaryTab(
                 title = "Resumen",
                 subtitle = "Especialidades: ${profile.especialidades.joinToString { GymCatalogs.especialidadLabel(it) }}",
                 metrics = listOf(
-                    "Tarifa" to formatCopShort(profile.tarifas.sesionPresencialCop),
+                    "Tarifa" to formatCopShort(profile.mainRateCop),
                     "Tablón" to matchingOpenRequests.size.toString()
                 ),
                 actionLabel = if (matchingOpenRequests.isNotEmpty()) "Solicitudes" else "Mi perfil",
@@ -124,10 +128,11 @@ internal fun LazyListScope.summaryTab(
 
     if (suggestedStudents.isEmpty()) {
         item {
-            EmptyStateCard(
-                icon = Icons.Default.Person,
-                title = "Sin sugerencias nuevas",
-                subtitle = "Amplía tus especialidades o zonas de cobertura en tu perfil para conectar con más alumnos",
+            CharacterEmptyState(
+                avatar = ownAvatar(coachUser),
+                stance = Stance.CADERA,
+                speech = "Sin sugerencias nuevas",
+                detail = "Amplía tus especialidades o zonas de cobertura en tu perfil para conectar con más alumnos",
                 actionLabel = "Editar perfil",
                 onAction = { goTo(CoachTab.PERFIL) }
             )

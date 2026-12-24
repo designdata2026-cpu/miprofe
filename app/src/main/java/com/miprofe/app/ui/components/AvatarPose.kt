@@ -104,11 +104,22 @@ enum class Stance(internal val angles: FloatArray) {
     SALUDA(floatArrayOf(15f, 4f, 104f, 168f)),
     CARGA(floatArrayOf(13f, 3f, 13f, 3f)),
     HOMBRO(floatArrayOf(34f, 160f, 34f, 160f)),
-    LEVANTA(floatArrayOf(142f, 176f, 142f, 176f));
+    LEVANTA(floatArrayOf(142f, 176f, 142f, 176f)),
+    CURL(floatArrayOf(14f, 4f, 14f, 138f)),
+    PRESS(floatArrayOf(96f, 176f, 96f, 176f)),
+    SENTADILLA(floatArrayOf(52f, 150f, 52f, 150f)),
+    SALTO(floatArrayOf(18f, 10f, 18f, 10f)),
+    CUERDA(floatArrayOf(24f, 52f, 24f, 52f));
 
     /** Las dos manos van en la barra. */
     val barbell get() = this == CARGA || this == HOMBRO || this == LEVANTA
+
+    /** Las manos sostienen algo: van cerradas y sin reloj. */
+    internal val grips get() = this == CURL || this == PRESS || this == SENTADILLA || this == CUERDA
 }
+
+/** Lo que mueve el cuerpo entero al entrenar: sentadilla, salto y vuelta del lazo, de 0 a 1. */
+class Move(val baja: Float = 0f, val abre: Float = 0f, val sube: Float = 0f, val giro: Float = 0f)
 
 /** Ángulos de la levantada: 0 carga, 1 al hombro, 2 arriba. */
 fun liftAngles(t: Float): FloatArray {
@@ -137,7 +148,8 @@ internal class AvatarPose(
     val mouthOpen: Boolean = false,
     tilt: Float? = null,
     /** Discos a cada lado de la barra. */
-    val plates: Int = 4
+    val plates: Int = 4,
+    val move: Move = Move()
 ) {
     val angles = (override ?: stance.angles).copyOf().also { if (stance == Stance.MANCUERNA) it[3] += breath * 4f }
 

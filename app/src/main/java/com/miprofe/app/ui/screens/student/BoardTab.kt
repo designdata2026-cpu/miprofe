@@ -1,5 +1,9 @@
 package com.miprofe.app.ui.screens.student
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.miprofe.app.ui.components.enterOnce
+import com.miprofe.app.ui.components.CardSkeletons
 import com.miprofe.app.ui.components.ownAvatar
 import com.miprofe.app.domain.matching.Schedule
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,6 +69,10 @@ internal fun LazyListScope.boardTab(
             )
         }
     }
+    if (myOpenRequests.isEmpty() && state.requestsLoading) {
+        item { CardSkeletons() }
+        return
+    }
     if (myOpenRequests.isEmpty()) {
         item {
             CharacterEmptyState(
@@ -78,15 +86,17 @@ internal fun LazyListScope.boardTab(
         return
     }
 
-    items(open, key = { it.id }) { req ->
-        NoticeCard(req, own = req.alumnoId == studentUser.id, onEdit = { onEdit(req) }, onClose = { onClose(req) })
+    itemsIndexed(open, key = { _, req -> req.id }) { index, req ->
+        Box(Modifier.enterOnce("tablon:${studentUser.id}", index)) {
+            NoticeCard(req, own = req.alumnoId == studentUser.id, onEdit = { onEdit(req) }, onClose = { onClose(req) })
+        }
     }
 
     val openIds = open.map { it.id }.toSet()
     val answers = state.proposals.filter { it.receptorId == studentUser.id && it.solicitudOrigenId in openIds }
     if (answers.isNotEmpty()) {
         item {
-            Column {
+            Column(Modifier.enterOnce("tablon:${studentUser.id}", open.size)) {
                 BoardHeading("Ya te respondieron")
                 answers.forEach { answer ->
                     val coach = state.users.firstOrNull { it.id == answer.emisorId } ?: return@forEach

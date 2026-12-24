@@ -1,5 +1,8 @@
 package com.miprofe.app.ui.screens.coach
 
+import com.miprofe.app.ui.components.ownAvatar
+import com.miprofe.app.ui.components.Stance
+import com.miprofe.app.ui.components.CharacterEmptyState
 import com.miprofe.app.domain.matching.Schedule
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -27,6 +30,7 @@ import com.miprofe.app.ui.theme.MiProfeTextMuted
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.requestsTab(
+    coachUser: User,
     matchingOpenRequests: List<OpenRequest>,
     users: List<User>,
     goTo: (CoachTab) -> Unit,
@@ -37,10 +41,11 @@ internal fun LazyListScope.requestsTab(
     }
     if (matchingOpenRequests.isEmpty()) {
         item {
-            EmptyStateCard(
-                icon = Icons.Default.Campaign,
-                title = "No hay solicitudes abiertas aún",
-                subtitle = "Amplía tus zonas de cobertura o especialidades en tu perfil para recibir más oportunidades",
+            CharacterEmptyState(
+                avatar = ownAvatar(coachUser),
+                stance = Stance.TABLA,
+                speech = "No hay solicitudes abiertas aún",
+                detail = "Amplía tus zonas de cobertura o especialidades en tu perfil para recibir más oportunidades",
                 actionLabel = "Ajustar cobertura",
                 onAction = { goTo(CoachTab.PERFIL) }
             )

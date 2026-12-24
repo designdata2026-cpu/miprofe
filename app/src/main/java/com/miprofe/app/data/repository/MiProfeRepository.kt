@@ -1,5 +1,6 @@
 package com.miprofe.app.data.repository
 
+import com.miprofe.app.domain.matching.MatchingEngine
 import java.time.LocalDate
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
@@ -70,6 +71,9 @@ data class MiProfeUiState(
     val statusIsError: Boolean = false,
     /** Aún faltan coaches por llegar: "Tus profes sugeridos" no puede calcularse todavía. */
     val coachesLoading: Boolean = false,
+    /** Todavía no llegó el primer dato de avisos o de propuestas. */
+    val requestsLoading: Boolean = false,
+    val proposalsLoading: Boolean = false,
     /** Textos de config/pildoras; vacío si no cargaron. */
     val pills: List<String> = emptyList()
 )
@@ -313,10 +317,11 @@ class MiProfeRepository(
         val specialties = answers.especialidades.ifEmpty { listOf("hipertrofia") }
         val zone = answers.ubicacion.barrio
         val coach = _uiState.value.coachProfiles[userId]?.let { cp ->
-            cp.copy(
+            // Con el perfil ya guardado, modalidades y tarifas se cambian en su hoja.
+            val priced = if (before.perfilCompletado) cp
+            else MatchingEngine.withChosenRate(cp, answers.modalidad, answers.presupuestoCop)
+            priced.copy(
                 especialidades = specialties,
-                modalidades = (cp.modalidades + answers.modalidad).distinct(),
-                tarifas = cp.tarifas.copy(sesionPresencialCop = answers.presupuestoCop),
                 disponibilidadHoraria = answers.horarios.groupBy { it.first }
                     .map { (day, slots) -> DaySchedule(day, slots.map { it.second }) },
                 zonasCobertura = (cp.zonasCobertura + zone).distinct()
@@ -910,7 +915,7 @@ class MiProfeRepository(
 
     private fun CoroutineScope.startListeners(db: FirebaseFirestore, uid: String) {
         val cache = this@MiProfeRepository.cache
-        _uiState.update { it.copy(coachesLoading = true) }
+        _uiState.update { it.copy(coachesLoading = true, requestsLoading = true, proposalsLoading = true) }
 
         // Si las reglas aún no abren config, se usan las píldoras fijas sin avisar.
         launch {
@@ -924,7 +929,9 @@ class MiProfeRepository(
             delay(SESSION_RESTORE_TIMEOUT_MS)
             cache.bodyKnown = true
             cache.noticesKnown = true
-            _uiState.update { it.copy(sessionRestoring = false, setupLoaded = true, coachesLoading = false) }
+            _uiState.update {
+                it.copy(sessionRestoring = false, setupLoaded = true, coachesLoading = false, requestsLoading = false, proposalsLoading = false)
+            }
             publishUsers(uid)
         }
 
@@ -1081,7 +1088,8 @@ class MiProfeRepository(
             }
         }
         launch {
-            observe(uid, db.collection(Collections.OPEN_REQUESTS).snapshotFlow()) { snap ->
+            observe(uid, db.collection(Collections.OPEN_REQUESTS).snapshotFlow(MetadataChanges.INCLUDE)) { snap ->
+                if (!snap.metadata.isFromCache || !snap.isEmpty) _uiState.update { it.copy(requestsLoading = false) }
                 val remote = snap.documents
                     .mapNotNull { FirestoreMappers.openRequestFrom(it) }
                     .sortedByDescending { it.fechaCreacion }
@@ -1094,17 +1102,20 @@ class MiProfeRepository(
                 auth?.currentUser?.getIdToken(false)?.await()?.claims?.get("admin") == true
             }.getOrDefault(false)
             val proposals = db.collection(Collections.PROPOSALS)
-            val docsFlow: Flow<List<DocumentSnapshot>> = if (isAdminClaim) {
-                proposals.snapshotFlow().map { it.documents }
+            // El segundo valor: el servidor ya contestó, así que una lista vacía es de verdad.
+            val docsFlow: Flow<Pair<List<DocumentSnapshot>, Boolean>> = if (isAdminClaim) {
+                proposals.snapshotFlow(MetadataChanges.INCLUDE).map { it.documents to !it.metadata.isFromCache }
             } else {
                 combine(
-                    proposals.whereEqualTo("emisor_id", uid).snapshotFlow(),
-                    proposals.whereEqualTo("receptor_id", uid).snapshotFlow()
+                    proposals.whereEqualTo("emisor_id", uid).snapshotFlow(MetadataChanges.INCLUDE),
+                    proposals.whereEqualTo("receptor_id", uid).snapshotFlow(MetadataChanges.INCLUDE)
                 ) { sent, received ->
-                    (sent.documents + received.documents).distinctBy { it.id }
+                    (sent.documents + received.documents).distinctBy { it.id } to
+                        (!sent.metadata.isFromCache && !received.metadata.isFromCache)
                 }
             }
-            observe(uid, docsFlow) { docs ->
+            observe(uid, docsFlow) { (docs, fromServer) ->
+                if (fromServer || docs.isNotEmpty()) _uiState.update { it.copy(proposalsLoading = false) }
                 val remote = docs
                     .mapNotNull { FirestoreMappers.proposalFrom(it) }
                     .sortedByDescending { it.fechaCreacion }
@@ -1131,6 +1142,8 @@ class MiProfeRepository(
                     firebaseSynced = false,
                     sessionRestoring = false,
                     coachesLoading = false,
+                    requestsLoading = false,
+                    proposalsLoading = false,
                     statusMessage = failText("Sin conexión: puede que no veas los datos más recientes", e),
                     statusIsError = true
                 )

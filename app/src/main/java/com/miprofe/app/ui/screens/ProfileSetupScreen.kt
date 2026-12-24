@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens
 
+import com.miprofe.app.domain.model.CoachRates
 import com.miprofe.app.ui.components.slotsSentence
 import com.miprofe.app.ui.components.formatCopShort
 import com.miprofe.app.ui.components.UserInitialsAvatar
@@ -321,7 +322,11 @@ fun ProfileSetupScreen(
                 especialidades = if (it.key in especialidades) especialidades - it.key else especialidades + it.key
             }
             2 -> {
-                ChipFlow(TrainingModality.entries, { it.label }, { it == modalidad }) { modalidad = it }
+                ChipFlow(TrainingModality.entries, { it.label }, { it == modalidad }) {
+                    // Quien no ha tocado el precio ve el usual de la modalidad que escoge.
+                    if (moneyText == usualRate(modalidad)) moneyText = usualRate(it)
+                    modalidad = it
+                }
                 ZonePicker(selected = zone, onSelected = { ubicacion = it })
                 LocationPickerField(
                     location = ubicacion,
@@ -338,9 +343,9 @@ fun ProfileSetupScreen(
                     onChange = { moneyText = it },
                     error = null,
                     attempt = 0,
-                    label = "Tarifa por sesión presencial (COP)"
+                    label = "Tarifa por sesión ${rateKind(modalidad)} (COP)"
                 )
-                val rates = remember(coaches, zone) { MatchingEngine.zoneRates(coaches, zone, TrainingModality.PRESENCIAL) }
+                val rates = remember(coaches, zone, modalidad) { MatchingEngine.zoneRates(coaches, zone, modalidad) }
                 rates?.let { (low, high) ->
                     Text(
                         "Otros profes de tu zona cobran entre ${formatCopShort(low)} y ${formatCopShort(high)}.",
@@ -574,4 +579,14 @@ internal fun AvatarSliderRow(
             modifier = Modifier.height(28.dp)
         )
     }
+}
+
+private fun usualRate(modality: TrainingModality) = CoachRates().let {
+    (if (modality == TrainingModality.VIRTUAL) it.asesoriaVirtualCop else it.sesionPresencialCop).toString()
+}
+
+private fun rateKind(modality: TrainingModality) = when (modality) {
+    TrainingModality.PRESENCIAL -> "presencial"
+    TrainingModality.DOMICILIO -> "a domicilio"
+    TrainingModality.VIRTUAL -> "virtual"
 }

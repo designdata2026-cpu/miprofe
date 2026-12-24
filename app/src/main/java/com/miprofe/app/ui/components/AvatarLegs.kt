@@ -25,15 +25,22 @@ internal fun DrawScope.drawAvatarLegs(p: AvatarPose) = with(p) {
     if (p.bottom == "falda" || p.bottom == "faldalarga") drawSkirt(p) else drawShorts(p)
 }
 
+/** Cuánto baja la cadera en la sentadilla. */
+internal fun drop(p: AvatarPose) = p.u(.125f) * p.move.baja
+
 private fun DrawScope.drawLeg(p: AvatarPose, side: Float) = with(p) {
     val extra = if (side > 0) 1f else 0f
     val hipX = centerX + side * u(hipF * 0.5f)
-    val kneeX = centerX + side * u(hipF * 0.5f + 0.012f + extra * 0.008f)
-    val footX = centerX + side * u(hipF * 0.5f + 0.014f + extra * 0.014f)
+    val kneeX = centerX + side * u(hipF * 0.5f + 0.012f + extra * 0.008f + .062f * move.baja + .052f * move.abre)
+    val footX = centerX + side * u(hipF * 0.5f + 0.014f + extra * 0.014f + .030f * move.baja + .105f * move.abre)
+    // En la sentadilla la cadera baja y los pies se quedan quietos.
+    val hipY = y(HipH) + drop(p)
+    val kneeY = y(KneeH) + u(.020f) * move.baja
+    val ankleY = y(AnkleH)
     fun thighX(t: Float) = hipX + (kneeX - hipX) * t
     fun shinX(t: Float) = kneeX + (footX - kneeX) * t
-    fun thighY(t: Float) = y(HipH + (KneeH - HipH) * t)
-    fun shinY(t: Float) = y(KneeH + (AnkleH - KneeH) * t)
+    fun thighY(t: Float) = hipY + (kneeY - hipY) * t
+    fun shinY(t: Float) = kneeY + (ankleY - kneeY) * t
 
     // Lados externo e interno distintos: el gemelo sube más por fuera.
     fun joint(x: Float, y: Float, outer: Float, inner: Float) =
@@ -105,16 +112,16 @@ private fun DrawScope.drawLeg(p: AvatarPose, side: Float) = with(p) {
 }
 
 private fun DrawScope.drawShorts(p: AvatarPose) = with(p) {
-    val drop = when (bottom) {
+    val length = when (bottom) {
         "corta" -> .36f
         "jogger", "licra" -> .42f
         else -> mix(0.70f, 0.52f)
     }
-    val hem = y(HipH + (KneeH - HipH) * drop)
-    fun legX(side: Float) = centerX + side * u(hipF * 0.5f + 0.008f)
+    val hem = y(HipH + (KneeH - HipH) * length) + drop(p) * .62f
+    fun legX(side: Float) = centerX + side * u(hipF * 0.5f + 0.008f + .034f * move.baja + .030f * move.abre)
     val legHalf = thighF * if (bottom == "licra") 1.01f else 1.13f
     val width = u(hipF)
-    val top = y(HipH + 0.045f)
+    val top = y(HipH + 0.045f) + drop(p)
     val outL = Offset(legX(-1f) - u(legHalf), hem - u(0.004f))
     val inL = Offset(legX(-1f) + u(legHalf * 0.93f), hem + u(0.006f))
     val inR = Offset(legX(1f) - u(legHalf * 0.93f), hem + u(0.006f))
@@ -152,10 +159,10 @@ private fun DrawScope.drawShorts(p: AvatarPose) = with(p) {
 /** Sigue la cadera: se ensancha con el cuerpo y cae hasta el muslo o la pantorrilla. */
 private fun DrawScope.drawSkirt(p: AvatarPose) = with(p) {
     val long = bottom == "faldalarga"
-    val waist = y(HipH + .048f)
-    val hem = y(HipH + (KneeH - HipH) * if (long) 1.32f else .60f)
+    val waist = y(HipH + .048f) + drop(p)
+    val hem = y(HipH + (KneeH - HipH) * if (long) 1.32f else .60f) + drop(p) * .75f
     val half = u(hipF * 1.035f)
-    val flare = u(hipF + if (long) .034f else .044f)
+    val flare = u(hipF + (if (long) .034f else .044f) + .034f * move.baja + .045f * move.abre)
     val pleats = if (long) 5 else 7
     fun column(i: Float) = -1f + 2f * i / pleats
     fun point(k: Float, f: Float) = Offset(

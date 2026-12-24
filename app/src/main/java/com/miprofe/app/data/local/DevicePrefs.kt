@@ -14,6 +14,11 @@ class DevicePrefs(context: Context) {
         get() = prefs.getBoolean("recorrido", false)
         set(value) = prefs.edit().putBoolean("recorrido", value).apply()
 
+    /** A quién le toca entrenar en la próxima carga. */
+    var turno: Int
+        get() = prefs.getInt("turno", 0)
+        set(value) = prefs.edit().putInt("turno", value).apply()
+
     fun greeting(): Greeting? {
         val correo = prefs.getString("correo", null) ?: return null
         fun read(key: String, default: String) = prefs.getString(key, default) ?: default
@@ -61,6 +66,7 @@ class DevicePrefs(context: Context) {
 
     fun forget() {
         val seen = tourSeen
-        prefs.edit().clear().putBoolean("recorrido", seen).apply()
+        val next = turno
+        prefs.edit().clear().putBoolean("recorrido", seen).putInt("turno", next).apply()
     }
 }

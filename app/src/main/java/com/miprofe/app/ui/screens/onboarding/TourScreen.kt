@@ -1,5 +1,12 @@
 package com.miprofe.app.ui.screens.onboarding
 
+import com.miprofe.app.ui.components.rememberReduceMotion
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.composed
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -62,9 +69,9 @@ fun TourScreen(onDone: () -> Unit) {
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 18.dp)) {
                 key(page) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall, color = MiProfeInk, modifier = Modifier.rise())
+                    Text(title, style = MaterialTheme.typography.headlineSmall, color = MiProfeInk, modifier = Modifier.rise(from = 0.dp, durationMs = 280, fromX = 26.dp))
                     Spacer(Modifier.height(10.dp))
-                    Text(body, style = MaterialTheme.typography.bodyMedium, color = MiProfeTextMuted, modifier = Modifier.rise(50))
+                    Text(body, style = MaterialTheme.typography.bodyMedium, color = MiProfeTextMuted, modifier = Modifier.rise(50, 0.dp, 280, fromX = 26.dp))
                 }
             }
             Row(
@@ -127,16 +134,36 @@ private fun BoxScope.FindScene() {
 }
 
 @Composable
-private fun BoxScope.Duo(left: Stance, right: Stance, mouthOpen: Boolean, height: Float) {
+private fun BoxScope.Duo(left: Stance, right: Stance, mouthOpen: Boolean, height: Float, first: Modifier, second: Modifier) {
     Row(Modifier.align(Alignment.BottomCenter).widthIn(max = 420.dp).fillMaxWidth().fillMaxHeight(height)) {
-        AvatarFigure(SampleStudent, left, Modifier.weight(1f).fillMaxHeight().rise(60, 100.dp, 420), mouthOpen = mouthOpen)
-        AvatarFigure(SampleCoach, right, Modifier.weight(1f).fillMaxHeight().rise(120, 100.dp, 420), mouthOpen = mouthOpen)
+        AvatarFigure(SampleStudent, left, Modifier.weight(1f).fillMaxHeight().then(first), mouthOpen = mouthOpen)
+        AvatarFigure(SampleCoach, right, Modifier.weight(1f).fillMaxHeight().then(second), mouthOpen = mouthOpen)
     }
+}
+
+/** Un salto y medio, una sola vez. */
+private fun Modifier.jumpOnce(delayMs: Int): Modifier = composed {
+    val reduceMotion = rememberReduceMotion()
+    val up = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (!reduceMotion) up.animateTo(0f, keyframes {
+            durationMillis = 700
+            delayMillis = delayMs
+            -26f at 175
+            0f at 350
+            -10f at 525
+        })
+    }
+    graphicsLayer { translationY = up.value.dp.toPx() }
 }
 
 @Composable
 private fun BoxScope.TalkScene() {
-    Duo(Stance.MANCUERNA, Stance.TABLA, mouthOpen = false, height = .68f)
+    Duo(
+        Stance.MANCUERNA, Stance.TABLA, mouthOpen = false, height = .68f,
+        first = Modifier.rise(60, 0.dp, 420, fromX = (-120).dp),
+        second = Modifier.rise(60, 0.dp, 420, fromX = 120.dp)
+    )
     Bubble("¿Tienes libre el lunes?", Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 40.dp, end = 70.dp).rise(480))
     Bubble("Sí, a las 6. Te queda en $40.000", Modifier.align(Alignment.TopEnd).padding(start = 70.dp, top = 92.dp, end = 14.dp).rise(1050))
 }
@@ -144,7 +171,11 @@ private fun BoxScope.TalkScene() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BoxScope.OpenScene() {
-    Duo(Stance.FESTEJA, Stance.FESTEJA, mouthOpen = true, height = .9f)
+    Duo(
+        Stance.FESTEJA, Stance.FESTEJA, mouthOpen = true, height = .9f,
+        first = Modifier.rise(60, 100.dp, 420).jumpOnce(480),
+        second = Modifier.rise(120, 100.dp, 420).jumpOnce(550)
+    )
     Surface(
         color = Color.White,
         contentColor = CardInk,

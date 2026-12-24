@@ -1,5 +1,9 @@
 package com.miprofe.app.ui.screens.student
 
+import com.miprofe.app.ui.components.enterOnce
+import com.miprofe.app.ui.components.CardSkeletons
+import com.miprofe.app.ui.components.Stance
+import com.miprofe.app.ui.components.CharacterEmptyState
 import com.miprofe.app.ui.components.ownAvatar
 import kotlin.math.roundToInt
 import com.miprofe.app.domain.matching.MatchingEngine
@@ -183,13 +187,16 @@ internal fun LazyListScope.exploreTab(
         }
     }
 
-    if (searchResults.isEmpty()) {
+    if (coachPairs.isEmpty() && state.coachesLoading) {
+        item { CardSkeletons() }
+    } else if (searchResults.isEmpty()) {
         item {
             if (coachPairs.isEmpty()) {
-                EmptyStateCard(
-                    icon = Icons.Default.Search,
-                    title = "Aún no hay coaches verificados",
-                    subtitle = "Publica lo que buscas para que te escriban cuando lleguen",
+                CharacterEmptyState(
+                    avatar = ownAvatar(studentUser),
+                    stance = Stance.CADERA,
+                    speech = "Aún no hay coaches verificados",
+                    detail = "Publica lo que buscas para que te escriban cuando lleguen",
                     actionLabel = "Publicar solicitud",
                     onAction = onPublish
                 )
@@ -217,17 +224,19 @@ internal fun LazyListScope.exploreTab(
             .sortedByDescending { it.second.score }
         itemsIndexed(ranked, key = { _, pair -> pair.first.user.id }) { index, (res, match) ->
             val compared = res.user.id in comparedCoachIds
-            CoachEntry(
-                res = res,
-                match = match,
-                featured = index == 0,
-                showDistance = showDistance,
-                compared = compared,
-                canCompare = compared || comparedCoachIds.size < 3,
-                onContact = { onContact(res) },
-                onCompare = { viewModel.toggleCompared(res.user.id) },
-                onOpen = { onOpenCoach(res.user.id, it) }
-            )
+            Box(Modifier.enterOnce("explorar:${studentUser.id}", index)) {
+                CoachEntry(
+                    res = res,
+                    match = match,
+                    featured = index == 0,
+                    showDistance = showDistance,
+                    compared = compared,
+                    canCompare = compared || comparedCoachIds.size < 3,
+                    onContact = { onContact(res) },
+                    onCompare = { viewModel.toggleCompared(res.user.id) },
+                    onOpen = { onOpenCoach(res.user.id, it) }
+                )
+            }
         }
     }
 }
@@ -249,7 +258,7 @@ private fun CoachEntry(
 
     if (featured) {
         Surface(
-            modifier = Modifier.fillMaxWidth().rise(delayMs = 60),
+            modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(18.dp),
             border = BorderStroke(if (compared) 1.5.dp else 1.dp, if (compared) MiProfeInk else MiProfeBorder)

@@ -28,7 +28,7 @@ import com.miprofe.app.ui.theme.MiProfeRaised
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 
 private val DayNames = mapOf(
-    "LUN" to "Lunes", "MAR" to "Martes", "MIE" to "Miércoles", "JUE" to "Jueves", "VIE" to "Viernes", "SAB" to "Sábado"
+    "LUN" to "Lunes", "MAR" to "Martes", "MIE" to "Miércoles", "JUE" to "Jueves", "VIE" to "Viernes", "SAB" to "Sábado", "DOM" to "Domingo"
 )
 
 private fun product(days: Set<String>, hours: Set<String>) =
@@ -85,7 +85,7 @@ fun SlotsEditor(slots: Set<Pair<String, String>>, onChange: (Set<Pair<String, St
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             GymCatalogs.diasSemana.forEach { day ->
                 val on = day in days
                 Box(

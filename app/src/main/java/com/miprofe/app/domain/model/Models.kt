@@ -274,6 +274,10 @@ data class CoachProfile(
     val totalResenas: Int = 0
 )
 
+/** La tarifa con la que se presenta: la virtual solo si no da clase en persona. */
+val CoachProfile.mainRateCop: Int
+    get() = if (modalidades == listOf(TrainingModality.VIRTUAL)) tarifas.asesoriaVirtualCop else tarifas.sesionPresencialCop
+
 /** Texto de valoración para la UI: un coach sin reseñas se muestra como "Nuevo". */
 val CoachProfile.ratingLabel: String
     get() = if (totalResenas <= 0) "Nuevo" else "${"%.1f".format(valoracionPromedio)} ($totalResenas)"

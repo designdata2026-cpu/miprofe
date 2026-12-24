@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.navigation
 
+import kotlinx.coroutines.delay
 import com.miprofe.app.ui.theme.MiProfeOnLime
 import com.miprofe.app.ui.theme.MiProfeOnInk
 import androidx.compose.animation.core.Animatable
@@ -368,7 +369,19 @@ private fun <T : Enum<T>> FloatingBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) {
+                            // Brinco corto al escogerla; no al abrir el panel.
+                            val hop = remember { Animatable(0f) }
+                            var was by remember { mutableStateOf(selected) }
+                            LaunchedEffect(selected) {
+                                val chosen = selected && !was
+                                was = selected
+                                if (chosen && !reduceMotion) {
+                                    delay(60)
+                                    hop.animateTo(-7f, tween(130, easing = EmilEaseOut))
+                                    hop.animateTo(0f, tween(130))
+                                } else hop.snapTo(0f)
+                            }
+                            Box(Modifier.height(30.dp).graphicsLayer { translationY = hop.value.dp.toPx() }, contentAlignment = Alignment.Center) {
                                 BadgedBox(
                                     badge = {
                                         if (tab.badge > 0) {

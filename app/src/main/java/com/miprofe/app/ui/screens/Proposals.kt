@@ -1,5 +1,12 @@
 package com.miprofe.app.ui.screens
 
+import com.miprofe.app.ui.components.EmilEaseOut
+import com.miprofe.app.ui.components.rememberReduceMotion
+import com.miprofe.app.ui.components.enterOnce
+import com.miprofe.app.ui.components.CardSkeletons
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.Activity
 import android.content.Context
@@ -110,6 +117,10 @@ internal fun LazyListScope.proposalList(
             color = MiProfeInk
         )
     }
+    if (proposals.isEmpty() && state.proposalsLoading) {
+        item { CardSkeletons() }
+        return
+    }
     if (proposals.isEmpty()) {
         item { empty() }
         return
@@ -126,8 +137,11 @@ internal fun LazyListScope.proposalList(
             Text("Sin propuestas en esta vista", style = MaterialTheme.typography.bodyMedium, color = MiProfeTextMuted)
         }
     }
-    items(shown, key = { it.id }) { proposal ->
-        Box(Modifier.animateItem()) { ProposalCard(state, viewer, proposal, inbox) }
+    itemsIndexed(shown, key = { _, proposal -> proposal.id }) { index, proposal ->
+        // La que se rechaza ya salió de lado: se va sin fundido y las demás suben.
+        Box(Modifier.animateItem(fadeOutSpec = null, placementSpec = tween(260, easing = EmilEaseOut)).enterOnce("bandeja:${viewer.id}", index)) {
+            ProposalCard(state, viewer, proposal, inbox)
+        }
     }
     if (inbox.filter != 1 && pending.any { !it.awaits(viewer.id) }) {
         item {
@@ -157,8 +171,15 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
     val coach = state.coachProfiles[if (isCoach) viewer.id else otherId]
     val student = state.studentProfiles[if (isCoach) otherId else viewer.id]
 
+    val reduceMotion = rememberReduceMotion()
+    val scope = rememberCoroutineScope()
+    val leaving = remember { Animatable(0f) }
+
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().graphicsLayer {
+            if (!reduceMotion) translationX = leaving.value * size.width * 1.1f
+            alpha = 1f - leaving.value
+        },
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, MiProfeBorder)
@@ -294,7 +315,16 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
                 Column {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MiProfePrimaryButton(text = "Aceptar", onClick = { inbox.askAccept(proposal) }, modifier = Modifier.weight(1f))
-                        MiProfeSecondaryButton(text = "Rechazar", onClick = { inbox.reject(proposal) }, modifier = Modifier.weight(1f))
+                        MiProfeSecondaryButton(
+                            text = "Rechazar",
+                            onClick = {
+                                if (!leaving.isRunning) scope.launch {
+                                    leaving.animateTo(1f, tween(if (reduceMotion) 150 else 200, easing = EmilEaseOut))
+                                    inbox.reject(proposal)
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                     if (viewer.id !in proposal.contraofertaron) {
                         TextButton(onClick = { inbox.askCounter(proposal) }, modifier = Modifier.fillMaxWidth()) {
@@ -528,7 +558,8 @@ internal fun ProposalFlows(state: MiProfeUiState, viewer: User, inbox: ProposalI
                 }
                 if (!changed) {
                     MiProfePrimaryButton(
-                        text = "Aceptar y ver sus datos",
+                        text = if (inbox.saved) "Listo" else "Aceptar y ver sus datos",
+                        icon = if (inbox.saved) Icons.Default.Check else null,
                         loading = inbox.saving,
                         onClick = {
                             button?.takeIf { it.isAttached }?.let {

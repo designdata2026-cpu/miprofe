@@ -1,5 +1,6 @@
 package com.miprofe.app.domain.matching
 
+import com.miprofe.app.domain.model.mainRateCop
 import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.model.*
 import kotlin.math.*
@@ -65,6 +66,13 @@ object MatchingEngine {
         }
     }
 
+    /** El registro del coach: queda solo la modalidad que eligió, con su tarifa. */
+    fun withChosenRate(profile: CoachProfile, modality: TrainingModality, price: Int): CoachProfile = profile.copy(
+        modalidades = listOf(modality),
+        tarifas = if (modality == TrainingModality.VIRTUAL) profile.tarifas.copy(asesoriaVirtualCop = price)
+        else profile.tarifas.copy(sesionPresencialCop = price)
+    )
+
     /** Lo que se cobra en [zone]; con menos de tres coaches no se dice: sería el precio de alguien. */
     fun zoneRates(coaches: Collection<CoachProfile>, zone: String, modality: TrainingModality): Pair<Int, Int>? {
         val rates = coaches
@@ -81,6 +89,10 @@ object MatchingEngine {
         ?.takeIf { it > effective }
 
     fun selfCheck() {
+        val virtual = withChosenRate(CoachProfile(), TrainingModality.VIRTUAL, 30000)
+        check(virtual.modalidades == listOf(TrainingModality.VIRTUAL) && virtual.mainRateCop == 30000)
+        check(virtual.tarifas.sesionPresencialCop == CoachRates().sesionPresencialCop)
+        check(withChosenRate(virtual, TrainingModality.DOMICILIO, 70000).mainRateCop == 70000)
         val near = listOf(40000, 70000, 55000).map {
             CoachProfile(zonasCobertura = listOf("Sabaneta"), tarifas = CoachRates(sesionPresencialCop = it))
         }

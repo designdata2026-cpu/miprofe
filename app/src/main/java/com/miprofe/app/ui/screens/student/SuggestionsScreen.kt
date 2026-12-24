@@ -1,5 +1,8 @@
 package com.miprofe.app.ui.screens.student
 
+import com.miprofe.app.ui.components.ownAvatar
+import com.miprofe.app.ui.components.Stance
+import com.miprofe.app.ui.components.CharacterEmptyState
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.ui.text.font.FontWeight
@@ -88,10 +91,11 @@ fun SuggestionsScreen(
         suggested.notice?.let { MiProfeAlertBanner(severity = AlertSeverity.INFO, message = it) }
 
         if (suggested.matches.isEmpty()) {
-            EmptyStateCard(
-                icon = Icons.Default.Search,
-                title = "Todavía no hay profes para lo que pides",
-                subtitle = "Publica tu solicitud, ya llena con lo que respondiste, y te escriben",
+            CharacterEmptyState(
+                avatar = ownAvatar(studentUser),
+                stance = Stance.SALUDA,
+                speech = "Todavía no hay profes para lo que pides",
+                detail = "Publica tu solicitud, ya llena con lo que respondiste, y te escriben",
                 actionLabel = "Publicar solicitud",
                 onAction = { publishing = true }
             )

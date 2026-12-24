@@ -38,6 +38,7 @@ class MiProfeApplication : Application() {
             AvatarStyle.selfCheck()
             com.miprofe.app.ui.components.slotsSelfCheck()
             com.miprofe.app.ui.navigation.BarScroll.selfCheck()
+            com.miprofe.app.ui.screens.student.compareSelfCheck()
         }
         container = AppContainer(this)
     }

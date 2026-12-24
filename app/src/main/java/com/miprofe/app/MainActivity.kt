@@ -1,5 +1,7 @@
 package com.miprofe.app
 
+import com.miprofe.app.domain.model.mainRateCop
+import androidx.compose.animation.EnterExitState
 import com.miprofe.app.ui.navigation.panelClearance
 import androidx.compose.animation.core.animateDpAsState
 import android.os.Bundle
@@ -185,7 +187,7 @@ class MainActivity : ComponentActivity() {
                                     bodyOnly = user.rol == UserRole.ALUMNO || user.perfilCompletado,
                                     initialEspecialidades = sp?.especialidadesInteres ?: cp?.especialidades ?: listOf("hipertrofia"),
                                     initialModalidad = sp?.modalidadPreferida ?: cp?.modalidades?.firstOrNull() ?: TrainingModality.PRESENCIAL,
-                                    initialPresupuestoOTarifa = sp?.presupuestoMaxCop ?: cp?.tarifas?.sesionPresencialCop ?: 60000,
+                                    initialPresupuestoOTarifa = sp?.presupuestoMaxCop ?: cp?.mainRateCop ?: 60000,
                                     initialHorarios = initHorarios,
                                     onProgress = { step, answers -> viewModel.saveSetupProgress(step, answers) },
                                     onSaveAndContinue = { viewModel.saveProfileSetup(user.id, it) },
@@ -233,9 +235,9 @@ class MainActivity : ComponentActivity() {
                     AnimatedVisibility(
                         visible = loading,
                         enter = EnterTransition.None,
-                        exit = if (reduceMotion) fadeOut(tween(150)) else slideOutHorizontally(tween(520, easing = EmilInOut)) { it }
+                        exit = if (reduceMotion) fadeOut(tween(150)) else slideOutHorizontally(tween(520, easing = EmilInOut)) { (it * 1.35f).toInt() }
                     ) {
-                        SplashScreen(partsDone = partsDone)
+                        SplashScreen(partsDone = partsDone, leaving = !reduceMotion && transition.targetState == EnterExitState.PostExit)
                     }
 
                     // Los avisos quedan sobre la barra, esté o no a la vista.

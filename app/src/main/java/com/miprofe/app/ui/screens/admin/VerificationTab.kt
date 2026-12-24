@@ -1,5 +1,8 @@
 package com.miprofe.app.ui.screens.admin
 
+import com.miprofe.app.ui.components.ownAvatar
+import com.miprofe.app.ui.components.Stance
+import com.miprofe.app.ui.components.CharacterEmptyState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -38,10 +41,11 @@ internal fun LazyListScope.verificationTab(
     }
     if (coaches.isEmpty()) {
         item {
-            EmptyStateCard(
-                icon = Icons.Default.VerifiedUser,
-                title = "No hay coaches registrados",
-                subtitle = "Cuando un coach cree su cuenta aparecerá aquí para revisión"
+            CharacterEmptyState(
+                avatar = state.currentUser?.let { ownAvatar(it) },
+                stance = Stance.TABLA,
+                speech = "No hay coaches registrados",
+                detail = "Cuando un coach cree su cuenta aparecerá aquí para revisión"
             )
         }
     } else {

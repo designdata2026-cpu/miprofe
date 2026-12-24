@@ -1,5 +1,7 @@
 package com.miprofe.app.ui.components
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -898,72 +900,9 @@ fun SectionCard(
 }
 
 /**
- * Estado vacío con propósito: icono en círculo tonal, mensaje claro y acción sugerida.
- */
-@Composable
-fun EmptyStateCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MiProfeBorder),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = CircleShape,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MiProfeInk,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MiProfeInk,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MiProfeTextMuted,
-                textAlign = TextAlign.Center
-            )
-            if (!actionLabel.isNullOrBlank() && onAction != null) {
-                Spacer(modifier = Modifier.height(4.dp))
-                MiProfePrimaryButton(
-                    text = actionLabel,
-                    onClick = onAction,
-                    height = 44.dp
-                )
-            }
-        }
-    }
-}
-
-/**
  * Selector interactivo de disponibilidad horaria semanal (Día × Franja).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScheduleMatrixPicker(
     selectedSlots: Set<Pair<String, String>>,
@@ -973,8 +912,9 @@ fun ScheduleMatrixPicker(
     var activeDay by rememberSaveable { mutableStateOf(GymCatalogs.diasSemana.first()) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(GymCatalogs.diasSemana) { day ->
+        // Los siete días a la vista: si no caben en una línea, pasan a la siguiente.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            GymCatalogs.diasSemana.forEach { day ->
                 val dayCount = selectedSlots.count { it.first == day }
                 FilterChip(
                     selected = activeDay == day,

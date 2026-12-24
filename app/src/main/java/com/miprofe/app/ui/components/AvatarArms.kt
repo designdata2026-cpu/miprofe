@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.components
 
+import kotlin.math.abs
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -26,15 +27,18 @@ internal fun DrawScope.drawAvatarArms(p: AvatarPose) = with(p) {
     // En la cadera, cruzado y con la tabla la mano va cerrada y por delante de la manga.
     val leftFront = stance == Stance.CADERA || stance == Stance.CRUZADO || stance == Stance.TABLA
     val rightFront = stance == Stance.CRUZADO || stance == Stance.TABLA
-    val cheering = stance == Stance.FESTEJA || stance.barbell
+    val both = stance == Stance.CURL || stance == Stance.PRESS
+    val closed = stance == Stance.FESTEJA || stance.barbell || stance.grips
     fun left() = drawArm(
         p, -1f, open(angles[0]), angles[1],
-        fist = leftFront || cheering, front = leftFront, watch = stance != Stance.TABLA && !stance.barbell
+        fist = leftFront || closed, front = leftFront, dumbbell = both,
+        watch = stance != Stance.TABLA && !stance.barbell && !stance.grips,
+        open = stance == Stance.SALTO
     )
     fun right() = drawArm(
         p, 1f, open(angles[2]), angles[3],
-        fist = rightFront || cheering || dumbbell, front = rightFront, dumbbell = dumbbell,
-        open = stance == Stance.SALUDA
+        fist = rightFront || closed || dumbbell, front = rightFront, dumbbell = dumbbell || both,
+        open = stance == Stance.SALUDA || stance == Stance.SALTO
     )
     if (stance.barbell) drawBarbell(p, open(angles[0]), angles[1])
     if (stance == Stance.TABLA) {
@@ -222,6 +226,42 @@ private fun DrawScope.drawBarbell(p: AvatarPose, upper: Float, lower: Float) = w
         drawRoundRect(PlateColors[i], topLeft, size, CornerRadius(u(.007f)))
         drawRoundRect(PlateEdge, topLeft, size, CornerRadius(u(.007f)), style = Stroke(.6f))
     }
+}
+
+/** La barra de la sentadilla, detrás de la cabeza y sobre los hombros. */
+internal fun DrawScope.drawBackBar(p: AvatarPose) = with(p) {
+    val y = y(.799f)
+    line(Path().apply {
+        moveTo(centerX - u(.40f), y)
+        lineTo(centerX + u(.40f), y)
+    }, DumbbellMetal, u(.013f))
+    for (side in listOf(-1f, 1f)) floatArrayOf(.115f, .09f, .07f).forEachIndexed { i, tall ->
+        val half = u(tall)
+        val topLeft = Offset(centerX + side * (u(.292f) + i * u(.026f)) - u(.011f), y - half)
+        val size = Size(u(.022f), half * 2f)
+        drawRoundRect(PlateColors[i], topLeft, size, CornerRadius(u(.007f)))
+        drawRoundRect(PlateEdge, topLeft, size, CornerRadius(u(.007f)), style = Stroke(.6f))
+    }
+}
+
+/** El lazo: pasa por delante o por detrás según la vuelta; los mangos quedan siempre delante. */
+internal fun DrawScope.drawRope(p: AvatarPose, inFront: Boolean) = with(p) {
+    val turn = move.giro * 2f * Math.PI.toFloat()
+    val a = Math.toRadians(angles[0] + (mass * 9f + softness * 4f).toDouble())
+    val b = Math.toRadians(angles[1].toDouble())
+    val half = u(shoulderF - .026f) + (sin(a) * u(.150f) + sin(b) * u(.148f)).toFloat()
+    val hand = y(.765f) + (cos(a) * u(.150f) + cos(b) * u(.148f)).toFloat() - u(.05f) * move.sube
+    val reach = if (cos(turn) > 0f) (groundY + u(.012f) - hand) / .75f else (hand - y(1.13f)) / .75f
+    val arc = hand + cos(turn) * reach
+    val bulge = u(.05f) + u(.13f) * abs(sin(turn))
+    if ((sin(turn) > 0f) == inFront) line(Path().apply {
+        moveTo(centerX - half, hand)
+        cubicTo(centerX - half - bulge, arc, centerX + half + bulge, arc, centerX + half, hand)
+    }, GearLime, u(.012f))
+    if (inFront) for (side in listOf(-1f, 1f)) line(Path().apply {
+        moveTo(centerX + side * (half - u(.012f)), hand)
+        lineTo(centerX + side * (half + u(.030f)), hand + u(.006f))
+    }, GearDark, u(.016f))
 }
 
 private fun DrawScope.drawDumbbell(p: AvatarPose) = with(p) {

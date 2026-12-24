@@ -302,7 +302,8 @@ fun AvatarFigure(
     eyesClosed: Boolean = false,
     mouthOpen: Boolean = false,
     tilt: Float? = null,
-    plates: Int = 4
+    plates: Int = 4,
+    move: Move = Move()
 ) {
     val reduceMotion = rememberReduceMotion()
     val breathAnim = rememberInfiniteTransition(label = "figure_idle").animateFloat(
@@ -313,7 +314,7 @@ fun AvatarFigure(
     )
     Canvas(modifier = modifier) {
         val breath = if (reduceMotion) 0f else breathAnim.value
-        drawGymCharacter(averagePose(style, stance, breath, angles, eyesClosed, mouthOpen, tilt, plates), breath)
+        drawGymCharacter(averagePose(style, stance, breath, angles, eyesClosed, mouthOpen, tilt, plates, move), breath)
     }
 }
 
@@ -326,7 +327,8 @@ private fun averagePose(
     eyesClosed: Boolean = false,
     mouthOpen: Boolean = false,
     tilt: Float? = null,
-    plates: Int = 4
+    plates: Int = 4,
+    move: Move = Move()
 ) = AvatarPose(
     heightFactor = heightFactorOf(172),
     mass = massOf(bmiOf(72f, 172)),
@@ -346,7 +348,8 @@ private fun averagePose(
     eyesClosed = eyesClosed,
     mouthOpen = mouthOpen,
     tilt = tilt,
-    plates = plates
+    plates = plates,
+    move = move
 )
 
 /** La cabeza, en unidades del cuadro de la figura. */
@@ -380,19 +383,25 @@ private fun DrawScope.drawGymCharacter(
         translate(-left, -top)
     }) {
         drawAvatarShadow(p)
-        drawAvatarLegs(p)
-        translate(top = -p.u(0.006f) * breath) {
-            rotate(p.headTilt, p.headPivot) { drawAvatarBackHair(p) }
-            drawAvatarNeck(p)
-            drawAvatarTorso(p)
-            drawAvatarArms(p)
-            rotate(p.headTilt, p.headPivot) {
-                drawAvatarHead(p)
-                drawAvatarFace(p)
-                drawAvatarTopHair(p)
+        val rope = p.stance == Stance.CUERDA
+        if (rope) drawRope(p, inFront = false)
+        translate(top = -p.u(.05f) * p.move.sube) {
+            drawAvatarLegs(p)
+            translate(top = drop(p) - p.u(0.006f) * breath) {
+                if (p.stance == Stance.SENTADILLA) drawBackBar(p)
+                rotate(p.headTilt, p.headPivot) { drawAvatarBackHair(p) }
+                drawAvatarNeck(p)
+                drawAvatarTorso(p)
+                drawAvatarArms(p)
+                rotate(p.headTilt, p.headPivot) {
+                    drawAvatarHead(p)
+                    drawAvatarFace(p)
+                    drawAvatarTopHair(p)
+                }
+                if (tape != null) drawTape(p, tape)
             }
-            if (tape != null) drawTape(p, tape)
         }
+        if (rope) drawRope(p, inFront = true)
     }
 }
 

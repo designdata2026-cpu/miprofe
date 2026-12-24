@@ -93,7 +93,7 @@ fun CoachPanelScreen(
         when (tab) {
             CoachTab.RESUMEN -> summaryTab(state, nextSession, coachUser, profile, viewModel, suggestedStudents, matchingOpenRequests, activeStudentsCount, pendingProposalsCount, navController::openTab, { studentTargetId = it.user.id })
 
-            CoachTab.SOLICITUDES -> requestsTab(matchingOpenRequests, state.users, navController::openTab, { requestTargetId = it.id })
+            CoachTab.SOLICITUDES -> requestsTab(coachUser, matchingOpenRequests, state.users, navController::openTab, { requestTargetId = it.id })
 
             CoachTab.PROPUESTAS -> proposalList(
                 state, coachUser, inbox, myProposals,

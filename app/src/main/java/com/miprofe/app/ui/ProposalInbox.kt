@@ -1,5 +1,6 @@
 package com.miprofe.app.ui
 
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,9 @@ class ProposalInbox(private val repository: MiProfeRepository, private val scope
     var ended by mutableStateOf(false)
         private set
     var saving by mutableStateOf(false)
+        private set
+    /** La aceptación ya quedó guardada: el botón muestra el visto antes del círculo. */
+    var saved by mutableStateOf(false)
         private set
     /** Por qué no se pudo lo último que se intentó en la hoja. */
     var problem by mutableStateOf<ProposalResult?>(null)
@@ -97,14 +101,21 @@ class ProposalInbox(private val repository: MiProfeRepository, private val scope
 
     fun accept() {
         val proposal = accepting ?: return
-        if (saving) return
+        if (saving || saved) return
         saving = true
         problem = null
         scope.launch {
             val result = repository.acceptProposal(proposal)
             saving = false
             // La hoja sigue debajo mientras el círculo de la celebración crece desde su botón.
-            if (result == ProposalResult.OK) celebrating = proposal else problem = result
+            if (result != ProposalResult.OK) {
+                problem = result
+                return@launch
+            }
+            saved = true
+            delay(450)
+            celebrating = proposal
+            saved = false
         }
     }
 
