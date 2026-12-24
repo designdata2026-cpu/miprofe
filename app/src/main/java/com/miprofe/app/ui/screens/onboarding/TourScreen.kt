@@ -1,5 +1,7 @@
 package com.miprofe.app.ui.screens.onboarding
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import com.miprofe.app.ui.components.rememberReduceMotion
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
@@ -50,15 +52,22 @@ fun TourScreen(onDone: () -> Unit) {
     val last = page == Pages.lastIndex
     val (title, body) = Pages[page]
 
+    // Con letra grande las etiquetas no caben a los lados del personaje.
+    val density = LocalDensity.current
+    val big = density.fontScale > 1f
+
     BoxWithConstraints(Modifier.fillMaxSize().background(MiProfeSurface)) {
-        val fieldHeight = minOf(390.dp, maxHeight * .52f)
+        val fieldHeight = if (big) minOf(470.dp, maxHeight * .6f) else minOf(390.dp, maxHeight * .52f)
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             LimeField(height = fieldHeight) {
-                key(page) {
-                    when (page) {
-                        0 -> FindScene()
-                        1 -> TalkScene()
-                        else -> OpenScene()
+                // En la ilustración la letra crece hasta 140 %; el título y el texto de abajo, sin tope.
+                CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, 1.4f))) {
+                    key(page) {
+                        when (page) {
+                            0 -> FindScene(big)
+                            1 -> TalkScene(big)
+                            else -> OpenScene(big)
+                        }
                     }
                 }
                 if (!last) {
@@ -101,7 +110,7 @@ private val CardMuted = Color(0xFF6B6B6B)
 private fun Bubble(text: String, modifier: Modifier, icon: ImageVector? = null) {
     Surface(color = Color.White, contentColor = CardInk, shape = RoundedCornerShape(16.dp), modifier = modifier) {
         Row(
-            Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = if (LocalDensity.current.fontScale > 1f) 10.dp else 13.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -111,26 +120,52 @@ private fun Bubble(text: String, modifier: Modifier, icon: ImageVector? = null) 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BoxScope.FindScene() {
-    AvatarFigure(SampleStudent, Stance.SALUDA, Modifier.align(Alignment.BottomCenter).padding(bottom = 70.dp).fillMaxWidth().fillMaxHeight(.82f).rise(60, 100.dp, 420))
-    Bubble("Sabaneta", Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 24.dp).rise(360), Icons.Default.Place)
-    Bubble("Lunes en la noche", Modifier.align(Alignment.CenterEnd).padding(end = 10.dp, top = 20.dp).rise(530), Icons.Default.Schedule)
-    Bubble("Hasta $70.000", Modifier.align(Alignment.CenterStart).padding(start = 10.dp, top = 96.dp).rise(700), Icons.Default.Check)
-    Surface(
-        color = Color.White,
-        contentColor = CardInk,
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.align(Alignment.BottomCenter).padding(14.dp).fillMaxWidth().rise(980, 80.dp, 280)
-    ) {
-        Row(Modifier.padding(horizontal = 13.dp, vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
-            HeadCircle(SampleCoach, 44.dp)
-            Column(Modifier.weight(1f)) {
-                Text("Valentina Gómez", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text("Encaja en las tres, a 3,9 km", style = MaterialTheme.typography.bodySmall, color = CardMuted)
+private fun BoxScope.FindScene(big: Boolean) {
+    val figure: @Composable (Modifier) -> Unit = { AvatarFigure(SampleStudent, Stance.SALUDA, it.rise(60, 100.dp, 420)) }
+    val place: @Composable (Modifier) -> Unit = { Bubble("Sabaneta", it.rise(360), Icons.Default.Place) }
+    val time: @Composable (Modifier) -> Unit = { Bubble("Lunes en la noche", it.rise(530), Icons.Default.Schedule) }
+    val price: @Composable (Modifier) -> Unit = { Bubble("Hasta $70.000", it.rise(700), Icons.Default.Check) }
+    val match: @Composable (Modifier) -> Unit = {
+        Surface(
+            color = Color.White,
+            contentColor = CardInk,
+            shape = RoundedCornerShape(18.dp),
+            modifier = it.padding(14.dp).fillMaxWidth().rise(980, 80.dp, 280)
+        ) {
+            Row(Modifier.padding(horizontal = 13.dp, vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                HeadCircle(SampleCoach, 44.dp)
+                Column(Modifier.weight(1f)) {
+                    Text("Valentina Gómez", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Encaja en las tres, a 3,9 km", style = MaterialTheme.typography.bodySmall, color = CardMuted)
+                }
             }
         }
     }
+
+    if (big) {
+        Column(Modifier.fillMaxSize().padding(top = 56.dp)) {
+            // El precio antes que la hora: así las dos cortas comparten fila.
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                place(Modifier)
+                price(Modifier)
+                time(Modifier)
+            }
+            figure(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
+            match(Modifier)
+        }
+        return
+    }
+    figure(Modifier.align(Alignment.BottomCenter).padding(bottom = 70.dp).fillMaxWidth().fillMaxHeight(.82f))
+    place(Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 24.dp))
+    time(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp, top = 20.dp))
+    price(Modifier.align(Alignment.CenterStart).padding(start = 10.dp, top = 96.dp))
+    match(Modifier.align(Alignment.BottomCenter))
 }
 
 @Composable
@@ -158,44 +193,73 @@ private fun Modifier.jumpOnce(delayMs: Int): Modifier = composed {
 }
 
 @Composable
-private fun BoxScope.TalkScene() {
-    Duo(
-        Stance.MANCUERNA, Stance.TABLA, mouthOpen = false, height = .68f,
-        first = Modifier.rise(60, 0.dp, 420, fromX = (-120).dp),
-        second = Modifier.rise(60, 0.dp, 420, fromX = 120.dp)
-    )
-    Bubble("¿Tienes libre el lunes?", Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 40.dp, end = 70.dp).rise(480))
-    Bubble("Sí, a las 6. Te queda en $40.000", Modifier.align(Alignment.TopEnd).padding(start = 70.dp, top = 92.dp, end = 14.dp).rise(1050))
+private fun BoxScope.TalkScene(big: Boolean) {
+    val question: @Composable (Modifier) -> Unit = { Bubble("¿Tienes libre el lunes?", it.rise(480)) }
+    val answer: @Composable (Modifier) -> Unit = { Bubble("Sí, a las 6. Te queda en $40.000", it.rise(1050)) }
+    val people: @Composable BoxScope.(Float) -> Unit = { height ->
+        Duo(
+            Stance.MANCUERNA, Stance.TABLA, mouthOpen = false, height = height,
+            first = Modifier.rise(60, 0.dp, 420, fromX = (-120).dp),
+            second = Modifier.rise(60, 0.dp, 420, fromX = 120.dp)
+        )
+    }
+
+    if (big) {
+        Column(Modifier.fillMaxSize().padding(top = 56.dp)) {
+            question(Modifier.align(Alignment.Start).padding(start = 14.dp, end = 40.dp))
+            answer(Modifier.align(Alignment.End).padding(start = 40.dp, end = 14.dp, top = 8.dp))
+            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp)) { people(1f) }
+        }
+        return
+    }
+    people(.68f)
+    question(Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 40.dp, end = 70.dp))
+    answer(Modifier.align(Alignment.TopEnd).padding(start = 70.dp, top = 92.dp, end = 14.dp))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BoxScope.OpenScene() {
-    Duo(
-        Stance.FESTEJA, Stance.FESTEJA, mouthOpen = true, height = .9f,
-        first = Modifier.rise(60, 100.dp, 420).jumpOnce(480),
-        second = Modifier.rise(120, 100.dp, 420).jumpOnce(550)
-    )
-    Surface(
-        color = Color.White,
-        contentColor = CardInk,
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.align(Alignment.BottomCenter).padding(14.dp).fillMaxWidth().rise(240, 80.dp, 320)
-    ) {
-        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.LockOpen, null, Modifier.size(18.dp))
-                Text("Se abre cuando los dos aceptan", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                listOf("Llamar" to Icons.Default.Call, "WhatsApp" to Icons.Default.Chat, "Correo" to Icons.Default.Email)
-                    .forEachIndexed { i, (label, icon) ->
-                        Row(Modifier.rise(520 + i * 80), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(icon, null, Modifier.size(16.dp))
-                            Text(label, style = MaterialTheme.typography.bodySmall)
+private fun BoxScope.OpenScene(big: Boolean) {
+    val people: @Composable BoxScope.(Float) -> Unit = { height ->
+        Duo(
+            Stance.FESTEJA, Stance.FESTEJA, mouthOpen = true, height = height,
+            first = Modifier.rise(60, 100.dp, 420).jumpOnce(480),
+            second = Modifier.rise(120, 100.dp, 420).jumpOnce(550)
+        )
+    }
+    val contact: @Composable (Modifier) -> Unit = {
+        Surface(
+            color = Color.White,
+            contentColor = CardInk,
+            shape = RoundedCornerShape(18.dp),
+            modifier = it.padding(14.dp).fillMaxWidth().rise(240, 80.dp, 320)
+        ) {
+            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.LockOpen, null, Modifier.size(18.dp))
+                    Text("Se abre cuando los dos aceptan", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    listOf("Llamar" to Icons.Default.Call, "WhatsApp" to Icons.Default.Chat, "Correo" to Icons.Default.Email)
+                        .forEachIndexed { i, (label, icon) ->
+                            Row(Modifier.rise(520 + i * 80), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(icon, null, Modifier.size(16.dp))
+                                Text(label, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
-                    }
+                }
             }
         }
     }
+
+    if (big) {
+        // El aire de arriba deja saltar sin salirse.
+        Column(Modifier.fillMaxSize().padding(top = 30.dp)) {
+            Box(Modifier.weight(1f).fillMaxWidth()) { people(1f) }
+            contact(Modifier)
+        }
+        return
+    }
+    people(.9f)
+    contact(Modifier.align(Alignment.BottomCenter))
 }

@@ -899,66 +899,6 @@ fun SectionCard(
     }
 }
 
-/**
- * Selector interactivo de disponibilidad horaria semanal (Día × Franja).
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun ScheduleMatrixPicker(
-    selectedSlots: Set<Pair<String, String>>,
-    onToggleSlot: (String, String) -> Unit,
-    showWarning: Boolean = false
-) {
-    var activeDay by rememberSaveable { mutableStateOf(GymCatalogs.diasSemana.first()) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Los siete días a la vista: si no caben en una línea, pasan a la siguiente.
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            GymCatalogs.diasSemana.forEach { day ->
-                val dayCount = selectedSlots.count { it.first == day }
-                FilterChip(
-                    selected = activeDay == day,
-                    onClick = { activeDay = day },
-                    label = {
-                        Text(
-                            text = if (dayCount > 0) "$day ($dayCount)" else day,
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MiProfeMono)
-                        )
-                    }
-                )
-            }
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(GymCatalogs.franjasHorarias) { slot ->
-                val isSelected = selectedSlots.contains(activeDay to slot)
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { onToggleSlot(activeDay, slot) },
-                    leadingIcon = if (isSelected) {
-                        { Icon(Icons.Default.AccessTime, null, modifier = Modifier.size(16.dp)) }
-                    } else null,
-                    label = {
-                        Text(
-                            text = slot,
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MiProfeMono)
-                        )
-                    }
-                )
-            }
-        }
-        if (selectedSlots.isNotEmpty()) {
-            SchedulePillsRow(
-                labels = selectedSlots.map { "${it.first} ${it.second}" }
-            )
-        } else if (showWarning) {
-            MiProfeAlertBanner(
-                severity = AlertSeverity.WARNING,
-                message = "Selecciona al menos un día y franja horaria"
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SchedulePillsRow(labels: List<String>) {

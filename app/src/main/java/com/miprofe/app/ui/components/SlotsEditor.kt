@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.components
 
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -47,6 +48,8 @@ fun slotsSelfCheck() {
     check(uniform(setOf("LUN" to "a", "MIE" to "a")))
     check(!uniform(setOf("LUN" to "a", "MIE" to "b")))
     check(product(setOf("LUN"), emptySet()).isEmpty())
+    check(dayDescription("LUN", 0) == "Lunes" && dayDescription("MIE", 2) == "Miércoles, 2 franjas")
+    check(GymCatalogs.diasSemana.all { it in DayNames })
 }
 
 /** El personaje lee cómo queda el horario. */
@@ -69,7 +72,6 @@ fun SlotsSpeaker(avatar: AvatarStyle, slots: Set<Pair<String, String>>) {
 }
 
 /** Días y franjas se tocan una vez; con franjas distintas por día manda la matriz. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SlotsEditor(slots: Set<Pair<String, String>>, onChange: (Set<Pair<String, String>>) -> Unit) {
     var byDay by rememberSaveable { mutableStateOf(!uniform(slots)) }
@@ -85,47 +87,91 @@ fun SlotsEditor(slots: Set<Pair<String, String>>, onChange: (Set<Pair<String, St
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            GymCatalogs.diasSemana.forEach { day ->
-                val on = day in days
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(CircleShape)
-                        .background(if (on) MiProfeLime else MiProfeRaised)
-                        .toggleable(value = on, role = Role.Checkbox) {
-                            days = if (on) days - day else days + day
-                            onChange(product(days, hours))
-                        }
-                        .semantics { contentDescription = DayNames[day] ?: day },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        // Miércoles también empieza por M, como en cualquier calendario.
-                        day.take(1),
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (on) MiProfeOnLime else MiProfeInk
-                    )
+        DayCircles(
+            lit = { it in days },
+            touch = { day ->
+                Modifier.toggleable(value = day in days, role = Role.Checkbox) {
+                    days = if (day in days) days - day else days + day
+                    onChange(product(days, hours))
                 }
-            }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GymCatalogs.franjasHorarias.forEach { hour ->
-                val on = hour in hours
-                FilterChip(
-                    selected = on,
-                    onClick = {
-                        hours = if (on) hours - hour else hours + hour
-                        onChange(product(days, hours))
-                    },
-                    label = { Text(Schedule.show("LUN $hour").substringAfter(", "), textAlign = TextAlign.Center) }
-                )
-            }
+            },
+            describe = { DayNames.getValue(it) }
+        )
+        HourChips(selected = { it in hours }) { hour ->
+            hours = if (hour in hours) hours - hour else hours + hour
+            onChange(product(days, hours))
         }
         if (days.isNotEmpty() && hours.isEmpty()) {
             Text("Falta la franja", style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
         }
         TextButton(onClick = { byDay = true }) { Text("Cambiar por día", color = MiProfeInk) }
+    }
+}
+
+/** Un día a la vez, cada uno con sus franjas. */
+@Composable
+fun ScheduleMatrixPicker(selectedSlots: Set<Pair<String, String>>, onToggleSlot: (String, String) -> Unit) {
+    var activeDay by rememberSaveable { mutableStateOf(GymCatalogs.diasSemana.first()) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        DayCircles(
+            lit = { it == activeDay },
+            touch = { day -> Modifier.selectable(selected = day == activeDay, role = Role.RadioButton) { activeDay = day } },
+            describe = { day -> dayDescription(day, selectedSlots.count { it.first == day }) },
+            dot = { day -> selectedSlots.any { it.first == day } }
+        )
+        Text(DayNames.getValue(activeDay), style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
+        HourChips(selected = { activeDay to it in selectedSlots }) { onToggleSlot(activeDay, it) }
+    }
+}
+
+private fun dayDescription(day: String, count: Int): String = DayNames.getValue(day) + when (count) {
+    0 -> ""
+    1 -> ", 1 franja"
+    else -> ", $count franjas"
+}
+
+/** Los siete días en una fila, con la letra de cada uno. */
+@Composable
+private fun DayCircles(
+    lit: (String) -> Boolean,
+    touch: (String) -> Modifier,
+    describe: (String) -> String,
+    dot: (String) -> Boolean = { false }
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        GymCatalogs.diasSemana.forEach { day ->
+            val on = lit(day)
+            val color = if (on) MiProfeOnLime else MiProfeInk
+            Column(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(CircleShape)
+                    .background(if (on) MiProfeLime else MiProfeRaised)
+                    .then(touch(day))
+                    .semantics { contentDescription = describe(day) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                // Miércoles también empieza por M, como en cualquier calendario.
+                Text(day.take(1), fontWeight = FontWeight.SemiBold, color = color)
+                if (dot(day)) Box(Modifier.size(5.dp).clip(CircleShape).background(color))
+            }
+        }
+    }
+}
+
+/** Las cuatro franjas a la vista. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HourChips(selected: (String) -> Boolean, onToggle: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        GymCatalogs.franjasHorarias.forEach { hour ->
+            FilterChip(
+                selected = selected(hour),
+                onClick = { onToggle(hour) },
+                label = { Text(Schedule.show("LUN $hour").substringAfter(", "), textAlign = TextAlign.Center) }
+            )
+        }
     }
 }

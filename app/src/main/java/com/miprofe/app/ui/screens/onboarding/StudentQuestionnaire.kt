@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.onboarding
 
+import com.miprofe.app.ui.components.slotsSentence
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -465,13 +466,17 @@ private fun ScheduleStep(
     Question("¿Cuándo puedes?", optional = true, subtitle = "Días y franjas")
     var attempted by remember { mutableStateOf(false) }
     ScheduleMatrixPicker(
-        showWarning = attempted,
         selectedSlots = pairs.toSet(),
         onToggleSlot = { day, hours ->
             val entry = "$day|$hours"
             slots = ArrayList(if (entry in slots) slots - entry else slots + entry)
         }
     )
+    if (slots.isNotEmpty()) {
+        Text(slotsSentence(pairs.toSet()), style = MaterialTheme.typography.bodyMedium, color = MiProfeInk)
+    } else if (attempted) {
+        MiProfeAlertBanner(severity = AlertSeverity.WARNING, message = "Selecciona al menos un día y franja horaria")
+    }
     Buttons(enabled = true, onSkip = onSkip) {
         if (slots.isEmpty()) attempted = true else onNext(pairs.map { StudentSchedule(it.first, it.second) })
     }
