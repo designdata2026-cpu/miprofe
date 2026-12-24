@@ -1,43 +1,44 @@
 package com.miprofe.app.ui.screens.coach
 
-import com.miprofe.app.domain.catalog.Reports
-import com.miprofe.app.ui.components.ownAvatar
-import com.miprofe.app.ui.components.Stance
-import com.miprofe.app.ui.components.CharacterEmptyState
-import com.miprofe.app.domain.model.mainRateCop
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.miprofe.app.data.repository.MiProfeUiState
 import com.miprofe.app.domain.catalog.GymCatalogs
+import com.miprofe.app.domain.catalog.Reports
+import com.miprofe.app.domain.matching.CoachWeek
+import com.miprofe.app.domain.matching.Schedule
 import com.miprofe.app.domain.matching.Session
+import com.miprofe.app.domain.matching.Slot
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.CoachViewModel
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.screens.NextSessionCard
+import com.miprofe.app.ui.screens.student.PersonRow
 import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeLime
-import com.miprofe.app.ui.theme.MiProfeMono
-import com.miprofe.app.ui.theme.MiProfeSuccessBg
-import com.miprofe.app.ui.theme.MiProfeSuccessFg
+import com.miprofe.app.ui.theme.MiProfeRaised
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 
-@OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.summaryTab(
     state: MiProfeUiState,
     nextSession: Session?,
@@ -45,92 +46,63 @@ internal fun LazyListScope.summaryTab(
     profile: CoachProfile,
     viewModel: CoachViewModel,
     suggestedStudents: List<StudentSuggestion>,
-    matchingOpenRequests: List<OpenRequest>,
     activeStudentsCount: Int,
     pendingProposalsCount: Int,
     goTo: (CoachTab) -> Unit,
+    onEditSchedule: () -> Unit,
     onPropose: (StudentSuggestion) -> Unit
 ) {
     val reviewed = Reports.unseen(state.reports, coachUser.id, state.reportesVistos)
     if (reviewed.isNotEmpty()) item { ReviewedReportNotice { viewModel.markReportsSeen(reviewed) } }
 
-    item {
-        AnimatedEntrance {
-            MiProfePageHeader(
-                title = "Resumen",
-                subtitle = "Especialidades: ${profile.especialidades.joinToString { GymCatalogs.especialidadLabel(it) }}",
-                metrics = listOf(
-                    "Tarifa" to formatCopShort(profile.mainRateCop),
-                    "Tablón" to matchingOpenRequests.size.toString()
-                ),
-                actionLabel = if (matchingOpenRequests.isNotEmpty()) "Solicitudes" else "Mi perfil",
-                onAction = {
-                    goTo(
-                        if (matchingOpenRequests.isNotEmpty()) CoachTab.SOLICITUDES else CoachTab.PERFIL
-                    )
+    if (coachUser.pausado) {
+        item {
+            MiProfeAlertBanner(
+                severity = AlertSeverity.WARNING,
+                message = "Tu perfil está en pausa mientras el equipo lo revisa. No sales en Explorar ni envías propuestas nuevas. Tus alumnos siguen contigo."
+            )
+        }
+    }
+
+    if (coachUser.estadoVerificacion != VerificationStatus.VERIFICADO) {
+        item {
+            val pending = coachUser.estadoVerificacion == VerificationStatus.PENDIENTE
+            MiProfeAlertBanner(
+                severity = if (pending) AlertSeverity.WARNING else AlertSeverity.ERROR,
+                title = "Estado de cuenta: ${coachUser.estadoVerificacion.label}",
+                message = if (pending) {
+                    "Tu perfil está en revisión por el equipo Mi Profe. Mientras tanto puedes configurar tus horarios y tarifas."
+                } else {
+                    state.motivoRechazo?.takeIf { it.isNotBlank() }
+                        ?: "Tu verificación requiere revisión. Actualiza tus credenciales o contacta al administrador."
                 }
             )
         }
     }
+
+    item { Greeting(coachUser) }
 
     nextSession?.let { session ->
         item { NextSessionCard(state, coachUser, session) }
     }
 
-    if (coachUser.estadoVerificacion != VerificationStatus.VERIFICADO) {
-        item {
-            MiProfeAlertBanner(
-                severity = if (coachUser.estadoVerificacion == VerificationStatus.PENDIENTE) {
-                    AlertSeverity.WARNING
-                } else {
-                    AlertSeverity.ERROR
-                },
-                title = "Estado de cuenta: ${coachUser.estadoVerificacion.label}",
-                message = if (coachUser.estadoVerificacion == VerificationStatus.PENDIENTE) {
-                    "Tu perfil está en revisión por el equipo Mi Profe. Mientras tanto puedes configurar tus horarios y tarifas."
-                } else {
-                    "Tu verificación requiere revisión. Actualiza tus credenciales o contacta al administrador."
-                }
-            )
+    val featured = suggestedStudents.firstOrNull()
+    if (featured != null) {
+        item(key = "featured") { FeaturedStudent(featured) { onPropose(featured) } }
+        items(suggestedStudents.drop(1).take(3), key = { it.user.id }) { suggestion ->
+            Column {
+                PersonRow(
+                    user = suggestion.user,
+                    subtitle = listOfNotNull(
+                        suggestion.especialidadesComunes.joinToString { GymCatalogs.especialidadLabel(it) },
+                        suggestion.profile.presupuestoMaxCop?.let { "hasta ${formatCopShort(it)}" }
+                    ).joinToString(", "),
+                    onClick = { onPropose(suggestion) }
+                )
+                HorizontalDivider(color = MiProfeBorder)
+            }
         }
-    }
-
-    item {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            AnimatedKpiCard(
-                label = "Activos",
-                targetValue = activeStudentsCount,
-                onClick = { viewModel.inbox.filter = 1; goTo(CoachTab.PROPUESTAS) },
-                modifier = Modifier.weight(1f)
-            )
-            AnimatedKpiCard(
-                label = "Pendientes",
-                targetValue = pendingProposalsCount,
-                highlight = pendingProposalsCount > 0,
-                onClick = { viewModel.inbox.filter = 0; goTo(CoachTab.PROPUESTAS) },
-                modifier = Modifier.weight(1f)
-            )
-            AnimatedKpiCard(
-                label = "Franjas/sem.",
-                targetValue = profile.disponibilidadHoraria.sumOf { it.franjas.size },
-                onClick = { goTo(CoachTab.PERFIL) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-
-    item {
-        SectionHeader(
-            title = "Alumnos sugeridos",
-            count = suggestedStudents.size,
-            trailing = { VerificationBadge(coachUser.estadoVerificacion) }
-        )
-    }
-
-    if (suggestedStudents.isEmpty()) {
+    } else if (!coachUser.pausado) {
         item {
             CharacterEmptyState(
                 avatar = ownAvatar(coachUser),
@@ -141,107 +113,164 @@ internal fun LazyListScope.summaryTab(
                 onAction = { goTo(CoachTab.PERFIL) }
             )
         }
-    } else {
-        items(suggestedStudents, key = { it.user.id }) { suggestion ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, MiProfeBorder)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        HeadCircle(publicAvatar(suggestion.user), 44.dp)
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = suggestion.user.nombre,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MiProfeInk,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = suggestion.profile.nivelExperiencia?.label ?: "Nivel sin indicar",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MiProfeTextMuted,
-                                maxLines = 1
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = suggestion.profile.presupuestoMaxCop?.let { formatCopShort(it) } ?: "—",
-                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MiProfeMono),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MiProfeInk,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "presupuesto",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MiProfeTextMuted,
-                                maxLines = 1
-                            )
-                        }
-                    }
+    }
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        MetaTagPill(
-                            text = "Meta: " + suggestion.profile.objetivo.let { if (it.isBlank()) "sin indicar" else GymCatalogs.objetivoLabel(it) },
-                            containerColor = MiProfeLime.copy(alpha = 0.28f),
-                            contentColor = MiProfeInk
-                        )
-                        MetaTagPill(
-                            text = suggestion.user.ubicacionBase.barrio.ifBlank { suggestion.profile.ciudad },
-                            icon = Icons.Default.LocationOn
-                        )
-                        if (suggestion.coincideZona) {
-                            MetaTagPill(
-                                text = "En tu zona",
-                                icon = Icons.Default.Check,
-                                containerColor = MiProfeSuccessBg,
-                                contentColor = MiProfeSuccessFg
-                            )
-                        }
-                        if (suggestion.coincideHorario) {
-                            MetaTagPill(
-                                text = "Horario",
-                                icon = Icons.Default.Check,
-                                containerColor = MiProfeSuccessBg,
-                                contentColor = MiProfeSuccessFg
-                            )
-                        }
-                    }
+    item {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Figure(
+                activeStudentsCount.toString(),
+                if (activeStudentsCount == 1) "alumno activo" else "alumnos activos",
+                Modifier.weight(1f)
+            ) { viewModel.inbox.filter = 1; goTo(CoachTab.PROPUESTAS) }
+            Figure(
+                pendingProposalsCount.toString(),
+                if (pendingProposalsCount == 1) "propuesta en espera" else "propuestas en espera",
+                Modifier.weight(1f)
+            ) { viewModel.inbox.filter = 0; goTo(CoachTab.PROPUESTAS) }
+            Figure(profile.ratingLabel, "calificación", Modifier.weight(1f))
+        }
+    }
 
-                    if (suggestion.especialidadesComunes.isNotEmpty()) {
-                        Text(
-                            text = "Coincide en: ${suggestion.especialidadesComunes.joinToString { GymCatalogs.especialidadLabel(it) }}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MiProfeTextMuted
-                        )
-                    }
+    item { Week(profile, featured, onEditSchedule) }
+}
 
-                    MiProfePrimaryButton(
-                        text = "Enviar propuesta directa",
-                        height = 44.dp,
-                        onClick = { onPropose(suggestion) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+@Composable
+private fun Greeting(coach: User) {
+    val zone = coach.ubicacionBase.barrio
+    val role = if (coach.estadoVerificacion == VerificationStatus.VERIFICADO) "Coach verificado" else "Coach"
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        HeadCircle(ownAvatar(coach), 56.dp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Hola, ${coach.nombre.substringBefore(' ')}",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MiProfeInk
+            )
+            Text(
+                if (zone.isBlank()) role else "$role en $zone",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MiProfeTextMuted
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeaturedStudent(suggestion: StudentSuggestion, onPropose: () -> Unit) {
+    val name = suggestion.user.nombre.substringBefore(' ')
+    val fits = suggestion.coincideHorario
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, MiProfeBorder)
+    ) {
+        Column {
+            Box(Modifier.fillMaxWidth().background(MiProfeLime).padding(top = 8.dp)) {
+                AvatarFigure(publicAvatar(suggestion.user), Stance.SALUDA, Modifier.fillMaxWidth().height(170.dp))
+            }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    if (fits) "$name busca lo que enseñas" else "$name busca en tus zonas",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MiProfeInk
+                )
+                Text(
+                    CoachWeek.pitch(
+                        suggestion.especialidadesComunes.map { GymCatalogs.especialidadLabel(it) },
+                        CoachWeek.studentSlots(suggestion.profile.horariosDisponibles),
+                        suggestion.profile.presupuestoMaxCop?.let { formatCopShort(it) }
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MiProfeTextMuted
+                )
+                MiProfePrimaryButton(
+                    text = if (fits) "Enviarle una propuesta" else "Proponerle otro día",
+                    onClick = onPropose,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
 }
+
+@Composable
+private fun Figure(value: String, label: String, modifier: Modifier, onClick: (() -> Unit)? = null) {
+    Column(
+        modifier.then(
+            if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier.semantics(mergeDescendants = true) {}
+        ).padding(vertical = 4.dp)
+    ) {
+        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MiProfeInk)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
+    }
+}
+
+/** Sus horas libres de la semana y, encima, las que el destacado también puede. */
+@Composable
+private fun Week(profile: CoachProfile, featured: StudentSuggestion?, onEdit: () -> Unit) {
+    val mine = CoachWeek.coachSlots(profile.disponibilidadHoraria)
+    val theirs = CoachWeek.studentSlots(featured?.profile?.horariosDisponibles.orEmpty())
+    val pairs = coachSchedulesToPairs(profile.disponibilidadHoraria)
+    val labelWidth = with(LocalDensity.current) { 44.sp.toDp() }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Tu semana", style = MaterialTheme.typography.titleMedium, color = MiProfeInk, modifier = Modifier.weight(1f))
+            TextButton(onClick = onEdit) { Text("Editar", color = MiProfeInk) }
+        }
+        Column(
+            Modifier.clearAndSetSemantics {
+                contentDescription = if (pairs.isEmpty()) "Sin horario marcado" else slotsSentence(pairs)
+            },
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            WeekRow("", labelWidth) { day ->
+                // Miércoles también empieza por M, como en cualquier calendario.
+                Text(day.take(1), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = MiProfeTextMuted)
+            }
+            GymCatalogs.franjasHorarias.forEach { range ->
+                val hours = Schedule.parse("LUN $range").orEmpty().first()
+                WeekRow("${clock(hours.start)} a ${clock(hours.end)}", labelWidth) { day ->
+                    val cell = CoachWeek.cell(Slot(day, hours.start, hours.end), mine, theirs)
+                    Swatch(
+                        when (cell) {
+                            CoachWeek.Cell.BOTH -> MiProfeInk
+                            CoachWeek.Cell.FREE -> MiProfeLime
+                            CoachWeek.Cell.NONE -> MiProfeRaised
+                        },
+                        Modifier.fillMaxWidth().height(28.dp)
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Legend(MiProfeLime, "Libre")
+            featured?.takeIf { CoachWeek.overlaps(mine, theirs) }?.let { Legend(MiProfeInk, "${it.user.nombre.substringBefore(' ')} también puede") }
+        }
+    }
+}
+
+@Composable
+private fun WeekRow(label: String, labelWidth: androidx.compose.ui.unit.Dp, cell: @Composable (day: String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, Modifier.width(labelWidth), style = MaterialTheme.typography.labelSmall, color = MiProfeTextMuted, maxLines = 1)
+        GymCatalogs.diasSemana.forEach { day -> Box(Modifier.weight(1f)) { cell(day) } }
+    }
+}
+
+@Composable
+private fun Swatch(color: Color, modifier: Modifier) {
+    Box(modifier.background(color, RoundedCornerShape(6.dp)))
+}
+
+@Composable
+private fun Legend(color: Color, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Swatch(color, Modifier.size(12.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
+    }
+}
+
+private fun clock(minutes: Int) = (minutes / 60 + 11) % 12 + 1

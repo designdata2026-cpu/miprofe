@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.navigation.compose.rememberNavController
 import com.miprofe.app.data.repository.MiProfeUiState
+import com.miprofe.app.domain.matching.CoachWeek
 import com.miprofe.app.domain.matching.MatchingEngine
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.CoachViewModel
@@ -46,6 +47,7 @@ fun CoachPanelScreen(
     val navController = rememberNavController()
     var requestTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var studentTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editSchedule by rememberSaveable { mutableStateOf(false) }
     val inbox = viewModel.inbox
 
     val rejectingId = inbox.rejecting?.id
@@ -63,8 +65,13 @@ fun CoachPanelScreen(
             state.studentProfiles[u.id]?.let { u to it }
         }
     }
-    val suggestedStudents = remember(coachUser, profile, studentPairs) {
+    // En pausa no puede enviar propuestas, así que no se le sugiere nadie.
+    val suggestedStudents = remember(coachUser, profile, studentPairs, state.proposals) {
+        if (coachUser.pausado) return@remember emptyList()
+        val taken = CoachWeek.taken(state.proposals, coachUser.id)
         MatchingEngine.suggestStudentsForCoach(coachUser, profile, studentPairs)
+            .filter { it.user.id !in taken }
+            .sortedWith(compareByDescending<StudentSuggestion> { it.coincideHorario }.thenByDescending { it.coincideZona })
     }
 
     val matchingOpenRequests = remember(state.openRequests, profile) {
@@ -91,7 +98,12 @@ fun CoachPanelScreen(
         bottomStrip = { RejectStrip(inbox, coachUser.id, navController.isOn(CoachTab.PROPUESTAS)) }
     ) { tab ->
         when (tab) {
-            CoachTab.RESUMEN -> summaryTab(state, nextSession, coachUser, profile, viewModel, suggestedStudents, matchingOpenRequests, activeStudentsCount, pendingProposalsCount, navController::openTab, { studentTargetId = it.user.id })
+            CoachTab.RESUMEN -> summaryTab(
+                state, nextSession, coachUser, profile, viewModel, suggestedStudents, activeStudentsCount, myProposals.count { it.estado == ProposalStatus.PENDIENTE },
+                goTo = navController::openTab,
+                onEditSchedule = { editSchedule = true; navController.openTab(CoachTab.PERFIL) },
+                onPropose = { studentTargetId = it.user.id }
+            )
 
             CoachTab.SOLICITUDES -> requestsTab(coachUser, matchingOpenRequests, state.users, navController::openTab, { requestTargetId = it.id })
 
@@ -136,7 +148,10 @@ fun CoachPanelScreen(
             )
 
             CoachTab.PERFIL -> item {
-                CoachProfileTab(state, coachUser, profile, viewModel, { inbox.commitReject(); onSignOut() }, onOpenAvatarSetup)
+                CoachProfileTab(
+                    state, coachUser, profile, viewModel, { inbox.commitReject(); onSignOut() }, onOpenAvatarSetup,
+                    openSchedule = editSchedule, onScheduleOpened = { editSchedule = false }
+                )
             }
         }
     }
@@ -178,7 +193,10 @@ fun CoachPanelScreen(
             scheduleSummary = suggestion.profile.horariosDisponibles.joinToString(", ") { "${it.dia} ${it.franja}" },
             budgetCop = suggestion.profile.presupuestoMaxCop,
             defaultRate = MatchingEngine.effectiveRateCop(profile, suggestion.profile.modalidadPreferida ?: profile.modalidades.first()),
-            defaultSchedule = suggestion.profile.horariosDisponibles.firstOrNull()?.let { "${it.dia} ${it.franja}" }.orEmpty(),
+            defaultSchedule = CoachWeek.proposalSchedule(
+                CoachWeek.coachSlots(profile.disponibilidadHoraria),
+                CoachWeek.studentSlots(suggestion.profile.horariosDisponibles)
+            ),
             defaultDiscount = if (profile.descuentoActivo.habilitado) profile.descuentoActivo.condiciones else "",
             onDismiss = { studentTargetId = null },
             onConfirm = { msg, rate, discount, schedule ->

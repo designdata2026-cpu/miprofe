@@ -57,6 +57,8 @@ data class MiProfeUiState(
     val reports: List<AdminReport> = if (BuildConfig.DEBUG) SeedData.reports else emptyList(),
     /** Reportes resueltos que ya se avisaron; null mientras no se lea private/avisos. */
     val reportesVistos: Set<String>? = null,
+    /** Por qué se rechazó la cuenta propia (private/revision). */
+    val motivoRechazo: String? = null,
     val objetivosCatalog: List<CatalogItem> = GymCatalogs.objetivosGimnasio,
     val especialidadesCatalog: List<CatalogItem> = GymCatalogs.especialidadesGimnasio,
     val isLoading: Boolean = false,
@@ -1070,6 +1072,11 @@ class MiProfeRepository(
             // Es opcional: si no se puede leer (reglas sin desplegar), no se avisa "Sin conexión".
             observe(uid, db.privateDoc(uid, Private.MEASURES).snapshotFlow().catch { }) { doc ->
                 _uiState.update { it.copy(bodyMeasures = FirestoreMappers.measuresFrom(doc)) }
+            }
+        }
+        launch {
+            observe(uid, db.privateDoc(uid, Private.REVIEW).snapshotFlow().catch { }) { doc ->
+                _uiState.update { it.copy(motivoRechazo = doc.getString("motivo")) }
             }
         }
         launch {

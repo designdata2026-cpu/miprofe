@@ -33,6 +33,7 @@ class MiProfeApplication : Application() {
             Suggestions.selfCheck()
             Pills.selfCheck()
             ScheduleFit.selfCheck()
+            com.miprofe.app.domain.matching.CoachWeek.selfCheck()
             Schedule.selfCheck()
             NextSession.selfCheck()
             BodyMeasures.selfCheck()

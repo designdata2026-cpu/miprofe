@@ -201,7 +201,10 @@ object MatchingEngine {
                     coachProfile.zonasCobertura.any { GymCatalogs.sameZone(it, z) }
                 } || coachProfile.zonasCobertura.any { GymCatalogs.sameZone(it, user.ubicacionBase.barrio) }
 
-                val scheduleMatch = hasScheduleOverlap(coachProfile.disponibilidadHoraria, profile.horariosDisponibles)
+                // Por horas y no por texto, como la semana del Resumen.
+                val theirs = CoachWeek.studentSlots(profile.horariosDisponibles)
+                val scheduleMatch = theirs.isEmpty() ||
+                    CoachWeek.overlaps(CoachWeek.coachSlots(coachProfile.disponibilidadHoraria), theirs)
 
                 if (!zoneMatch && !scheduleMatch) return@mapNotNull null
 

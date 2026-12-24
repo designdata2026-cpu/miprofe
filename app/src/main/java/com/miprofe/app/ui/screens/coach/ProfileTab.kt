@@ -1,7 +1,14 @@
 package com.miprofe.app.ui.screens.coach
 
 import com.miprofe.app.ui.components.ReportSheet
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.miprofe.app.ui.theme.MiProfeBorder
+import com.miprofe.app.ui.theme.MiProfeCard
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -28,9 +35,14 @@ internal fun CoachProfileTab(
     profile: CoachProfile,
     viewModel: CoachViewModel,
     onSignOut: () -> Unit,
-    onOpenAvatarSetup: () -> Unit
+    onOpenAvatarSetup: () -> Unit,
+    openSchedule: Boolean,
+    onScheduleOpened: () -> Unit
 ) {
     var open by rememberSaveable { mutableStateOf<Row?>(null) }
+    LaunchedEffect(openSchedule) {
+        if (openSchedule) { open = Row.HORARIO; onScheduleOpened() }
+    }
     val close = { open = null }
     // Se llegó encendiendo una promoción vacía: la hoja abre encendida.
     var turningOn by rememberSaveable { mutableStateOf(false) }
@@ -49,24 +61,37 @@ internal fun CoachProfileTab(
     )
     pending.firstOrNull()?.let { (question, row) -> PendingQuestion(question, 3 - pending.size, 3) { open = row } }
 
-    SectionCard(
-        title = "Promoción",
-        subtitle = "Se destaca en tus tarjetas de búsqueda",
-        headerTrailing = {
+    Surface(
+        color = MiProfeCard,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MiProfeBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            Modifier
+                .clickable(role = Role.Button) { turningOn = false; open = Row.PROMOCION }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(promo.condiciones.ifBlank { "Promoción" }, style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
+                Text(
+                    if (promo.habilitado) "Los alumnos lo ven en tu tarjeta" else "Promoción apagada",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MiProfeTextMuted
+                )
+            }
             Switch(
                 checked = promo.habilitado,
                 onCheckedChange = { on ->
                     // Sin valor ni condiciones no hay qué anunciar: primero se llena.
                     if (on && promo.valor == 0.0 && promo.condiciones.isBlank()) { turningOn = true; open = Row.PROMOCION }
                     else save(profile.copy(descuentoActivo = promo.copy(habilitado = on)))
-                }
+                },
+                modifier = Modifier.semantics { contentDescription = "Promoción activa" }
             )
         }
-    ) {
-        if (promo.condiciones.isNotBlank()) {
-            Text(promo.condiciones, style = MaterialTheme.typography.bodyMedium, color = MiProfeInk)
-        }
-        MiProfeSecondaryButton(text = "Editar promoción", modifier = Modifier.fillMaxWidth(), onClick = { turningOn = false; open = Row.PROMOCION })
     }
 
     val specialties = profile.especialidades.map { key -> state.especialidadesCatalog.firstOrNull { it.key == key }?.label ?: key }
