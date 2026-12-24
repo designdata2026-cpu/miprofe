@@ -39,6 +39,7 @@ class MiProfeApplication : Application() {
             com.miprofe.app.ui.components.slotsSelfCheck()
             com.miprofe.app.ui.navigation.BarScroll.selfCheck()
             com.miprofe.app.ui.screens.student.compareSelfCheck()
+            com.miprofe.app.ui.screens.onboarding.tourSelfCheck()
         }
         container = AppContainer(this)
     }

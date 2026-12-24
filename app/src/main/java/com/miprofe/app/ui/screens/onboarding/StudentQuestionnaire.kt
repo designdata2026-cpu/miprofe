@@ -1,5 +1,9 @@
 package com.miprofe.app.ui.screens.onboarding
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.miprofe.app.ui.components.slotsSentence
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -281,9 +285,38 @@ private fun Buttons(enabled: Boolean, onSkip: (() -> Unit)?, onNext: () -> Unit)
     if (onSkip == null) {
         MiProfePrimaryButton(text = "Seguir", enabled = enabled, height = 50.dp, modifier = Modifier.fillMaxWidth(), onClick = next)
     } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MiProfeSecondaryButton(text = "Completar después", height = 50.dp, modifier = Modifier.weight(1f), onClick = onSkip)
-            MiProfeSecondaryButton(text = "Seguir", enabled = enabled, height = 50.dp, modifier = Modifier.weight(1f), onClick = next)
+        SkipOr("Seguir", enabled, onSkip, next)
+    }
+}
+
+/** "Completar después" y la otra salida, del mismo peso: lado a lado, o apiladas si el texto se cortaría. */
+@Composable
+private fun SkipOr(text: String, enabled: Boolean, onSkip: () -> Unit, onNext: () -> Unit) {
+    val skip = "Completar después"
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Lo que queda para el texto en cada mitad, sin el margen del botón.
+        val room = with(density) { ((maxWidth - 10.dp) / 2 - 28.dp).roundToPx() }
+        val fits = listOf(skip, text).all { label ->
+            // Ninguna palabra partida y, como mucho, las dos líneas que admite el botón.
+            label.split(' ').all { measurer.measure(it, style).size.width <= room } &&
+                !measurer.measure(label, style, maxLines = 2, constraints = Constraints(maxWidth = room)).hasVisualOverflow
+        }
+        val button: @Composable (String, Boolean, () -> Unit, Modifier) -> Unit = { label, on, click, modifier ->
+            MiProfeSecondaryButton(text = label, enabled = on, height = 50.dp, modifier = modifier, onClick = click)
+        }
+        if (fits) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                button(skip, true, onSkip, Modifier.weight(1f))
+                button(text, enabled, onNext, Modifier.weight(1f))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                button(text, enabled, onNext, Modifier.fillMaxWidth())
+                button(skip, true, onSkip, Modifier.fillMaxWidth())
+            }
         }
     }
 }
@@ -400,15 +433,7 @@ private fun HealthStep(pause: Boolean, health: HealthData?, onSkip: () -> Unit, 
             subtitle = "Cuéntanos si hay algo que cuidar. Es un dato de salud y no tienes que darlo. " +
                 "Se guarda en tu cuenta y solo tú puedes verlo. Ningún entrenador lo ve en la app."
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MiProfeSecondaryButton(text = "Completar después", height = 50.dp, modifier = Modifier.weight(1f), onClick = onSkip)
-            MiProfeSecondaryButton(
-                text = "Sí, quiero contarlo",
-                height = 50.dp,
-                modifier = Modifier.weight(1f),
-                onClick = { accepted = true }
-            )
-        }
+        SkipOr("Sí, quiero contarlo", true, onSkip) { accepted = true }
         return
     }
 

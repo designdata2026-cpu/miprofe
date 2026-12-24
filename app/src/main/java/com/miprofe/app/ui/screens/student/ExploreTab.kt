@@ -1,5 +1,7 @@
 package com.miprofe.app.ui.screens.student
 
+import com.miprofe.app.ui.components.coachSchedulesToPairs
+import com.miprofe.app.ui.components.slotsSentence
 import com.miprofe.app.ui.components.enterOnce
 import com.miprofe.app.ui.components.CardSkeletons
 import com.miprofe.app.ui.components.Stance
@@ -390,8 +392,8 @@ private fun PriceLine(res: CoachSearchResult) {
 internal fun CoachDetails(coach: CoachProfile) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(coach.metodologia, style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
-        val slots = coach.disponibilidadHoraria.flatMap { ds -> ds.franjas.map { "${ds.dia} $it" } }
-        if (slots.isNotEmpty()) SchedulePillsRow(slots)
+        val slots = coachSchedulesToPairs(coach.disponibilidadHoraria)
+        if (slots.isNotEmpty()) Text(slotsSentence(slots), style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
         coach.estudios.forEach {
             Text("${it.titulo} · ${it.institucion} (${it.ano})", style = MaterialTheme.typography.labelSmall, color = MiProfeTextMuted)
         }

@@ -899,44 +899,6 @@ fun SectionCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun SchedulePillsRow(labels: List<String>) {
-    if (labels.isEmpty()) return
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        labels.forEach { label ->
-            Surface(
-                color = MiProfeInk.copy(alpha = 0.06f),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, MiProfeBorder.copy(alpha = 0.8f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AccessTime,
-                        contentDescription = null,
-                        tint = MiProfeInk,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MiProfeMono),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiProfeInk,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
 /**
  * Chips de filtro segmentados con conteo tabular para bandejas y listas.
  */

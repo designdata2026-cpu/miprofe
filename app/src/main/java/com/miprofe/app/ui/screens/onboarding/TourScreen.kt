@@ -1,5 +1,7 @@
 package com.miprofe.app.ui.screens.onboarding
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
 import com.miprofe.app.ui.components.rememberReduceMotion
@@ -52,16 +54,23 @@ fun TourScreen(onDone: () -> Unit) {
     val last = page == Pages.lastIndex
     val (title, body) = Pages[page]
 
-    // Con letra grande las etiquetas no caben a los lados del personaje.
     val density = LocalDensity.current
-    val big = density.fontScale > 1f
+    // La etiqueta más ancha de los lados: texto, icono y márgenes.
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+    val widestLabel = with(density) { measurer.measure("Lunes en la noche", labelStyle).size.width.toDp() } + 50.dp
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MiProfeSurface)) {
-        val fieldHeight = if (big) minOf(470.dp, maxHeight * .6f) else minOf(390.dp, maxHeight * .52f)
+        val usualHeight = minOf(390.dp, maxHeight * .52f)
+        // Si las etiquetas no caben a los lados del personaje, o la letra es grande, van arriba.
+        val big = density.fontScale > 1f || !sideLabelsFit(maxWidth, usualHeight, widestLabel)
+        val fieldHeight = if (big) minOf(470.dp, maxHeight * .6f) else usualHeight
+        // Así las etiquetas caben en dos filas también en las pantallas angostas.
+        val sceneScale = minOf(density.fontScale, if (maxWidth < 360.dp) 1.2f else 1.4f)
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             LimeField(height = fieldHeight) {
-                // En la ilustración la letra crece hasta 140 %; el título y el texto de abajo, sin tope.
-                CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, 1.4f))) {
+                // En la ilustración la letra tiene tope; el título y el texto de abajo, no.
+                CompositionLocalProvider(LocalDensity provides Density(density.density, sceneScale)) {
                     key(page) {
                         when (page) {
                             0 -> FindScene(big)
@@ -100,6 +109,15 @@ fun TourScreen(onDone: () -> Unit) {
             )
         }
     }
+}
+
+/** El cuerpo ocupa 42 de las 244 unidades de alto del dibujo, a cada lado del centro. */
+private fun sideLabelsFit(width: Dp, height: Dp, label: Dp): Boolean =
+    width / 2 - (height - 70.dp) * .82f * (42f / 244f) - 10.dp >= label
+
+fun tourSelfCheck() {
+    check(!sideLabelsFit(412.dp, 390.dp, 170.dp))
+    check(sideLabelsFit(600.dp, 390.dp, 170.dp))
 }
 
 private val CardInk = Color(0xFF171717)
@@ -148,8 +166,8 @@ private fun BoxScope.FindScene(big: Boolean) {
         Column(Modifier.fillMaxSize().padding(top = 56.dp)) {
             // El precio antes que la hora: así las dos cortas comparten fila.
             FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 place(Modifier)
