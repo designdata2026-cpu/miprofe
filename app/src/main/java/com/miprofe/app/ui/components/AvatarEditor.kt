@@ -115,10 +115,21 @@ fun AvatarEditor(
     SectionCard(title = "Tu personaje", subtitle = "Todo es opcional") {
         MiProfeSecondaryButton(text = "Armar mi personaje", onClick = { open = true }, modifier = Modifier.fillMaxWidth())
     }
-    if (!open) return
+    if (open) AvatarEditorDialog(style, figuraFija, onStyle, onFiguraFija, { open = false }, preview)
+}
 
+/** El editor a pantalla completa, para abrirlo desde donde haga falta. */
+@Composable
+fun AvatarEditorDialog(
+    style: AvatarStyle,
+    figuraFija: Boolean,
+    onStyle: (AvatarStyle) -> Unit,
+    onFiguraFija: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    preview: @Composable (Modifier) -> Unit
+) {
     Dialog(
-        onDismissRequest = { open = false },
+        onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         FullScreenDialogWindow()
@@ -164,7 +175,7 @@ fun AvatarEditor(
                 }
                 MiProfePrimaryButton(
                     text = "Listo",
-                    onClick = { open = false },
+                    onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }

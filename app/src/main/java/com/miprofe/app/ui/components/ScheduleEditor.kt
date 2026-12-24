@@ -124,18 +124,27 @@ fun ScheduleEditor(blocks: List<ScheduleBlock>, onChange: (List<ScheduleBlock>) 
 
 /** Lo elegido va relleno: en un formulario el gris claro casi no se ve. */
 @Composable
-private fun chosenChip() = FilterChipDefaults.filterChipColors(
+internal fun chosenChip() = FilterChipDefaults.filterChipColors(
     selectedContainerColor = MiProfeInk,
     selectedLabelColor = MiProfeOnInk
 )
 
 /** Precio por sesión: se escribe o se mueve de a $1.000. */
 @Composable
-fun PriceStepper(value: String, onChange: (String) -> Unit, error: String?, attempt: Int, label: String = "Precio (COP)") {
+fun PriceStepper(
+    value: String,
+    onChange: (String) -> Unit,
+    error: String?,
+    attempt: Int,
+    label: String = "Precio (COP)",
+    /** Vacío, + o − arrancan aquí. */
+    start: Int? = null
+) {
     val amount = value.toIntOrNull() ?: 0
+    fun move(to: Int) = onChange((start?.takeIf { value.isBlank() } ?: to).toString())
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val top = Modifier.padding(top = 8.dp)
-        Step(Icons.Default.Remove, "Bajar mil pesos", top) { onChange(maxOf(amount - 1000, 1000).toString()) }
+        Step(Icons.Default.Remove, "Bajar mil pesos", top) { move(maxOf(amount - 1000, 1000)) }
         ErrorTextField(
             value = value,
             onValueChange = { onChange(it.filter(Char::isDigit).take(8)) },
@@ -145,7 +154,7 @@ fun PriceStepper(value: String, onChange: (String) -> Unit, error: String?, atte
             modifier = Modifier.weight(1f),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
         )
-        Step(Icons.Default.Add, "Subir mil pesos", top) { onChange((amount + 1000).toString()) }
+        Step(Icons.Default.Add, "Subir mil pesos", top) { move(amount + 1000) }
     }
 }
 

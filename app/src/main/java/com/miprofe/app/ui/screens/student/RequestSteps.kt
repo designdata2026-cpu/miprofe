@@ -27,9 +27,9 @@ import com.miprofe.app.ui.theme.MiProfeRaised
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 
 /** Cómo se dice cada meta en el globo, la pose que la acompaña y su ícono. */
-private class Goal(val phrase: String, val stance: Stance, val path: String)
+internal class Goal(val phrase: String, val stance: Stance, val path: String)
 
-private val Goals = mapOf(
+internal val Goals = mapOf(
     "perdida_grasa" to Goal("bajar grasa", Stance.LIBRE, "M12 3c1 3.5 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.2 2-4 .2 1.5.8 2.3 1.6 2.6C10.3 8.5 11 5.5 12 3"),
     "hipertrofia" to Goal("ganar músculo", Stance.MANCUERNA, "M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10"),
     "fuerza_maxima" to Goal("ser más fuerte", Stance.CRUZADO, "M5 20V11M12 20V4M19 20v-6"),
@@ -39,11 +39,27 @@ private val Goals = mapOf(
     "iniciacion_principiantes" to Goal("empezar de cero", Stance.SALUDA, "M12 20v-8M12 12c0-4 2.5-6.5 7-6.5 0 4.5-2.5 6.5-7 6.5M12 15c0-3-2-5-6-5 0 3.5 2 5 6 5")
 )
 
-private val ModalityPaths = mapOf(
+internal val ModalityPaths = mapOf(
     TrainingModality.PRESENCIAL to "M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10",
     TrainingModality.DOMICILIO to "M4 11l8-7 8 7M6 10v10h12V10",
     TrainingModality.VIRTUAL to "M3 5h18v12H3zM9 21h6M12 17v4"
 )
+
+/** Las metas como tarjetas, con su ícono. */
+@Composable
+internal fun GoalCards(objetivos: List<CatalogItem>, selected: String, onPick: (String) -> Unit) {
+    // Con letra grande, una por fila: en dos columnas se partían las palabras.
+    val columns = if (LocalDensity.current.fontScale > 1.15f) 1 else 2
+    objetivos.chunked(columns).forEach { row ->
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { item ->
+                val icon = remember(item.key) { PanelIcons.stroke(Goals[item.key]?.path ?: Goals.getValue("hipertrofia").path) }
+                OptionCard(item.label, icon, selected == item.key, Modifier.weight(1f).fillMaxHeight()) { onPick(item.key) }
+            }
+            if (row.size < columns) Spacer(Modifier.weight(1f))
+        }
+    }
+}
 
 /** El aviso en cuatro pasos: meta, lugar, horario y tope. Nada se publica sin tocar el último botón. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -172,19 +188,9 @@ internal fun OpenRequestPublisher(
                         }
                     }
                 }
-                // Con letra grande, una por fila: en dos columnas se partían las palabras.
-                val columns = if (LocalDensity.current.fontScale > 1.15f) 1 else 2
-                objetivos.chunked(columns).forEach { row ->
-                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { item ->
-                            val icon = remember(item.key) { PanelIcons.stroke(Goals[item.key]?.path ?: Goals.getValue("hipertrofia").path) }
-                            OptionCard(item.label, icon, objetivo == item.key, Modifier.weight(1f).fillMaxHeight()) {
-                                objetivo = item.key
-                                if (!specChosen) especialidad = suggested(item.key)
-                            }
-                        }
-                        if (row.size < columns) Spacer(Modifier.weight(1f))
-                    }
+                GoalCards(objetivos, objetivo) {
+                    objetivo = it
+                    if (!specChosen) especialidad = suggested(it)
                 }
             }
             1 -> {

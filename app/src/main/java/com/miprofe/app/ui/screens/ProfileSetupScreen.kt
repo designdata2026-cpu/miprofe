@@ -581,7 +581,7 @@ internal fun AvatarSliderRow(
     }
 }
 
-private fun usualRate(modality: TrainingModality) = CoachRates().let {
+internal fun usualRate(modality: TrainingModality) = CoachRates().let {
     (if (modality == TrainingModality.VIRTUAL) it.asesoriaVirtualCop else it.sesionPresencialCop).toString()
 }
 

@@ -95,7 +95,55 @@ object StudentQuestions {
         ZONA.takeIf { zone.isBlank() && profile.ciudad.isBlank() }
     )
 
+    // Cómo se dice cada respuesta en el globo del cuestionario.
+    private val since = mapOf(
+        "nunca" to "Nunca he entrenado",
+        "menos_6m" to "Entreno hace menos de 6 meses",
+        "6m_2a" to "Entreno hace entre 6 meses y 2 años",
+        "mas_2a" to "Entreno hace más de 2 años",
+        "pausa" to "Vuelvo tras una pausa"
+    )
+    private val where = mapOf(
+        "gimnasio" to "en el gimnasio", "casa" to "en casa", "aire_libre" to "al aire libre", "virtual" to "por videollamada"
+    )
+    private val wants = mapOf(
+        "paciencia" to "me explique con paciencia",
+        "exige" to "me exija",
+        "tecnica" to "cuide la técnica",
+        "seguimiento" to "me haga seguimiento",
+        "experiencia" to "tenga experiencia"
+    )
+
+    fun sinceSpeech(antiguedad: String): String = since[antiguedad] ?: "Cuéntame hace cuánto entrenas"
+
+    fun placeSpeech(antiguedad: String, lugar: String): String {
+        val before = since[antiguedad]
+        val place = where[lugar] ?: if (lugar == "no_se") "aún no sé dónde" else return "Dime dónde te gusta entrenar"
+        return when {
+            before != null -> "$before, $place"
+            lugar == "no_se" -> "Aún no sé dónde entrenar"
+            else -> "Entreno $place"
+        }
+    }
+
+    /** [budget] ya viene escrito como plata. */
+    fun coachSpeech(styles: List<String>, budget: String?): String {
+        val said = styles.mapNotNull { wants[it] }
+        if (said.isEmpty() && budget == null) return "Dime cómo quieres que sea tu profe"
+        val who = when (said.size) {
+            0 -> ""
+            1 -> " que ${said[0]}"
+            else -> " que ${said.dropLast(1).joinToString()} y ${said.last()}"
+        }
+        val price = budget?.let { if (said.isEmpty()) " de hasta $it" else ", hasta $it" }.orEmpty()
+        return "Busco un profe$who$price"
+    }
+
     fun selfCheck() {
+        check(placeSpeech("pausa", "gimnasio") == "Vuelvo tras una pausa, en el gimnasio")
+        check(placeSpeech("", "casa") == "Entreno en casa" && placeSpeech("nunca", "") == "Dime dónde te gusta entrenar")
+        check(coachSpeech(listOf("exige", "tecnica"), "$50.000") == "Busco un profe que me exija y cuide la técnica, hasta $50.000")
+        check(coachSpeech(emptyList(), "$50.000") == "Busco un profe de hasta $50.000")
         check(steps("hipertrofia").indexOf(MOLESTIAS) == steps("hipertrofia").indexOf(PROFE) + 1)
         check(steps(REHAB).indexOf(MOLESTIAS) == steps(REHAB).indexOf(META) + 1)
         check(steps(REHAB).size == steps("").size && tramoOf(MOLESTIAS, REHAB) == 1)

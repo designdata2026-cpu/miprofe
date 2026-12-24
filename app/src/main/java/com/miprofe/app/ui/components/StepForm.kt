@@ -29,6 +29,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeLime
 import com.miprofe.app.ui.theme.MiProfeOnLime
 import com.miprofe.app.ui.theme.MiProfeSurface
+import com.miprofe.app.ui.theme.MiProfeTextMuted
 
 /**
  * Formulario por pasos: arriba, campo lima con tramos, volver, el personaje y su globo;
@@ -66,6 +68,13 @@ fun StepScreen(
     figure: @Composable (Modifier) -> Unit,
     /** El primer paso de una pantalla que se cierra lleva una X en vez de la flecha. */
     closes: Boolean = false,
+    /** Con [fills], arriba van esos tramos a medio llenar en vez de uno por paso; [fillsLabel] los dice. */
+    fills: List<Float>? = null,
+    fillsLabel: String = "",
+    /** La línea sobre el título de cada paso. */
+    above: (Int) -> String? = { null },
+    /** "Completar después", bajo el botón. */
+    onLater: (() -> Unit)? = null,
     content: @Composable ColumnScope.(Int) -> Unit
 ) {
     val reduceMotion = rememberReduceMotion()
@@ -94,17 +103,19 @@ fun StepScreen(
                         Modifier
                             .weight(1f)
                             .padding(horizontal = 8.dp)
-                            .semantics { contentDescription = "Paso ${step + 1} de ${titles.size}" },
+                            .semantics { contentDescription = if (fills == null) "Paso ${step + 1} de ${titles.size}" else fillsLabel },
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        repeat(titles.size) { i ->
+                        (fills ?: List(titles.size) { if (it <= step) 1f else 0f }).forEach { filled ->
                             Box(
                                 Modifier
                                     .weight(1f)
                                     .height(5.dp)
                                     .clip(RoundedCornerShape(3.dp))
-                                    .background(MiProfeOnLime.copy(alpha = if (i <= step) 1f else .2f))
-                            )
+                                    .background(MiProfeOnLime.copy(alpha = .2f))
+                            ) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(filled).background(MiProfeOnLime))
+                            }
                         }
                     }
                     Spacer(Modifier.width(48.dp))
@@ -149,26 +160,38 @@ fun StepScreen(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        titles[current],
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MiProfeInk,
-                        modifier = Modifier.semantics { heading() }
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        above(current)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MiProfeTextMuted) }
+                        Text(
+                            titles[current],
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MiProfeInk,
+                            modifier = Modifier.semantics { heading() }
+                        )
+                    }
                     content(current)
                 }
             }
-            MiProfePrimaryButton(
-                text = button,
-                enabled = ready,
-                height = 52.dp,
-                onClick = onNext,
-                modifier = Modifier
+            Column(
+                Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
-            )
+            ) {
+                MiProfePrimaryButton(
+                    text = button,
+                    enabled = ready,
+                    height = 52.dp,
+                    onClick = onNext,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (onLater != null) {
+                    TextButton(onClick = onLater, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("Completar después", color = MiProfeInk)
+                    }
+                }
+            }
         }
     }
 }
@@ -189,9 +212,9 @@ fun StepFigure(style: AvatarStyle, stance: Stance, modifier: Modifier = Modifier
     AvatarStill(style, crop = null, modifier.graphicsLayer { translationY = hop.value * density }, stance)
 }
 
-/** Una respuesta que se toca: ícono y nombre. */
+/** Una respuesta que se toca: ícono, si tiene, y nombre. */
 @Composable
-fun OptionCard(label: String, icon: ImageVector, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun OptionCard(label: String, icon: ImageVector?, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
         modifier
             .clip(RoundedCornerShape(16.dp))
@@ -203,7 +226,7 @@ fun OptionCard(label: String, icon: ImageVector, selected: Boolean, modifier: Mo
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
     ) {
         val ink = if (selected) MiProfeOnLime else MiProfeInk
-        Icon(icon, contentDescription = null, tint = ink)
+        icon?.let { Icon(it, contentDescription = null, tint = ink) }
         Text(label, style = MaterialTheme.typography.labelLarge, color = ink, textAlign = TextAlign.Center)
     }
 }

@@ -156,10 +156,18 @@ fun FieldTitle(text: String) = Text(text, style = MaterialTheme.typography.title
 /** Chips que bajan de línea; [selected] marca los elegidos. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun <T> ChipFlow(options: List<T>, label: (T) -> String, selected: (T) -> Boolean, onClick: (T) -> Unit) {
+fun <T> ChipFlow(
+    options: List<T>,
+    label: (T) -> String,
+    selected: (T) -> Boolean,
+    /** Lo elegido, relleno. */
+    filled: Boolean = false,
+    onClick: (T) -> Unit
+) {
+    val colors = if (filled) chosenChip() else FilterChipDefaults.filterChipColors()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach {
-            FilterChip(selected = selected(it), onClick = { onClick(it) }, label = { Text(label(it)) })
+            FilterChip(selected = selected(it), onClick = { onClick(it) }, label = { Text(label(it)) }, colors = colors)
         }
     }
 }

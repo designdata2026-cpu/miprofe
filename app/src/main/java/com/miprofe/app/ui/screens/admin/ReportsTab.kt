@@ -90,7 +90,7 @@ internal fun LazyListScope.reportsTab(
             listOf(false, true),
             { if (it) "La app ${issues.size}" else "Entrenadores ${cases.size}" },
             { it == showApp },
-            onShowApp
+            onClick = onShowApp
         )
     }
 
