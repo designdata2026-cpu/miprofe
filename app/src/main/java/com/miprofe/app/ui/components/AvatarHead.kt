@@ -44,6 +44,13 @@ internal fun DrawScope.drawAvatarHead(p: AvatarPose) = with(p) {
         if (pelo == "corto") {
             drawPath(area(-1.0f, .16f, -1.1f, -1f, 1.1f, -1f, 1.0f, .16f, .78f, .12f, .70f, -.3f, .60f, -.7f, -.60f, -.7f, -.70f, -.3f, -.78f, .12f), hairColor.copy(alpha = .72f))
         }
+        if (barba == "corta" || barba == "tupida") {
+            val thick = barba == "tupida"
+            val beard = area(-1.1f, -.02f, -.77f, .06f, -.66f, .34f, -.44f, .47f, -.24f, .41f, 0f, .385f, .24f, .41f, .44f, .47f, .66f, .34f, .77f, .06f, 1.1f, -.02f, 1.2f, 1.2f, -1.2f, 1.2f)
+            drawPath(beard, blend(hairColor, BrowDepth, .12f).copy(alpha = if (thick) .94f else .42f))
+            // La tupida deja libre la boca, que se dibuja encima.
+            if (thick) oval(head(.01f, .575f), r * .33f, r * .105f, skinBase)
+        }
     }
 }
 

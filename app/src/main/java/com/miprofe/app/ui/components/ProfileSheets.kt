@@ -16,7 +16,6 @@ fun AppearanceSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
     EditSheet("Apariencia", dirty = false, onDismiss = onDismiss) { close ->
         Text("Sistema sigue el tema del teléfono", style = MaterialTheme.typography.bodySmall)
-        // Cambiar el tema con la hoja abierta la deja corrida bajo la barra de navegación: primero se cierra.
         ChipFlow(ThemeMode.entries, { it.label }, { context.themeMode == it }) { close { context.themeMode = it; onDismiss() } }
     }
 }

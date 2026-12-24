@@ -1,5 +1,12 @@
 package com.miprofe.app.ui.components
 
+import kotlin.math.sin
+import kotlin.math.cos
+import com.miprofe.app.domain.catalog.Medida
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clipToBounds
 import com.miprofe.app.ui.theme.MiProfeStage
 import android.graphics.BitmapFactory
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -103,7 +110,10 @@ fun DynamicGymAvatar(
     edad: Int? = null,
     stageHeight: Dp = 232.dp,
     /** Solo la figura, sin tarjeta ni foto. */
-    bare: Boolean = false
+    bare: Boolean = false,
+    /** Para medirse: pose libre, más cerca y con la cinta donde diga [cinta]. */
+    medir: Boolean = false,
+    cinta: Medida? = null
 ) {
     val context = LocalContext.current
     var photoBitmap by remember(fotoPerfilUri) { mutableStateOf<ImageBitmap?>(null) }
@@ -185,15 +195,17 @@ fun DynamicGymAvatar(
                     fem = fem,
                     style = style,
                     isAthletic = isAthletic,
-                    stance = if (isMuscular || isCardio) Stance.MANCUERNA else Stance.LIBRE,
+                    stance = if (!medir && (isMuscular || isCardio)) Stance.MANCUERNA else Stance.LIBRE,
                     breath = breath
                 ),
-                breath
+                breath,
+                medir,
+                cinta
             )
         }
     }
     if (bare) {
-        figure(modifier.height(stageHeight))
+        figure(modifier.height(stageHeight).then(if (medir) Modifier.clipToBounds() else Modifier))
         return
     }
     Surface(
@@ -313,13 +325,18 @@ fun AvatarFigure(
     }
 }
 
-private fun DrawScope.drawGymCharacter(p: AvatarPose, breath: Float) {
+private fun DrawScope.drawGymCharacter(p: AvatarPose, breath: Float, close: Boolean = false, tape: Medida? = null) {
     // El cuadro de diseño se ajusta entero al lienzo, sin deformarse.
-    val fit = minOf(size.width / AvatarBoxWidth, size.height / AvatarBoxHeight)
+    // Para medirse se encuadra de la cabeza a los muslos.
+    val width = if (close) p.u(.62f) else AvatarBoxWidth
+    val height = if (close) p.u(.76f) else AvatarBoxHeight
+    val left = if (close) p.centerX - width / 2f else AvatarBoxLeft
+    val top = if (close) p.y(1.07f) else AvatarBoxTop
+    val fit = minOf(size.width / width, size.height / height)
     withTransform({
-        translate((size.width - AvatarBoxWidth * fit) / 2f, (size.height - AvatarBoxHeight * fit) / 2f)
+        translate((size.width - width * fit) / 2f, (size.height - height * fit) / 2f)
         scale(fit, fit, Offset.Zero)
-        translate(-AvatarBoxLeft, -AvatarBoxTop)
+        translate(-left, -top)
     }) {
         drawAvatarShadow(p)
         drawAvatarLegs(p)
@@ -333,7 +350,31 @@ private fun DrawScope.drawGymCharacter(p: AvatarPose, breath: Float) {
                 drawAvatarFace(p)
                 drawAvatarTopHair(p)
             }
+            if (tape != null) drawTape(p, tape)
         }
+    }
+}
+
+/** La cinta métrica alrededor de la parte que se mide, sobre las mismas alturas de la figura. */
+private fun DrawScope.drawTape(p: AvatarPose, tape: Medida) = with(p) {
+    fun band(center: Offset, rx: Float, ry: Float, degrees: Float = 0f) = rotate(degrees, center) {
+        val at = Offset(center.x - rx, center.y - ry)
+        val box = Size(rx * 2, ry * 2)
+        drawOval(Color.White, at, box, style = Stroke(4.2f))
+        drawOval(Color(0xFF171717), at, box, style = Stroke(2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 1.5f))))
+    }
+    when (tape) {
+        Medida.BRAZO -> {
+            // El brazo izquierdo de la pantalla, a media altura entre hombro y codo.
+            val degrees = angles[0] + mass * 9f + softness * 4f
+            val r = Math.toRadians(degrees.toDouble())
+            val shoulder = Offset(centerX - u(shoulderF - .026f - mass * .006f), y(.765f))
+            band(shoulder + Offset(-sin(r).toFloat(), cos(r).toFloat()) * u(.075f), u(upperArmF * 1.35f), 2.8f, degrees)
+        }
+        Medida.PECHO -> band(Offset(centerX, y(.71f)), u(shoulderF * .9f), 5f)
+        Medida.CINTURA -> band(Offset(centerX, y(.60f)), u(waistF * 1.06f), 4f)
+        Medida.ABDOMEN -> band(Offset(centerX, y(.55f)), u((waistF + hipF) / 2f * 1.08f + softness * .018f), 4f)
+        Medida.PIERNA -> band(Offset(centerX - u(hipF * .5f + .008f), y(.40f)), u(thighF * 1.12f), 3f)
     }
 }
 

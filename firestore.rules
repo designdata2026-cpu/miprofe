@@ -79,13 +79,13 @@ service cloud.firestore {
 
     // ---- Datos privados ----
     match /users/{userId}/private/{name} {
-      allow read: if (isOwner(userId) && name in ['contacto', 'cuerpo', 'ubicacion', 'salud', 'onboarding', 'avisos', 'revision'])
+      allow read: if (isOwner(userId) && name in ['contacto', 'cuerpo', 'ubicacion', 'salud', 'onboarding', 'avisos', 'medidas', 'revision'])
         || (name == 'contacto' && (isAdmin() || vinculado(userId)))
         || (name == 'revision' && isAdmin());
-      allow create, update: if (isOwner(userId) && name in ['contacto', 'ubicacion', 'salud', 'onboarding', 'avisos'])
+      allow create, update: if (isOwner(userId) && name in ['contacto', 'ubicacion', 'salud', 'onboarding', 'avisos', 'medidas'])
         || (isOwner(userId) && name == 'cuerpo' && edadValida(request.resource.data))
         || (name == 'revision' && isAdmin());
-      allow delete: if (isOwner(userId) && name in ['contacto', 'cuerpo', 'ubicacion', 'salud', 'onboarding', 'avisos'])
+      allow delete: if (isOwner(userId) && name in ['contacto', 'cuerpo', 'ubicacion', 'salud', 'onboarding', 'avisos', 'medidas'])
         || (name == 'revision' && isAdmin());
     }
 

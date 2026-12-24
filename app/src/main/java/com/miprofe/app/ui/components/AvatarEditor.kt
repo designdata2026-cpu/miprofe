@@ -5,6 +5,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
@@ -47,15 +50,25 @@ fun AvatarEditor(
             onStyle(style.copy(atletico = it))
         }
         Choices("Piel", SkinTones.map { Option(it.key, it.label, it.base) }, style.piel) { onStyle(style.copy(piel = it)) }
-        Choices(
+        Portraits(
             "Pelo",
-            listOf(Option("rapado", "Rapado"), Option("corto", "Corto"), Option("recogido", "Recogido"), Option("largo", "Largo")),
-            style.pelo
-        ) { onStyle(style.copy(pelo = it)) }
+            listOf("rapado" to "Rapado", "corto" to "Corto", "crespo" to "Crespo", "recogido" to "Recogido", "largo" to "Largo"),
+            style.pelo, { style.copy(pelo = it) }, onStyle
+        )
         Choices("Color de pelo", HairColors.map { Option(it.key, it.label, it.color) }, style.colorPelo) {
             onStyle(style.copy(colorPelo = it))
         }
+        Portraits(
+            "Barba",
+            listOf("ninguna" to "Sin barba", "corta" to "Corta", "tupida" to "Tupida"),
+            style.barba, { style.copy(barba = it) }, onStyle
+        )
         Choices("Ropa", ShirtColors.map { Option(it.key, it.label, it.base) }, style.ropa) { onStyle(style.copy(ropa = it)) }
+        Portraits(
+            "Extras",
+            listOf("" to "Nada", "gafas" to "Gafas", "gorra" to "Gorra", "audifonos" to "Audífonos", "cinta" to "Cinta"),
+            style.accesorio, { style.copy(accesorio = it) }, onStyle
+        )
 
         Row(
             modifier = Modifier
@@ -78,6 +91,46 @@ fun AvatarEditor(
                 // Apagado, los colores por defecto casi no se ven en tema oscuro.
                 colors = SwitchDefaults.colors(uncheckedThumbColor = MiProfeTextMuted, uncheckedBorderColor = MiProfeTextMuted)
             )
+        }
+    }
+}
+
+/** Cada opción es el propio personaje con ese cambio. */
+@Composable
+private fun Portraits(
+    title: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    with: (String) -> AvatarStyle,
+    onStyle: (AvatarStyle) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MiProfeInk)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (key, label) ->
+                val isSelected = key == selected
+                Column(
+                    modifier = Modifier
+                        .width(IntrinsicSize.Max)
+                        .widthIn(min = 64.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .selectable(selected = isSelected, role = Role.RadioButton) { onStyle(with(key)) }
+                        .semantics(mergeDescendants = true) { contentDescription = "$title $label" }
+                        .padding(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(Modifier.border(2.dp, if (isSelected) MiProfeInk else Color.Transparent, CircleShape).padding(4.dp)) {
+                        HeadCircle(with(key), 54.dp)
+                    }
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSelected) FontWeight.Bold else null,
+                        color = if (isSelected) MiProfeInk else MiProfeTextMuted,
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }

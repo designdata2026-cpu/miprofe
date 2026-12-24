@@ -104,11 +104,11 @@ async function suite(file, strict) {
   const kid = await account('menor@ejemplo.test');
   await expect('un menor no guarda año', false, commit(kid, registration(kid, 'alumno', YEAR - 15)));
 
-  for (const name of ['salud', 'ubicacion', 'onboarding', 'avisos']) {
+  for (const name of ['salud', 'ubicacion', 'onboarding', 'avisos', 'medidas']) {
     await expect(`dueño escribe ${name}`, true, commit(ana, [set(`users/${ana.uid}/private/${name}`, { a: 'b' })]));
   }
   await expect('nombre privado desconocido', false, commit(ana, [set(`users/${ana.uid}/private/otro`, { a: 'b' })]));
-  for (const name of ['contacto', 'cuerpo', 'salud', 'ubicacion', 'onboarding']) {
+  for (const name of ['contacto', 'cuerpo', 'salud', 'ubicacion', 'onboarding', 'medidas']) {
     await expect(`ajeno no lee ${name}`, false, read(sol, `users/${ana.uid}/private/${name}`));
     await expect(`coach sin vínculo no lee ${name}`, false, read(leo, `users/${ana.uid}/private/${name}`));
     if (name !== 'contacto') await expect(`admin no lee ${name}`, false, read(boss, `users/${ana.uid}/private/${name}`));
@@ -129,7 +129,7 @@ async function suite(file, strict) {
   await expect('el vínculo no se borra', false, commit(ana, [remove(`vinculos/${ana.uid}_${leo.uid}`)]));
   await expect('tras aceptar, coach lee contacto', true, read(leo, `users/${ana.uid}/private/contacto`));
   await expect('tras aceptar, alumno lee contacto', true, read(ana, `users/${leo.uid}/private/contacto`));
-  for (const name of ['cuerpo', 'salud', 'ubicacion']) {
+  for (const name of ['cuerpo', 'salud', 'ubicacion', 'medidas']) {
     await expect(`con vínculo sigue sin ver ${name}`, false, read(leo, `users/${ana.uid}/private/${name}`));
   }
 
@@ -150,6 +150,8 @@ async function suite(file, strict) {
   await expect('permiso y molestia juntos', true, commit(ana, [
     stamped(`users/${ana.uid}/consentimientos/s1`, { tipo: 'salud', otorgado: true }, 'fecha'),
     set(`users/${ana.uid}/private/salud`, { nota: 'x' })]));
+  await expect('admin no escribe medidas', false, commit(boss, [set(`users/${ana.uid}/private/medidas`, { a: 'b' })]));
+  await expect('admin no borra medidas', false, commit(boss, [remove(`users/${ana.uid}/private/medidas`)]));
   await expect('ajeno no escribe molestias', false, commit(leo, [set(`users/${ana.uid}/private/salud`, { nota: 'y' })]));
   await expect('retirar permiso y borrar', true, commit(ana, [
     remove(`users/${ana.uid}/private/salud`),
@@ -268,7 +270,7 @@ async function suite(file, strict) {
   await expect('ajeno no borra mi cuenta', false, commit(sol, [remove(mine)]));
   await expect('eliminar mi cuenta', true, commit(ana, [
     remove(`student_profiles/${ana.uid}`),
-    ...['contacto', 'cuerpo', 'ubicacion', 'onboarding', 'avisos', 'salud'].map((n) => remove(`${mine}/private/${n}`)),
+    ...['contacto', 'cuerpo', 'ubicacion', 'onboarding', 'avisos', 'salud', 'medidas'].map((n) => remove(`${mine}/private/${n}`)),
     remove(mine),
   ]));
   await expect('suspendido no borra su cuenta', true, commit(boss, [patch(`users/${sol.uid}`, { activo: false })]));

@@ -60,6 +60,8 @@ class StudentViewModel(private val repository: MiProfeRepository, userId: String
     val updateMeasures = repository::updateMeasures
     val removeExactLocation = repository::removeExactLocation
     val removeHealth = repository::removeHealth
+    val saveBodyMeasures = repository::saveBodyMeasures
+    val removeBodyMeasures = repository::removeBodyMeasures
 
     // En el scope del ViewModel: al borrar, la pantalla se va antes de que termine.
     suspend fun deleteAccount(password: String): Result<Unit> =

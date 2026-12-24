@@ -102,12 +102,21 @@ internal fun CoachProfileTab(
             var onsite by remember { mutableStateOf(rates.sesionPresencialCop.toString()) }
             var virtual by remember { mutableStateOf(rates.asesoriaVirtualCop.toString()) }
             var monthly by remember { mutableStateOf(rates.paqueteMensualCop.toString()) }
+            var modes by remember { mutableStateOf(profile.modalidades.toSet()) }
+            // Las que siguen conservan su orden: la primera manda el precio que se propone.
+            val modalities = profile.modalidades.filter { it in modes } + modes.filter { it !in profile.modalidades }
             val changed = CoachRates(
                 sesionPresencialCop = onsite.toIntOrNull() ?: rates.sesionPresencialCop,
                 paqueteMensualCop = monthly.toIntOrNull() ?: rates.paqueteMensualCop,
                 asesoriaVirtualCop = virtual.toIntOrNull() ?: rates.asesoriaVirtualCop
             )
-            EditSheet("Tarifas (COP)", changed != rates, close, { save(profile.copy(tarifas = changed)) }) {
+            EditSheet("Tarifas (COP)", changed != rates || modes != profile.modalidades.toSet(), close, {
+                save(profile.copy(tarifas = changed, modalidades = modalities))
+            }) {
+                FieldTitle("Modalidades (al menos una)")
+                ChipFlow(TrainingModality.entries, { it.label }, { it in modes }) {
+                    modes = if (it !in modes) modes + it else if (modes.size > 1) modes - it else modes
+                }
                 NumberField("Sesión presencial", onsite) { onsite = it }
                 NumberField("Sesión virtual", virtual) { virtual = it }
                 NumberField("Paquete mensual", monthly) { monthly = it }

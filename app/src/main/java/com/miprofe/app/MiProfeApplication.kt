@@ -1,5 +1,6 @@
 package com.miprofe.app
 
+import com.miprofe.app.domain.catalog.BodyMeasures
 import android.app.Application
 import com.google.firebase.FirebaseApp
 import com.miprofe.app.domain.catalog.Bmi
@@ -30,6 +31,7 @@ class MiProfeApplication : Application() {
             ScheduleFit.selfCheck()
             Schedule.selfCheck()
             NextSession.selfCheck()
+            BodyMeasures.selfCheck()
         }
         container = AppContainer(this)
     }

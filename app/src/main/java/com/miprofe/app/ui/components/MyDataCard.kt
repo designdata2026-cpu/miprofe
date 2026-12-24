@@ -13,6 +13,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.data.remote.FirestoreMappers
+import com.miprofe.app.domain.catalog.BodyMeasures
+import com.miprofe.app.domain.catalog.Medidas
 import com.miprofe.app.domain.catalog.StudentQuestions
 import com.miprofe.app.domain.model.HealthData
 import com.miprofe.app.domain.model.User
@@ -36,6 +38,9 @@ fun MyDataCard(
     health: HealthData? = null,
     onEditHealth: (() -> Unit)? = null,
     onRemoveHealth: () -> Unit = {},
+    // Solo el alumno tiene medidas con cinta.
+    bodyMeasures: Medidas? = null,
+    onRemoveBodyMeasures: () -> Unit = {},
     /** Avisa si hay correcciones sin guardar. */
     onDirty: (Boolean) -> Unit = {}
 ) {
@@ -83,6 +88,19 @@ fun MyDataCard(
                     onClick = onRemoveHealth
                 )
             }
+        }
+
+        if (bodyMeasures != null) {
+            DataLine(
+                "Medidas con cinta (solo las ves tú)",
+                bodyMeasures.entries.joinToString { "${it.key.label}: ${BodyMeasures.ultima(it.value)} cm" }
+            )
+            MiProfeSecondaryButton(
+                text = "Borrar medidas con cinta y retirar permiso",
+                height = 44.dp,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onRemoveBodyMeasures
+            )
         }
 
         ErrorTextField(

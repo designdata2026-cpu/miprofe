@@ -132,11 +132,14 @@ data class User(
 data class AvatarStyle(
     val figura: String = "neutro", // masculino | femenino | neutro
     val piel: String = "media",
-    val pelo: String = "corto", // rapado | corto | recogido | largo
+    val pelo: String = "corto", // rapado | corto | crespo | recogido | largo
     /** Vacío en cuentas anteriores: el color sigue la edad. */
     val colorPelo: String = "negro",
     val ropa: String = "azul",
-    val atletico: Boolean = false
+    val atletico: Boolean = false,
+    val barba: String = "ninguna", // ninguna | corta | tupida
+    /** Vacío, gafas, gorra, audifonos o cinta. */
+    val accesorio: String = ""
 )
 
 enum class AgeStatus { UNKNOWN, NEEDED, OK, UNDERAGE }

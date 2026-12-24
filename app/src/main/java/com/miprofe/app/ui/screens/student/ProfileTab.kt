@@ -11,7 +11,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.data.remote.FirestoreMappers
 import com.miprofe.app.data.repository.MiProfeUiState
+import com.miprofe.app.domain.catalog.BodyMeasures
 import com.miprofe.app.domain.catalog.GymCatalogs
+import com.miprofe.app.domain.catalog.Medida
 import com.miprofe.app.domain.catalog.StudentQuestions
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.StudentViewModel
@@ -154,12 +156,18 @@ internal fun StudentProfileTab(
         Row.MEDIDAS -> {
             var weight by remember(studentUser.pesoKg) { mutableStateOf(studentUser.pesoKg) }
             var height by remember(studentUser.estaturaCm) { mutableStateOf(studentUser.estaturaCm) }
-            EditSheet(
-                "Medidas",
-                weight != studentUser.pesoKg || height != studentUser.estaturaCm,
-                close,
-                { viewModel.updateMeasures(weight, height) }
-            ) {
+            var typed by remember { mutableStateOf(mapOf<Medida, String>()) }
+            var asking by remember { mutableStateOf(false) }
+            val body = typed.filterValues { it.isNotBlank() }
+            val valid = body.values.all { it.toIntOrNull() in BodyMeasures.RANGO }
+            val basicsChanged = weight != studentUser.pesoKg || height != studentUser.estaturaCm
+            val dirty = basicsChanged || body.isNotEmpty()
+            EditSheet("Medidas", dirty, close) { closeSheet ->
+                fun save() = closeSheet {
+                    if (basicsChanged) viewModel.updateMeasures(weight, height)
+                    if (body.isNotEmpty()) viewModel.saveBodyMeasures(body.mapValues { it.value.toInt() })
+                    close()
+                }
                 Text(
                     "Solo las ves tú. Con tu peso y estatura armamos tu personaje y te explicamos tu IMC. Es opcional. " +
                         "Si los pones, das permiso para guardarlos y los puedes quitar cuando quieras.",
@@ -169,8 +177,24 @@ internal fun StudentProfileTab(
                 AvatarSliderRow("Peso", "kg", weight, 70f, { weight = it.roundToInt().toFloat() }, 42f..135f)
                 AvatarSliderRow("Estatura", "cm", height?.toFloat(), 170f, { height = it.toInt() }, 145f..205f)
                 BmiCard(weight, height, studentUser.anioNacimiento, profile.objetivo)
+                BodyMeasuresSection(studentUser, profile.objetivo, state.bodyMeasures.orEmpty(), typed) { medida, value ->
+                    typed = typed + (medida to value)
+                }
+                MiProfePrimaryButton(
+                    text = "Guardar",
+                    enabled = dirty && valid,
+                    height = 50.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { if (body.isNotEmpty() && state.bodyMeasures == null) asking = true else save() }
+                )
                 if (studentUser.pesoKg != null || studentUser.estaturaCm != null) {
-                    MiProfeSecondaryButton(text = "Quitar mis medidas", modifier = Modifier.fillMaxWidth(), onClick = viewModel.removeMeasures)
+                    MiProfeSecondaryButton(text = "Quitar mi peso y estatura", modifier = Modifier.fillMaxWidth(), onClick = viewModel.removeMeasures)
+                }
+                if (asking) {
+                    MeasuresConsentDialog(
+                        onAccept = { asking = false; save() },
+                        onDecline = { asking = false; typed = emptyMap() }
+                    )
                 }
             }
         }
@@ -189,6 +213,8 @@ internal fun StudentProfileTab(
                     health = state.health,
                     onEditHealth = { closeSheet { open = null; onOpenStep(StudentQuestions.MOLESTIAS) } },
                     onRemoveHealth = viewModel.removeHealth,
+                    bodyMeasures = state.bodyMeasures,
+                    onRemoveBodyMeasures = viewModel.removeBodyMeasures,
                     onDirty = { dirty = it }
                 )
             }

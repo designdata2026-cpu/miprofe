@@ -21,23 +21,34 @@ private fun skin(key: String, label: String, light: Long, base: Long, shadow: Lo
 
 internal val SkinTones = listOf(
     skin("clara", "Clara", 0xFFFBE3D3, 0xFFF6D0B8, 0xFFE0AB8E, 0xFFA87860),
+    skin("rosada", "Rosada", 0xFFFBDDD3, 0xFFF1C2B3, 0xFFD89A89, 0xFF9A6054),
     skin("media", "Media", 0xFFF6CFB0, 0xFFEDBC96, 0xFFD69B72, 0xFF9C6B4E),
+    skin("dorada", "Dorada", 0xFFEEC493, 0xFFE0AC75, 0xFFC08850, 0xFF855830),
     skin("trigueña", "Trigueña", 0xFFE0AE85, 0xFFCE9568, 0xFFAF764C, 0xFF7C5034),
+    skin("canela", "Canela", 0xFFCE996C, 0xFFBA8053, 0xFF996138, 0xFF6A4125),
     skin("morena", "Morena", 0xFFBC845C, 0xFFA66C45, 0xFF87522F, 0xFF5E3720),
-    skin("oscura", "Oscura", 0xFF956446, 0xFF7E4F35, 0xFF613A25, 0xFF432516)
+    skin("oscura", "Oscura", 0xFF956446, 0xFF7E4F35, 0xFF613A25, 0xFF432516),
+    skin("profunda", "Profunda", 0xFF74493A, 0xFF5B3729, 0xFF43271C, 0xFF26140E)
 )
 internal val HairColors = listOf(
     HairTone("negro", "Negro", Color(0xFF231F20), Color(0xFF3E3A3C)),
     HairTone("castaño", "Castaño", Color(0xFF5A3A24), Color(0xFF7D5638)),
     HairTone("rubio", "Rubio", Color(0xFFC99A4B), Color(0xFFE6C27C)),
     HairTone("rojo", "Rojo", Color(0xFF8E3B22), Color(0xFFB8583A)),
-    HairTone("gris", "Gris", Color(0xFFC0C7D2), Color(0xFFDDE2EA))
+    HairTone("gris", "Gris", Color(0xFFC0C7D2), Color(0xFFDDE2EA)),
+    HairTone("miel", "Miel", Color(0xFFA06C34), Color(0xFFC69556)),
+    HairTone("cobrizo", "Cobrizo", Color(0xFFB4531F), Color(0xFFDB7B42)),
+    HairTone("azul", "Azul", Color(0xFF2447B8), Color(0xFF5F80E6)),
+    HairTone("rosado", "Rosado", Color(0xFFC93F78), Color(0xFFEC82AC))
 )
 internal val ShirtColors = listOf(
     ShirtTone("azul", "Azul", MiProfeBlue, Color(0xFF0047B3), Color(0xFF2B82FF)),
     ShirtTone("morado", "Morado", Color(0xFF7446D8), Color(0xFF4F2AA0), Color(0xFF9169EC)),
     ShirtTone("naranja", "Naranja", Color(0xFFE8710A), Color(0xFFAD5200), Color(0xFFFF9433)),
-    ShirtTone("gris", "Gris", Color(0xFF6B7280), Color(0xFF444A55), Color(0xFF8B93A1))
+    ShirtTone("gris", "Gris", Color(0xFF6B7280), Color(0xFF444A55), Color(0xFF8B93A1)),
+    ShirtTone("rojo", "Rojo", Color(0xFFD22F3B), Color(0xFF981B26), Color(0xFFEC5D66)),
+    ShirtTone("turquesa", "Turquesa", Color(0xFF0C8D99), Color(0xFF07616A), Color(0xFF35B4BF)),
+    ShirtTone("negro", "Negro", Color(0xFF33353C), Color(0xFF1C1D21), Color(0xFF565963))
 )
 
 internal val FaceInk = Color(0xFF171717)
@@ -109,10 +120,12 @@ internal class AvatarPose(
     /** Rasgos propios de la figura de mujer (pestañas, labios). */
     val isFemale = fem == 1f
     val pelo = style.pelo.ifBlank { "corto" }
+    val barba = style.barba
+    val accesorio = style.accesorio
 
     fun mix(male: Float, female: Float) = male * (1f - fem) + female * fem
 
-    private val skinTone = SkinTones.firstOrNull { it.key == style.piel } ?: SkinTones[1]
+    private val skinTone = SkinTones.firstOrNull { it.key == style.piel } ?: SkinTones.first { it.key == "media" }
     val skinLight = skinTone.light
     val skinBase = skinTone.base
     val skinShadow = skinTone.shadow

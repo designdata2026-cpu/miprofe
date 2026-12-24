@@ -1,6 +1,7 @@
 package com.miprofe.app.ui.components
 
 import com.miprofe.app.ui.theme.MiProfeToast
+import android.os.Build
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
@@ -238,6 +239,18 @@ internal fun FullScreenDialogWindow() {
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
         )
+        // Sin esto el sistema pinta de negro las barras al cambiar de tema con la ventana abierta.
+        window?.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        @Suppress("DEPRECATION")
+        window?.run {
+            statusBarColor = android.graphics.Color.TRANSPARENT
+            navigationBarColor = android.graphics.Color.TRANSPARENT
+        }
+        if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+        // Y la ventana puede quedar encogida entre las barras: que no las esquive.
+        if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes = window.attributes.apply { fitInsetsTypes = 0 }
+        }
     }
 }
 

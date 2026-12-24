@@ -1,5 +1,6 @@
 package com.miprofe.app.data.repository
 
+import java.time.LocalDate
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.EmailAuthProvider
@@ -15,7 +16,10 @@ import com.miprofe.app.data.remote.FirestoreMappers
 import com.miprofe.app.data.remote.FirestoreMappers.Collections
 import com.miprofe.app.data.remote.FirestoreMappers.Private
 import com.miprofe.app.data.remote.snapshotFlow
+import com.miprofe.app.domain.catalog.BodyMeasures
 import com.miprofe.app.domain.catalog.GymCatalogs
+import com.miprofe.app.domain.catalog.Medida
+import com.miprofe.app.domain.catalog.Medidas
 import com.miprofe.app.domain.catalog.SeedData
 import com.miprofe.app.domain.model.*
 import kotlinx.coroutines.async
@@ -59,6 +63,8 @@ data class MiProfeUiState(
     val setupProgress: SetupProgress? = null,
     /** Molestias del alumno en sesión; nunca las de otra persona. */
     val health: HealthData? = null,
+    /** Medidas con cinta; null mientras no haya permiso ni datos. */
+    val bodyMeasures: Medidas? = null,
     val setupLoaded: Boolean = false,
     val statusMessage: String? = null,
     val statusIsError: Boolean = false,
@@ -416,6 +422,38 @@ class MiProfeRepository(
             write("No se pudo borrar. Revisa tu conexión") { db, batch ->
                 batch.delete(db.privateDoc(me.id, Private.HEALTH))
                 batch.set(db.userDoc(me.id).collection(Collections.CONSENTS).document(), consentData("salud", false))
+            }
+        }
+    }
+
+    /** Como las molestias: la primera vez, el permiso va en el mismo lote que el dato. */
+    fun saveBodyMeasures(values: Map<Medida, Int>) {
+        val me = _uiState.value.currentUser ?: return
+        val current = _uiState.value.bodyMeasures
+        val data = BodyMeasures.agregar(current.orEmpty(), values, LocalDate.now().toString())
+        _uiState.update { it.copy(bodyMeasures = data, statusMessage = "Medidas guardadas", statusIsError = false) }
+        scope.launch {
+            write("No se pudo guardar. Revisa tu conexión") { db, batch ->
+                if (current == null) batch.set(
+                    db.userDoc(me.id).collection(Collections.CONSENTS).document(),
+                    consentData("medidas_cuerpo", true, MEASURES_TEXT_VERSION)
+                )
+                batch.set(db.privateDoc(me.id, Private.MEASURES), FirestoreMappers.measuresToMap(data))
+            }
+        }
+    }
+
+    /** Borra las medidas con cinta y retira el permiso. */
+    fun removeBodyMeasures() {
+        val me = _uiState.value.currentUser ?: return
+        _uiState.update { it.copy(bodyMeasures = null, statusMessage = "Medidas borradas y permiso retirado") }
+        scope.launch {
+            write("No se pudo borrar. Revisa tu conexión") { db, batch ->
+                batch.delete(db.privateDoc(me.id, Private.MEASURES))
+                batch.set(
+                    db.userDoc(me.id).collection(Collections.CONSENTS).document(),
+                    consentData("medidas_cuerpo", false, MEASURES_TEXT_VERSION)
+                )
             }
         }
     }
@@ -933,6 +971,11 @@ class MiProfeRepository(
             }
         }
         launch {
+            observe(uid, db.privateDoc(uid, Private.MEASURES).snapshotFlow()) { doc ->
+                _uiState.update { it.copy(bodyMeasures = FirestoreMappers.measuresFrom(doc)) }
+            }
+        }
+        launch {
             observe(uid, db.privateDoc(uid, Private.ONBOARDING).snapshotFlow()) { doc ->
                 if (doc.exists() || !doc.metadata.isFromCache) {
                     _uiState.update { it.copy(setupProgress = FirestoreMappers.setupFrom(doc), setupLoaded = true) }
@@ -1308,9 +1351,9 @@ class MiProfeRepository(
         }
     }
 
-    private fun consentData(type: String, granted: Boolean): Map<String, Any> = mapOf(
+    private fun consentData(type: String, granted: Boolean, version: String = CONSENT_TEXT_VERSION): Map<String, Any> = mapOf(
         "tipo" to type,
-        "version_texto" to CONSENT_TEXT_VERSION,
+        "version_texto" to version,
         "otorgado" to granted,
         "fecha" to FieldValue.serverTimestamp(),
         "version_app" to BuildConfig.VERSION_NAME
@@ -1464,6 +1507,7 @@ class MiProfeRepository(
 
     private companion object {
         const val CONSENT_TEXT_VERSION = "borrador-2"
+        const val MEASURES_TEXT_VERSION = "medidas-1"
         const val SESSION_RESTORE_TIMEOUT_MS = 8_000L
     }
 }

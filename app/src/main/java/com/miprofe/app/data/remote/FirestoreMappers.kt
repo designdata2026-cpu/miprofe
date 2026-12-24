@@ -3,6 +3,8 @@ package com.miprofe.app.data.remote
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.miprofe.app.domain.catalog.GymCatalogs
+import com.miprofe.app.domain.catalog.Medida
+import com.miprofe.app.domain.catalog.Medidas
 import com.miprofe.app.domain.model.*
 
 /**
@@ -35,7 +37,8 @@ object FirestoreMappers {
         const val ONBOARDING = "onboarding"
         const val NOTICES = "avisos"
         const val HEALTH = "salud"
-        val ALL = listOf(CONTACT, BODY, LOCATION, ONBOARDING, NOTICES, HEALTH)
+        const val MEASURES = "medidas"
+        val ALL = listOf(CONTACT, BODY, LOCATION, ONBOARDING, NOTICES, HEALTH, MEASURES)
     }
 
     // ---------- Helpers de lectura ----------
@@ -63,7 +66,8 @@ object FirestoreMappers {
 
     private fun avatarToMap(a: AvatarStyle): Map<String, Any> = mapOf(
         "figura" to a.figura, "piel" to a.piel, "pelo" to a.pelo,
-        "color_pelo" to a.colorPelo, "ropa" to a.ropa, "atletico" to a.atletico
+        "color_pelo" to a.colorPelo, "ropa" to a.ropa, "atletico" to a.atletico,
+        "barba" to a.barba, "accesorio" to a.accesorio
     )
 
     private fun avatarFrom(data: Map<*, *>?): AvatarStyle? {
@@ -76,7 +80,9 @@ object FirestoreMappers {
             pelo = text("pelo", base.pelo),
             colorPelo = text("color_pelo", base.colorPelo),
             ropa = text("ropa", base.ropa),
-            atletico = data["atletico"] as? Boolean ?: base.atletico
+            atletico = data["atletico"] as? Boolean ?: base.atletico,
+            barba = text("barba", base.barba),
+            accesorio = text("accesorio", base.accesorio)
         )
     }
 
@@ -424,6 +430,14 @@ object FirestoreMappers {
         },
         nota = doc.getString("nota").orEmpty()
     )
+
+    fun measuresToMap(data: Medidas): Map<String, Any> = data.entries.associate { it.key.key to it.value }
+
+    fun measuresFrom(doc: DocumentSnapshot): Medidas? = if (!doc.exists()) null else Medida.entries.mapNotNull { medida ->
+        val history = doc.mapField(medida.key).orEmpty()
+            .mapNotNull { (date, cm) -> (cm as? Number)?.let { date to it.toInt() } }.toMap()
+        if (history.isEmpty()) null else medida to history
+    }.toMap()
 
     fun studentSetupToMap(progress: SetupProgress, finished: Boolean): Map<String, Any?> = mapOf(
         "version" to 2,

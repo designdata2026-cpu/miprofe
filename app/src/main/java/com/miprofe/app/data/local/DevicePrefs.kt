@@ -26,7 +26,9 @@ class DevicePrefs(context: Context) {
                 pelo = read("pelo", "corto"),
                 colorPelo = read("color_pelo", "negro"),
                 ropa = read("ropa", "azul"),
-                atletico = prefs.getBoolean("atletico", false)
+                atletico = prefs.getBoolean("atletico", false),
+                barba = read("barba", "ninguna"),
+                accesorio = read("accesorio", "")
             )
         )
     }
@@ -40,6 +42,8 @@ class DevicePrefs(context: Context) {
         .putString("color_pelo", greeting.avatar.colorPelo)
         .putString("ropa", greeting.avatar.ropa)
         .putBoolean("atletico", greeting.avatar.atletico)
+        .putString("barba", greeting.avatar.barba)
+        .putString("accesorio", greeting.avatar.accesorio)
         .apply()
 
     fun forget() {
