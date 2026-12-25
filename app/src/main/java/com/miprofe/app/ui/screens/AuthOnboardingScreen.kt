@@ -1,16 +1,14 @@
 package com.miprofe.app.ui.screens
 
-import androidx.compose.animation.AnimatedContent
+import com.miprofe.app.ui.theme.MiProfeOnInk
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,20 +21,18 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -53,11 +49,23 @@ import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.miprofe.app.BuildConfig
+import com.miprofe.app.data.local.Greeting
+import com.miprofe.app.domain.model.AvatarStyle
+import com.miprofe.app.ui.Entry
+import com.miprofe.app.ui.components.KeyboardResizes
+import com.miprofe.app.ui.components.AvatarFigure
+import com.miprofe.app.ui.components.ErrorTextField
+import com.miprofe.app.ui.components.HeadCircle
+import com.miprofe.app.ui.components.LimeField
+import com.miprofe.app.ui.components.SampleCoach
+import com.miprofe.app.ui.components.SampleStudent
+import com.miprofe.app.ui.components.Stance
+import com.miprofe.app.ui.components.liftAngles
+import com.miprofe.app.ui.components.rememberReduceMotion
+import com.miprofe.app.ui.components.rise
 import com.miprofe.app.data.repository.MiProfeUiState
-import com.miprofe.app.domain.model.GeoLocation
 import com.miprofe.app.domain.model.UserRole
 import com.miprofe.app.ui.components.AlertSeverity
-import com.miprofe.app.ui.components.AnimatedMiProfeLogo
 import com.miprofe.app.ui.components.EmilEaseOut
 import com.miprofe.app.ui.components.MiProfeAlertBanner
 import com.miprofe.app.ui.components.MiProfePrimaryButton
@@ -65,424 +73,335 @@ import com.miprofe.app.ui.components.pressScale
 import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeBorder
 import com.miprofe.app.ui.theme.MiProfeCard
-import com.miprofe.app.ui.theme.MiProfeErrorFg
 import com.miprofe.app.ui.theme.MiProfeRaised
-import com.miprofe.app.ui.theme.MiProfeSuccessFg
 import com.miprofe.app.ui.theme.MiProfeSurface
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** [role] llega solo después de la edad mínima; sin él no se puede registrar. Con [greeting] es "Hola otra vez". */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthOnboardingScreen(
     state: MiProfeUiState,
+    role: UserRole?,
+    birthYear: Int?,
+    greeting: Greeting?,
+    entry: Entry,
+    welcomeName: String?,
+    onForget: () -> Unit,
+    onChooseRole: () -> Unit,
     onDemoSignIn: (String) -> Unit,
     onLogin: suspend (String, String) -> Result<*>,
-    onRegister: suspend (String, String, String, String, UserRole, GeoLocation) -> Result<*>
+    onRegister: suspend (String, String, String, String, UserRole, Int) -> Result<*>,
+    onReset: suspend (String) -> Result<Unit>
 ) {
     val scope = rememberCoroutineScope()
-    var isRegisterMode by remember { mutableStateOf(false) }
-    var nombre by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    var isRegisterMode by rememberSaveable { mutableStateOf(role != null) }
+    var nombre by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf(greeting?.correo ?: "") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    var telefono by remember { mutableStateOf("") }
-    var selectedRole by remember { mutableStateOf(UserRole.ALUMNO) }
-    var submitted by remember { mutableStateOf(false) }
+    var telefono by rememberSaveable { mutableStateOf("") }
+    var attempt by remember { mutableIntStateOf(0) }
+    var failures by remember { mutableIntStateOf(0) }
     var errorText by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    var emailFocused by remember { mutableStateOf(false) }
+    var passwordFocused by remember { mutableStateOf(false) }
+    var forgot by rememberSaveable { mutableStateOf(false) }
     var showDemoAccess by remember { mutableStateOf(false) }
 
-    var logoVisible by remember { mutableStateOf(false) }
-    var cardVisible by remember { mutableStateOf(false) }
+    KeyboardResizes()
 
-    LaunchedEffect(Unit) {
-        logoVisible = true
-        delay(50)
-        cardVisible = true
-    }
-
-    val logoScale by animateFloatAsState(
-        targetValue = if (logoVisible) 1f else 0.94f,
-        animationSpec = tween(durationMillis = 220, easing = EmilEaseOut),
-        label = "hero_logo_scale"
-    )
-
+    val register = isRegisterMode && role != null && greeting == null
+    val busy = entry != Entry.IDLE
     val emailOk = Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
-    val passwordOk = if (isRegisterMode) password.length >= 6 else password.isNotEmpty()
-    val nombreError = submitted && isRegisterMode && nombre.isBlank()
-    val emailError = submitted && !emailOk
-    val passwordError = submitted && !passwordOk
+    val passwordOk = if (register) password.length >= 6 else password.isNotEmpty()
+    // El celular es opcional: pone su disco, pero no cuenta para el botón.
+    val missing = listOf(nombre.isNotBlank(), emailOk, passwordOk).count { !it }
+    val discs = listOf(nombre.isNotBlank(), telefono.isNotBlank(), emailOk, password.length >= 6).count { it }
+    val submitted = attempt > 0
 
-    // La ubicación se pide después, en el perfil: aquí va la del valor por defecto.
     val submit: () -> Unit = submit@{
-        submitted = true
+        attempt++
         errorText = null
-        val valid = (!isRegisterMode || nombre.isNotBlank()) && emailOk && passwordOk
+        val valid = (!register || nombre.isNotBlank()) && emailOk && passwordOk
         if (!valid || busy) return@submit
-        busy = true
         scope.launch {
-            val res = if (isRegisterMode) {
-                onRegister(nombre, email, password, telefono, selectedRole, GeoLocation())
+            val res = if (register && role != null && birthYear != null) {
+                onRegister(nombre, email, password, telefono, role, birthYear)
             } else {
                 onLogin(email, password)
             }
-            busy = false
-            res.onFailure { errorText = authErrorMessage(it) }
+            res.onFailure {
+                // Suelta el campo: así abre los ojos y niega.
+                focus.clearFocus()
+                errorText = authErrorMessage(it)
+                failures++
+            }
         }
     }
 
-    Box(
+    val figure = greeting?.avatar ?: if (role == UserRole.COACH) SampleCoach else SampleStudent
+    // En apaisado el campo fijo no puede comerse el formulario.
+    val fieldHeight = minOf(
+        when {
+            WindowInsets.isImeVisible -> 140.dp
+            greeting != null -> 300.dp
+            else -> 224.dp
+        },
+        (LocalConfiguration.current.screenHeightDp * .4f).dp
+    )
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MiProfeSurface)
+            .navigationBarsPadding()
+            .imePadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Fijo arriba: con el teclado abierto se sigue viendo cómo cierra los ojos.
+        LimeField(height = fieldHeight) {
+            EntryCharacter(
+                figure = figure,
+                register = register,
+                done = entry == Entry.DONE,
+                failures = failures,
+                failed = errorText != null,
+                eyesClosed = passwordFocused && !showPassword,
+                emailFocused = emailFocused,
+                discs = discs,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxSize().rise(120, 100.dp, 420)
+            )
+        }
+
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .weight(1f)
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Compact Hero Lockup so the Login card sits comfortably above the fold
-            AnimatedVisibility(
-                visible = logoVisible,
-                enter = fadeIn(tween(durationMillis = 200, easing = EmilEaseOut))
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = logoScale
-                        scaleY = logoScale
-                    }
-                ) {
-                    AnimatedMiProfeLogo(size = 72.dp)
-
+            when {
+                greeting != null -> {
+                    Text("Hola otra vez, ${greeting.nombre}", style = MaterialTheme.typography.headlineSmall, color = MiProfeInk, modifier = Modifier.rise(200))
+                    Text("Entras con ${greeting.correo}", style = MaterialTheme.typography.bodyMedium, color = MiProfeTextMuted, modifier = Modifier.rise(240))
+                }
+                register -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    HeadCircle(figure, 40.dp)
                     Text(
-                        text = "Mi Profe",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MiProfeInk
-                    )
-
-                    Text(
-                        text = "Encuentra un coach verificado cerca de ti, o alumnos que entrenan en tu zona",
+                        "Te registras como ${if (role == UserRole.COACH) "entrenador" else "alumno"}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MiProfeTextMuted,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        color = MiProfeInk,
+                        modifier = Modifier.weight(1f)
                     )
-}
+                    TextButton(onClick = onChooseRole, enabled = !busy) {
+                        Text("Cambiar", color = MiProfeInk, fontWeight = FontWeight.Bold)
+                    }
+                }
+                else -> Text("Qué bueno verte otra vez", style = MaterialTheme.typography.headlineSmall, color = MiProfeInk, modifier = Modifier.rise(200))
             }
 
-            // Primary Auth Card with crisp border hierarchy
-            AnimatedVisibility(
-                visible = cardVisible,
-                enter = fadeIn(tween(durationMillis = 210, easing = EmilEaseOut)) +
-                    slideInVertically(
-                        initialOffsetY = { (it * 0.04f).toInt() },
-                        animationSpec = tween(durationMillis = 210, easing = EmilEaseOut)
-                    )
-            ) {
-                Surface(
+            if (register) {
+                ErrorTextField(
+                    value = nombre,
+                    onValueChange = { nombre = it },
+                    label = "Nombre o apodo",
+                    error = if (submitted && nombre.isBlank()) "Escribe tu nombre o apodo" else null,
+                    attempt = attempt,
+                    supporting = "Es el que ven los demás",
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                )
+                OutlinedTextField(
+                    value = telefono,
+                    onValueChange = { telefono = it },
+                    label = { Text("Celular, privado hasta que aceptes un ${if (role == UserRole.COACH) "alumno" else "profe"}") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MiProfeCard,
-                    border = BorderStroke(1.dp, MiProfeBorder),
-                    shadowElevation = 0.dp
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        // Segmented Mode Switcher
-                        Surface(
-                            color = MiProfeRaised,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MiProfeBorder.copy(alpha = 0.6f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                ModePillButton(
-                                    text = "Iniciar sesión",
-                                    selected = !isRegisterMode,
-                                    onClick = { isRegisterMode = false; errorText = null; submitted = false },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                ModePillButton(
-                                    text = "Crear cuenta",
-                                    selected = isRegisterMode,
-                                    onClick = { isRegisterMode = true; errorText = null; submitted = false },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-
-                        // Contextual Card Title
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = if (isRegisterMode) "Crear cuenta" else "Iniciar sesión",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MiProfeInk
-                            )
-                            Text(
-                                text = if (isRegisterMode) {
-                                    "Luego ajustarás tu avatar y tus horarios."
-                                } else {
-                                    "Entra con tu correo y contraseña."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MiProfeTextMuted
-                            )
-                        }
-
-                        AnimatedContent(
-                            targetState = isRegisterMode,
-                            transitionSpec = {
-                                (fadeIn(tween(180, easing = EmilEaseOut)) + expandVertically(tween(180, easing = EmilEaseOut))) togetherWith
-                                    (fadeOut(tween(130, easing = EmilEaseOut)) + shrinkVertically(tween(130, easing = EmilEaseOut)))
-                            },
-                            label = "auth_mode_fields"
-                        ) { register ->
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                if (register) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            text = "Soy",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MiProfeInk
-                                        )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            RoleOptionCard(
-                                                title = "Alumno",
-                                                subtitle = "Busco entrenador",
-                                                selected = selectedRole == UserRole.ALUMNO,
-                                                onClick = { selectedRole = UserRole.ALUMNO },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            RoleOptionCard(
-                                                title = "Coach",
-                                                subtitle = "Entreno alumnos",
-                                                selected = selectedRole == UserRole.COACH,
-                                                onClick = { selectedRole = UserRole.COACH },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                    }
-
-                                    HorizontalDivider(color = MiProfeBorder.copy(alpha = 0.6f))
-
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text(
-                                            text = "Tus datos",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MiProfeInk
-                                        )
-                                        OutlinedTextField(
-                                            value = nombre,
-                                            onValueChange = { nombre = it },
-                                            label = { Text("Nombre completo") },
-                                            leadingIcon = { Icon(Icons.Default.Person, null) },
-                                            isError = nombreError,
-                                            supportingText = if (nombreError) {
-                                                { Text("Escribe tu nombre", color = MiProfeErrorFg) }
-                                            } else null,
-                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(12.dp),
-                                            singleLine = true
-                                        )
-                                        OutlinedTextField(
-                                            value = telefono,
-                                            onValueChange = { telefono = it },
-                                            label = { Text("Celular (privado hasta match)") },
-                                            leadingIcon = { Icon(Icons.Default.Phone, null) },
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(12.dp),
-                                            singleLine = true
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = email,
-                                onValueChange = { email = it },
-                                label = { Text("Correo electrónico") },
-                                leadingIcon = { Icon(Icons.Default.Email, null) },
-                                isError = emailError,
-                                supportingText = if (emailError) {
-                                    { Text("Escribe un correo válido", color = MiProfeErrorFg) }
-                                } else null,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                singleLine = true
-                            )
-
-                            OutlinedTextField(
-                                value = password,
-                                onValueChange = { password = it },
-                                label = { Text("Contraseña") },
-                                isError = passwordError,
-                                supportingText = if (isRegisterMode || passwordError) {
-                                    {
-                                        Text(
-                                            text = if (isRegisterMode) "Mínimo 6 caracteres" else "Escribe tu contraseña",
-                                            color = when {
-                                                passwordError -> MiProfeErrorFg
-                                                password.length >= 6 -> MiProfeSuccessFg
-                                                else -> MiProfeTextMuted
-                                            }
-                                        )
-                                    }
-                                } else null,
-                                leadingIcon = { Icon(Icons.Default.Lock, null) },
-                                trailingIcon = {
-                                    IconButton(onClick = { showPassword = !showPassword }) {
-                                        Icon(
-                                            if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                            contentDescription = if (showPassword) "Ocultar contraseña" else "Mostrar contraseña"
-                                        )
-                                    }
-                                },
-                                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                                keyboardActions = KeyboardActions(onDone = { submit() }),
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                singleLine = true
-                            )
-                        }
-
-                        AnimatedVisibility(
-                            visible = !errorText.isNullOrBlank(),
-                            enter = fadeIn(tween(170, easing = EmilEaseOut)) + expandVertically(tween(170, easing = EmilEaseOut)),
-                            exit = fadeOut(tween(120, easing = EmilEaseOut)) + shrinkVertically(tween(120, easing = EmilEaseOut))
-                        ) {
-                            MiProfeAlertBanner(
-                                title = "No pudimos continuar",
-                                message = errorText.orEmpty(),
-                                severity = AlertSeverity.ERROR
-                            )
-                        }
-
-                        MiProfePrimaryButton(
-                            text = if (isRegisterMode) "Crear cuenta" else "Entrar",
-                            loading = busy,
-                            enabled = !busy,
-                            height = 52.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = submit
+                    shape = RoundedCornerShape(10.dp),
+                    singleLine = true
+                )
+            }
+            if (greeting == null) {
+                ErrorTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = "Correo",
+                    error = if (submitted && !emailOk) "Escribe un correo válido" else null,
+                    attempt = attempt,
+                    modifier = Modifier.onFocusChanged { emailFocused = it.isFocused },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next)
+                )
+            }
+            ErrorTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = "Contraseña",
+                error = if (submitted && !passwordOk) {
+                    if (register) "Mínimo 6 caracteres" else "Escribe tu contraseña"
+                } else null,
+                attempt = attempt,
+                supporting = if (register) "Mínimo 6 caracteres" else null,
+                modifier = Modifier.onFocusChanged { passwordFocused = it.isFocused },
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                trailingIcon = {
+                    IconButton(onClick = { showPassword = !showPassword }) {
+                        Icon(
+                            if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = if (showPassword) "Ocultar contraseña" else "Mostrar contraseña"
                         )
                     }
                 }
+            )
+
+            AnimatedVisibility(
+                visible = !errorText.isNullOrBlank(),
+                enter = fadeIn(tween(170, easing = EmilEaseOut)) + expandVertically(tween(170, easing = EmilEaseOut)),
+                exit = fadeOut(tween(120, easing = EmilEaseOut)) + shrinkVertically(tween(120, easing = EmilEaseOut))
+            ) {
+                MiProfeAlertBanner(
+                    title = "No pudimos continuar",
+                    message = errorText.orEmpty(),
+                    severity = AlertSeverity.ERROR
+                )
             }
 
-            // Secondary collapsible Demo / Seed Quick Access (solo builds DEBUG)
+            val pending = register && missing > 0
+            MiProfePrimaryButton(
+                text = when {
+                    entry == Entry.DONE && register -> "Cuenta creada"
+                    entry == Entry.DONE -> "Hola, ${welcomeName ?: greeting?.nombre.orEmpty()}"
+                    pending -> if (missing == 1) "Te falta 1 dato" else "Te faltan $missing datos"
+                    register -> "Crear cuenta"
+                    errorText != null -> "Probar otra vez"
+                    else -> "Entrar"
+                },
+                loading = entry == Entry.SENDING,
+                // Con datos pendientes se ve apagado, pero tocarlo dice cuál falta.
+                containerColor = if (pending) MiProfeRaised else MiProfeInk,
+                contentColor = if (pending) MiProfeTextMuted else MiProfeOnInk,
+                height = 52.dp,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = submit
+            )
+
+            val center = Modifier.align(Alignment.CenterHorizontally)
+            if (!register) {
+                TextButton(onClick = { forgot = true }, enabled = !busy, modifier = center) {
+                    Text("¿Olvidaste tu contraseña?", color = MiProfeInk, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (greeting != null) {
+                TextButton(onClick = onForget, enabled = !busy, modifier = center) {
+                    Text("¿No eres ${greeting.nombre}? Usar otra cuenta", color = MiProfeInk, textAlign = TextAlign.Center)
+                }
+            } else {
+                TextButton(
+                    enabled = !busy,
+                    modifier = center,
+                    onClick = {
+                        if (!register && role == null) onChooseRole()
+                        else {
+                            isRegisterMode = !register
+                            errorText = null
+                            attempt = 0
+                        }
+                    }
+                ) {
+                    Text(if (register) "¿Ya tienes cuenta? Ingresar" else "¿Primera vez aquí? Crear cuenta", color = MiProfeInk)
+                }
+            }
+
+            // Accesos de prueba (solo builds DEBUG)
             if (BuildConfig.DEBUG) {
-                AnimatedVisibility(visible = cardVisible) {
-                    Surface(
-                        color = MiProfeRaised,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, MiProfeBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            val toggleInteraction = remember { MutableInteractionSource() }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .pressScale(toggleInteraction),
-                                verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    color = MiProfeRaised,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MiProfeBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        val toggleInteraction = remember { MutableInteractionSource() }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pressScale(toggleInteraction),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = { showDemoAccess = !showDemoAccess },
+                                interactionSource = toggleInteraction,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                TextButton(
-                                    onClick = { showDemoAccess = !showDemoAccess },
-                                    interactionSource = toggleInteraction,
+                                Text(
+                                    text = "Acceso rápido Demo (DEBUG)",
+                                    color = MiProfeInk,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    imageVector = if (showDemoAccess) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    tint = MiProfeInk
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = showDemoAccess,
+                            enter = fadeIn(tween(180, easing = EmilEaseOut)) + expandVertically(tween(180, easing = EmilEaseOut)),
+                            exit = fadeOut(tween(130, easing = EmilEaseOut)) + shrinkVertically(tween(130, easing = EmilEaseOut))
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp)
+                            ) {
+                                Text(
+                                    "Alumnos",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MiProfeTextMuted
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(state.users.filter { it.rol == UserRole.ALUMNO }) { user ->
+                                        DemoUserPill(
+                                            label = "${user.nombre} · ${user.ubicacionBase.barrio}",
+                                            onClick = { onDemoSignIn(user.id) }
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    "Coaches",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MiProfeTextMuted
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(state.users.filter { it.rol == UserRole.COACH }) { user ->
+                                        DemoUserPill(
+                                            label = "${user.nombre} · ${user.ubicacionBase.barrio}",
+                                            onClick = { onDemoSignIn(user.id) }
+                                        )
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = { onDemoSignIn("seed_admin") },
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, MiProfeBorder),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MiProfeInk),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        text = "Acceso rápido Demo (DEBUG)",
-                                        color = MiProfeInk,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Icon(
-                                        imageVector = if (showDemoAccess) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                        contentDescription = null,
-                                        tint = MiProfeInk
-                                    )
-                                }
-                            }
-
-                            AnimatedVisibility(
-                                visible = showDemoAccess,
-                                enter = fadeIn(tween(180, easing = EmilEaseOut)) + expandVertically(tween(180, easing = EmilEaseOut)),
-                                exit = fadeOut(tween(130, easing = EmilEaseOut)) + shrinkVertically(tween(130, easing = EmilEaseOut))
-                            ) {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp)
-                                ) {
-                                    Text(
-                                        "Alumnos",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MiProfeTextMuted
-                                    )
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        items(state.users.filter { it.rol == UserRole.ALUMNO }) { user ->
-                                            DemoUserPill(
-                                                label = "${user.nombre} · ${user.ubicacionBase.barrio}",
-                                                onClick = { onDemoSignIn(user.id) }
-                                            )
-                                        }
-                                    }
-
-                                    Text(
-                                        "Coaches",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MiProfeTextMuted
-                                    )
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        items(state.users.filter { it.rol == UserRole.COACH }) { user ->
-                                            DemoUserPill(
-                                                label = "${user.nombre} · ${user.ubicacionBase.barrio}",
-                                                onClick = { onDemoSignIn(user.id) }
-                                            )
-                                        }
-                                    }
-
-                                    OutlinedButton(
-                                        onClick = { onDemoSignIn("seed_admin") },
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, MiProfeBorder),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MiProfeInk),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text("Panel Administrador Mi Profe", fontWeight = FontWeight.SemiBold)
-                                    }
+                                    Text("Panel Administrador Mi Profe", fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -493,10 +412,94 @@ fun AuthOnboardingScreen(
             Text(
                 text = "Versión beta",
                 style = MaterialTheme.typography.labelSmall,
-                color = MiProfeTextMuted
+                color = MiProfeTextMuted,
+                modifier = center
             )
         }
     }
+
+    if (forgot) {
+        ForgotPasswordSheet(initialEmail = email, figure = figure, onSend = onReset, onDismiss = { forgot = false })
+    }
+}
+
+/** Saluda, mira el correo, cierra los ojos en la clave, niega si falla y festeja al entrar. */
+@Composable
+private fun EntryCharacter(
+    figure: AvatarStyle,
+    register: Boolean,
+    done: Boolean,
+    failures: Int,
+    failed: Boolean,
+    eyesClosed: Boolean,
+    emailFocused: Boolean,
+    discs: Int,
+    modifier: Modifier
+) {
+    val reduceMotion = rememberReduceMotion()
+    val shake = remember { Animatable(0f) }
+    val hop = remember { Animatable(0f) }
+    val lift = remember { Animatable(0f) }
+    var blink by remember { mutableStateOf(false) }
+
+    LaunchedEffect(failures) {
+        if (failures > 0 && !reduceMotion) shake.animateTo(0f, keyframes {
+            durationMillis = 420
+            -7f at 105
+            7f at 210
+            -5f at 315
+        })
+    }
+    // Rebote al entrar, o al completar un dato del registro.
+    LaunchedEffect(done, discs) {
+        if (reduceMotion) return@LaunchedEffect
+        val to = when {
+            register && !done && discs > 0 -> 5f
+            !register && done -> -16f
+            else -> return@LaunchedEffect
+        }
+        val half = if (register) 110 else 190
+        hop.animateTo(to, tween(half, easing = EmilEaseOut))
+        hop.animateTo(0f, tween(half, easing = EmilEaseOut))
+    }
+    LaunchedEffect(register, done) {
+        when {
+            !register || !done -> lift.snapTo(0f)
+            reduceMotion -> lift.snapTo(2f)
+            else -> {
+                lift.animateTo(1f, tween(400))
+                delay(100)
+                lift.animateTo(2f, tween(440))
+            }
+        }
+    }
+    LaunchedEffect(reduceMotion) {
+        while (!reduceMotion) {
+            delay(4200)
+            blink = true
+            delay(130)
+            blink = false
+        }
+    }
+
+    val stance = when {
+        register && done -> Stance.LEVANTA
+        register -> Stance.CARGA
+        done -> Stance.FESTEJA
+        failed || emailFocused || eyesClosed -> Stance.LIBRE
+        else -> Stance.SALUDA
+    }
+    AvatarFigure(
+        style = figure,
+        stance = stance,
+        modifier = modifier.graphicsLayer { translationY = hop.value.dp.toPx() },
+        angles = if (stance == Stance.LEVANTA) liftAngles(lift.value) else null,
+        eyesClosed = (eyesClosed && !done) || blink,
+        mouthOpen = done,
+        // La negación y la mirada al correo solo mueven la cabeza.
+        tilt = if (shake.value != 0f) shake.value else if (emailFocused && !register) 6f else null,
+        plates = discs
+    )
 }
 
 @Composable
@@ -521,100 +524,6 @@ private fun DemoUserPill(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-        )
-    }
-}
-
-@Composable
-private fun RoleOptionCard(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) MiProfeRaised else MiProfeCard,
-        animationSpec = tween(160, easing = EmilEaseOut),
-        label = "role_bg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) MiProfeInk else MiProfeBorder,
-        animationSpec = tween(160, easing = EmilEaseOut),
-        label = "role_border"
-    )
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(12.dp),
-        color = bgColor,
-        border = BorderStroke(width = if (selected) 1.5.dp else 1.dp, color = borderColor),
-        modifier = modifier.pressScale(interactionSource)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MiProfeInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MiProfeTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = null,
-                    tint = MiProfeInk,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModePillButton(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) MiProfeInk else Color.Transparent,
-        animationSpec = tween(160, easing = EmilEaseOut),
-        label = "mode_bg"
-    )
-    Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(9.dp),
-        color = bgColor,
-        modifier = modifier.pressScale(interactionSource)
-    ) {
-        Text(
-            text = text,
-            color = if (selected) Color.White else MiProfeTextMuted,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-            style = MaterialTheme.typography.labelLarge,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
         )
     }
 }

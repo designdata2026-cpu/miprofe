@@ -1,5 +1,7 @@
 package com.miprofe.app.domain.matching
 
+import com.miprofe.app.domain.model.mainRateCop
+import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.model.*
 import kotlin.math.*
 
@@ -40,8 +42,7 @@ object MatchingEngine {
     ): Pair<Boolean, Double> {
         val distance = haversineKm(coachUser.ubicacionBase, studentLocation)
         val inZones = coachProfile.zonasCobertura.any {
-            it.equals(studentLocation.barrio, ignoreCase = true) ||
-                it.equals(studentLocation.ciudad, ignoreCase = true)
+            GymCatalogs.sameZone(it, studentLocation.barrio) || GymCatalogs.sameZone(it, studentLocation.ciudad)
         }
         val covers = when (modality) {
             TrainingModality.VIRTUAL -> true
@@ -55,7 +56,7 @@ object MatchingEngine {
         val base = when (modality) {
             TrainingModality.PRESENCIAL -> profile.tarifas.sesionPresencialCop
             TrainingModality.DOMICILIO -> profile.tarifas.sesionPresencialCop
-            TrainingModality.VIRTUAL -> profile.tarifas.asesoriaVirtualCop
+            TrainingModality.VIRTUAL -> profile.tarifas.asesoriaVirtualCop ?: profile.tarifas.sesionPresencialCop
         }
         val discount = profile.descuentoActivo
         if (!discount.habilitado || discount.valor <= 0.0) return base
@@ -63,6 +64,42 @@ object MatchingEngine {
             DiscountType.PORCENTAJE -> (base * (1.0 - discount.valor / 100.0)).toInt().coerceAtLeast(0)
             DiscountType.MONTO_FIJO -> (base - discount.valor.toInt()).coerceAtLeast(0)
         }
+    }
+
+    /** Lo que se cobra en [zone]; con menos de tres coaches no se dice: sería el precio de alguien. */
+    fun zoneRates(coaches: Collection<CoachProfile>, zone: String, modality: TrainingModality): Pair<Int, Int>? {
+        val rates = coaches
+            .filter { coach -> !coach.borrador && modality in coach.modalidades && coach.zonasCobertura.any { GymCatalogs.sameZone(it, zone) } }
+            .map { effectiveRateCop(it, modality) }
+            .filter { it > 0 }
+        return if (zone.isNotBlank() && rates.size >= 3) rates.min() to rates.max() else null
+    }
+
+    /** El precio de antes, si [effective] trae descuento; si no, null. */
+    fun usualRateCop(profile: CoachProfile, effective: Int): Int? = profile.modalidades
+        .ifEmpty { listOf(TrainingModality.PRESENCIAL) }
+        .firstOrNull { effectiveRateCop(profile, it) == effective }
+        ?.let { effectiveRateCop(profile.copy(descuentoActivo = ActiveDiscount()), it) }
+        ?.takeIf { it > effective }
+
+    fun selfCheck() {
+        val rates = CoachRates(sesionPresencialCop = 30000)
+        val virtual = CoachProfile(modalidades = listOf(TrainingModality.VIRTUAL), tarifas = rates)
+        check(virtual.mainRateCop == 30000 && effectiveRateCop(virtual, TrainingModality.VIRTUAL) == 30000)
+        check(virtual.copy(tarifas = rates.copy(asesoriaVirtualCop = 20000)).mainRateCop == 20000)
+        val near = listOf(40000, 70000, 55000).map {
+            CoachProfile(zonasCobertura = listOf("Sabaneta"), tarifas = CoachRates(sesionPresencialCop = it))
+        }
+        check(zoneRates(near.take(2), "Sabaneta", TrainingModality.PRESENCIAL) == null)
+        check(zoneRates(near, "Sabaneta", TrainingModality.PRESENCIAL) == (40000 to 70000))
+        check(zoneRates(near, "Sabaneta", TrainingModality.VIRTUAL) == null)
+        val coach = CoachProfile(
+            modalidades = listOf(TrainingModality.PRESENCIAL),
+            tarifas = CoachRates(sesionPresencialCop = 50000),
+            descuentoActivo = ActiveDiscount(habilitado = true, tipo = DiscountType.MONTO_FIJO, valor = 10000.0)
+        )
+        check(usualRateCop(coach, 40000) == 50000)
+        check(usualRateCop(coach.copy(descuentoActivo = ActiveDiscount()), 50000) == null)
     }
 
     fun hasScheduleOverlap(
@@ -86,46 +123,46 @@ object MatchingEngine {
         studentLocation: GeoLocation,
         studentSchedules: List<StudentSchedule>,
         specialtyFilter: String?,
-        modality: TrainingModality,
+        modality: TrainingModality?,
         maxBudgetCop: Int,
         minExperienceYears: Int,
-        maxDistanceKm: Double,
-        onlyVerified: Boolean = false
+        maxDistanceKm: Double
     ): List<CoachSearchResult> {
         return coaches
             .filter { (user, _) ->
                 user.activo &&
                     user.rol == UserRole.COACH &&
-                    user.estadoVerificacion != VerificationStatus.RECHAZADO &&
-                    (!onlyVerified || user.estadoVerificacion == VerificationStatus.VERIFICADO)
+                    user.estadoVerificacion != VerificationStatus.RECHAZADO
             }
             .mapNotNull { (user, profile) ->
-                if (!profile.modalidades.contains(modality)) return@mapNotNull null
                 if (!specialtyFilter.isNullOrBlank() && !profile.especialidades.contains(specialtyFilter)) {
                     return@mapNotNull null
                 }
-                if (profile.anosExperiencia < minExperienceYears) return@mapNotNull null
+                if ((profile.anosExperiencia ?: 0) < minExperienceYears) return@mapNotNull null
 
-                val rate = effectiveRateCop(profile, modality)
-                if (rate > maxBudgetCop) return@mapNotNull null
-
-                val (covers, distance) = checksCoverage(user, profile, studentLocation, modality, maxDistanceKm)
-                if (!covers) return@mapNotNull null
+                // Sin modalidad elegida vale cualquiera de las que ofrece el coach.
+                val (rate, distance) = profile.modalidades
+                    .filter { modality == null || it == modality }
+                    .firstNotNullOfOrNull { offered ->
+                        val rate = effectiveRateCop(profile, offered)
+                        val (covers, distance) = checksCoverage(user, profile, studentLocation, offered, maxDistanceKm)
+                        (rate to distance).takeIf { rate <= maxBudgetCop && covers }
+                    } ?: return@mapNotNull null
 
                 val scheduleMatch = hasScheduleOverlap(profile.disponibilidadHoraria, studentSchedules)
                 CoachSearchResult(
                     user = user,
                     profile = profile,
                     distanciaKm = distance,
-                    cubreZona = covers,
+                    cubreZona = true,
                     coincideHorario = scheduleMatch,
                     tarifaEfectivaCop = rate
                 )
             }
             .sortedWith(
-                compareByDescending<CoachSearchResult> { it.user.estadoVerificacion == VerificationStatus.VERIFICADO }
+                compareBy<CoachSearchResult, User>(CoachVisibility.order(modality == TrainingModality.VIRTUAL)) { it.user }
                     .thenByDescending { it.coincideHorario }
-                    .thenBy { it.distanciaKm }
+                    .thenBy { if (modality == TrainingModality.VIRTUAL) 0.0 else it.distanciaKm }
                     .thenBy { it.tarifaEfectivaCop }
             )
     }
@@ -146,14 +183,20 @@ object MatchingEngine {
                     !profile.tieneCoachActivo
             }
             .mapNotNull { (user, profile) ->
-                val commonSpecialties = profile.especialidadesInteres.intersect(coachProfile.especialidades.toSet()).toList()
+                // Con "No sé, sugiéreme" no hay disciplina: se usa la meta.
+                val interests = profile.especialidadesInteres
+                    .ifEmpty { Suggestions.goalBranches[profile.objetivo].orEmpty() }
+                val commonSpecialties = interests.intersect(coachProfile.especialidades.toSet()).toList()
                 if (commonSpecialties.isEmpty()) return@mapNotNull null
 
                 val zoneMatch = profile.zonasPreferidas.any { z ->
-                    coachProfile.zonasCobertura.any { it.equals(z, ignoreCase = true) }
-                } || coachProfile.zonasCobertura.any { it.equals(user.ubicacionBase.barrio, ignoreCase = true) }
+                    coachProfile.zonasCobertura.any { GymCatalogs.sameZone(it, z) }
+                } || coachProfile.zonasCobertura.any { GymCatalogs.sameZone(it, user.ubicacionBase.barrio) }
 
-                val scheduleMatch = hasScheduleOverlap(coachProfile.disponibilidadHoraria, profile.horariosDisponibles)
+                // Por horas y no por texto, como la semana del Resumen.
+                val theirs = CoachWeek.studentSlots(profile.horariosDisponibles)
+                val scheduleMatch = theirs.isEmpty() ||
+                    CoachWeek.overlaps(CoachWeek.coachSlots(coachProfile.disponibilidadHoraria), theirs)
 
                 if (!zoneMatch && !scheduleMatch) return@mapNotNull null
 
@@ -165,21 +208,5 @@ object MatchingEngine {
                     coincideHorario = scheduleMatch
                 )
             }
-    }
-
-    /**
-     * Restricción de exposición de datos (Sección 4.2):
-     * Datos directos de contacto permanecen bloqueados hasta que exista una ConnectionProposal aceptada.
-     */
-    fun isContactUnlocked(
-        userAId: String,
-        userBId: String,
-        proposals: List<ConnectionProposal>
-    ): Boolean {
-        return proposals.any { p ->
-            p.estado == ProposalStatus.ACEPTADA &&
-                ((p.emisorId == userAId && p.receptorId == userBId) ||
-                    (p.emisorId == userBId && p.receptorId == userAId))
-        }
     }
 }

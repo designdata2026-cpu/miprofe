@@ -1,18 +1,17 @@
 package com.miprofe.app.ui.components
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import com.miprofe.app.ui.theme.MiProfeMono
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -27,8 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
@@ -48,18 +45,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.miprofe.app.R
-import com.miprofe.app.domain.catalog.GymCatalogs
 import com.miprofe.app.domain.model.DaySchedule
 import com.miprofe.app.domain.model.ProposalStatus
 import com.miprofe.app.domain.model.StudentSchedule
-import com.miprofe.app.domain.model.User
 import com.miprofe.app.domain.model.VerificationStatus
 import com.miprofe.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +104,8 @@ fun MiProfeSlider(
     onValueChange: (Float) -> Unit,
     valueRange: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    steps: Int = 0
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val sliderColors = SliderDefaults.colors(
@@ -128,6 +122,7 @@ fun MiProfeSlider(
         value = value,
         onValueChange = onValueChange,
         valueRange = valueRange,
+        steps = steps,
         enabled = enabled,
         interactionSource = interactionSource,
         colors = sliderColors,
@@ -291,7 +286,7 @@ fun MiProfePrimaryButton(
     loading: Boolean = false,
     icon: ImageVector? = null,
     containerColor: Color = MiProfeInk,
-    contentColor: Color = Color.White,
+    contentColor: Color = MiProfeOnInk,
     height: Dp = 48.dp
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -310,9 +305,9 @@ fun MiProfePrimaryButton(
             defaultElevation = 0.dp,
             pressedElevation = 0.dp
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         modifier = modifier
-            .height(height)
+            .heightIn(min = height)
             .pressScale(interactionSource)
     ) {
         AnimatedContent(
@@ -341,8 +336,9 @@ fun MiProfePrimaryButton(
                         text = text,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -361,7 +357,8 @@ fun MiProfeSecondaryButton(
     enabled: Boolean = true,
     selected: Boolean = false,
     icon: ImageVector? = null,
-    height: Dp = 48.dp
+    height: Dp = 48.dp,
+    horizontalPadding: Dp = 14.dp
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     OutlinedButton(
@@ -377,9 +374,9 @@ fun MiProfeSecondaryButton(
             containerColor = if (selected) MiProfeRaised else Color.Transparent,
             contentColor = MiProfeInk
         ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+        contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
         modifier = modifier
-            .height(height)
+            .heightIn(min = height)
             .pressScale(interactionSource)
     ) {
         if (icon != null) {
@@ -390,8 +387,9 @@ fun MiProfeSecondaryButton(
             text = text,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
         )
     }
 }
@@ -462,83 +460,6 @@ fun UserInitialsAvatar(
 }
 
 /**
- * Logo de Mi Profe, estático: nada en la pantalla está "en vivo" que justifique un pulso.
- */
-@Composable
-fun AnimatedMiProfeLogo(size: Dp = 112.dp) {
-    Image(
-        painter = painterResource(id = R.drawable.logo_mi_profe),
-        contentDescription = "Logo Mi Profe",
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.size(size)
-    )
-}
-
-/**
- * Cabecera clara: logo, nombre y contexto (rol · zona), cierre de sesión y una línea fina debajo.
- */
-@Composable
-fun MiProfeTopBar(
-    user: User,
-    subtitle: String,
-    onSignOut: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MiProfeSurface)
-            .statusBarsPadding()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.logo_mi_profe),
-                contentDescription = "Logo Mi Profe",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(36.dp)
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = user.nombre,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MiProfeInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${user.rol.label} · $subtitle",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MiProfeTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            val signOutInteraction = remember { MutableInteractionSource() }
-            IconButton(
-                onClick = onSignOut,
-                interactionSource = signOutInteraction,
-                modifier = Modifier
-                    .size(44.dp)
-                    .pressScale(signOutInteraction)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Logout,
-                    contentDescription = "Cerrar sesión",
-                    tint = MiProfeTextSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-        HorizontalDivider(color = MiProfeBorder)
-    }
-}
-
-/**
  * Encabezado de sección consistente con contador tabular opcional y acción/badge a la derecha.
  */
 @Composable
@@ -581,150 +502,6 @@ fun SectionHeader(
     }
 }
 
-/**
- * Tarjeta de cifra: etiqueta, número en mono y, si hay algo pendiente, un punto lima.
- */
-@Composable
-fun AnimatedKpiCard(
-    label: String,
-    targetValue: Int,
-    suffix: String = "",
-    onClick: (() -> Unit)? = null,
-    highlight: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    val animated by animateIntAsState(
-        targetValue = targetValue,
-        animationSpec = tween(durationMillis = 260, easing = EmilEaseOut),
-        label = "kpi_anim"
-    )
-    val interactionSource = remember { MutableInteractionSource() }
-    Surface(
-        modifier = modifier
-            .then(if (onClick != null) Modifier.pressScale(interactionSource) else Modifier),
-        color = MiProfeCard,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MiProfeBorder),
-        onClick = onClick ?: {},
-        enabled = onClick != null,
-        interactionSource = interactionSource
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MiProfeTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (highlight) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .background(MiProfeLime, CircleShape)
-                    )
-                }
-            }
-            Text(
-                text = "$animated$suffix",
-                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MiProfeMono),
-                color = MiProfeInk,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-/**
- * Cabecera de página sin fondo: título que nombra el contexto, una línea de apoyo,
- * cifras en mono y, como mucho, una acción (el único uso de lima de la cabecera).
- */
-@Composable
-fun MiProfePageHeader(
-    title: String,
-    subtitle: String,
-    metrics: List<Pair<String, String>> = emptyList(),
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                color = MiProfeInk
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MiProfeTextMuted
-            )
-        }
-
-        if (metrics.isNotEmpty() || (!actionLabel.isNullOrBlank() && onAction != null)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    metrics.forEach { (label, value) ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = value,
-                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MiProfeMono),
-                                color = MiProfeInk,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MiProfeTextMuted,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                if (!actionLabel.isNullOrBlank() && onAction != null) {
-                    val actionInteraction = remember { MutableInteractionSource() }
-                    Surface(
-                        onClick = onAction,
-                        interactionSource = actionInteraction,
-                        color = MiProfeLime,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .padding(start = 12.dp)
-                            .pressScale(actionInteraction)
-                    ) {
-                        Text(
-                            text = actionLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MiProfeInk,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun MetaTagPill(
     text: String,
@@ -755,10 +532,7 @@ fun MetaTagPill(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = contentColor,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
+                color = contentColor
             )
         }
     }
@@ -813,31 +587,6 @@ fun ProposalStatusBadge(status: ProposalStatus) {
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
-    }
-}
-
-/**
- * Entrada suave sin scale(0). Mantiene animaciones cortas y no intrusivas.
- */
-@Composable
-fun AnimatedEntrance(
-    delayMillis: Int = 0,
-    content: @Composable () -> Unit
-) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (delayMillis > 0) kotlinx.coroutines.delay(delayMillis.toLong())
-        visible = true
-    }
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(animationSpec = tween(durationMillis = 190, easing = EmilEaseOut)) +
-            slideInVertically(
-                initialOffsetY = { (it * 0.03f).toInt() },
-                animationSpec = tween(durationMillis = 190, easing = EmilEaseOut)
-            )
-    ) {
-        content()
     }
 }
 
@@ -904,161 +653,6 @@ fun SectionCard(
 }
 
 /**
- * Estado vacío con propósito: icono en círculo tonal, mensaje claro y acción sugerida.
- */
-@Composable
-fun EmptyStateCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MiProfeBorder),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = CircleShape,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MiProfeInk,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MiProfeInk,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MiProfeTextMuted,
-                textAlign = TextAlign.Center
-            )
-            if (!actionLabel.isNullOrBlank() && onAction != null) {
-                Spacer(modifier = Modifier.height(4.dp))
-                MiProfePrimaryButton(
-                    text = actionLabel,
-                    onClick = onAction,
-                    height = 44.dp
-                )
-            }
-        }
-    }
-}
-
-/**
- * Selector interactivo de disponibilidad horaria semanal (Día × Franja).
- */
-@Composable
-fun ScheduleMatrixPicker(
-    selectedSlots: Set<Pair<String, String>>,
-    onToggleSlot: (String, String) -> Unit
-) {
-    var activeDay by remember { mutableStateOf(GymCatalogs.diasSemana.first()) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(GymCatalogs.diasSemana) { day ->
-                val dayCount = selectedSlots.count { it.first == day }
-                FilterChip(
-                    selected = activeDay == day,
-                    onClick = { activeDay = day },
-                    label = {
-                        Text(
-                            text = if (dayCount > 0) "$day ($dayCount)" else day,
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MiProfeMono)
-                        )
-                    }
-                )
-            }
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(GymCatalogs.franjasHorarias) { slot ->
-                val isSelected = selectedSlots.contains(activeDay to slot)
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { onToggleSlot(activeDay, slot) },
-                    leadingIcon = if (isSelected) {
-                        { Icon(Icons.Default.AccessTime, null, modifier = Modifier.size(16.dp)) }
-                    } else null,
-                    label = {
-                        Text(
-                            text = slot,
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MiProfeMono)
-                        )
-                    }
-                )
-            }
-        }
-        if (selectedSlots.isNotEmpty()) {
-            SchedulePillsRow(
-                labels = selectedSlots.map { "${it.first} ${it.second}" }
-            )
-        } else {
-            MiProfeAlertBanner(
-                severity = AlertSeverity.WARNING,
-                message = "Selecciona al menos un día y franja horaria"
-            )
-        }
-    }
-}
-
-@Composable
-fun SchedulePillsRow(labels: List<String>) {
-    if (labels.isEmpty()) return
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(labels) { label ->
-            Surface(
-                color = MiProfeInk.copy(alpha = 0.06f),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, MiProfeBorder.copy(alpha = 0.8f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AccessTime,
-                        contentDescription = null,
-                        tint = MiProfeInk,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MiProfeMono),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiProfeInk,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
  * Chips de filtro segmentados con conteo tabular para bandejas y listas.
  */
 @Composable
@@ -1093,7 +687,7 @@ fun SegmentedFilterRow(
                         text = label,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                        color = if (selected) Color.White else MiProfeInk,
+                        color = if (selected) MiProfeOnInk else MiProfeInk,
                         maxLines = 1
                     )
                     if (count != null) {
@@ -1105,7 +699,7 @@ fun SegmentedFilterRow(
                                 text = count.toString(),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = MiProfeMono),
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MiProfeInk,
+                                color = if (selected) MiProfeOnLime else MiProfeInk,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                             )
                         }
@@ -1139,3 +733,26 @@ fun coachSchedulesToPairs(list: List<DaySchedule>): Set<Pair<String, String>> =
 
 fun pairsToCoachSchedules(set: Set<Pair<String, String>>): List<DaySchedule> =
     set.groupBy { it.first }.map { (dia, items) -> DaySchedule(dia, items.map { it.second }) }
+
+/** Una línea que encoge hasta caber: con letra grande no se corta ni parte la palabra. */
+@Composable
+fun FitText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    fontWeight: FontWeight? = null
+) {
+    val density = LocalDensity.current
+    var scale by remember(text, density.fontScale, density.density) { mutableFloatStateOf(1f) }
+    Text(
+        text = text,
+        style = style.copy(fontSize = style.fontSize * scale),
+        color = color,
+        fontWeight = fontWeight,
+        maxLines = 1,
+        softWrap = false,
+        onTextLayout = { if (it.hasVisualOverflow && scale > 0.6f) scale -= 0.05f },
+        modifier = modifier
+    )
+}

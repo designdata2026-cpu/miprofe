@@ -1,0 +1,281 @@
+rules_version = '2';
+// ESTRICTAS: solo después de migrar los datos con scripts/migrar_datos_privados.mjs.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Asignar via Firebase Admin SDK / Cloud Functions como custom claim:
+    // admin.auth().setCustomUserClaims(uid, { admin: true })
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    // ---- Vínculos y edad ----
+    function vinculado(uid) {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/vinculos/$(request.auth.uid + '_' + uid))
+        || exists(/databases/$(database)/documents/vinculos/$(uid + '_' + request.auth.uid)));
+    }
+
+    // A quién le toca decidir una propuesta. Las anteriores a la contraoferta no traen turno: es el receptor.
+    function turno(p) {
+      return p.get('turno_de', p.receptor_id);
+    }
+
+    // Solo quien aceptó una propuesta crea el vínculo entre esos dos.
+    function vinculoValido(id, d) {
+      let p = getAfter(/databases/$(database)/documents/connection_proposals/$(d.propuesta_id)).data;
+      return id == d.alumno_id + '_' + d.coach_id && p.estado == 'aceptada' && !('terminada_por' in p)
+        && request.auth.uid == turno(p)
+        && ((p.tipo == 'alumno_a_coach' && p.emisor_id == d.alumno_id && p.receptor_id == d.coach_id)
+          || (p.tipo == 'coach_a_alumno' && p.emisor_id == d.coach_id && p.receptor_id == d.alumno_id));
+    }
+
+    // El coach sin publicar no propone. Sin documento o sin el campo, pasa.
+    function enBorrador(uid) {
+      let perfil = /databases/$(database)/documents/coach_profiles/$(uid);
+      return exists(perfil) && get(perfil).data.get('estado_publicacion', 'publicado') == 'borrador';
+    }
+
+    function edadValida(d) {
+      return d.anio_nacimiento is int && d.anio_nacimiento >= 1900
+        && request.time.year() - d.anio_nacimiento >= 18 && d.mayor_de_edad == true;
+    }
+
+    function esCoach() {
+      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.rol == 'coach';
+    }
+
+    function sinDatosPrivados(d) {
+      return !d.keys().hasAny(['email', 'telefono_contacto', 'peso_kg', 'estatura_cm', 'edad', 'ubicacion_base']);
+    }
+
+    // getAfter: en el registro el año de nacimiento se escribe en el mismo lote.
+    function soyMayor() {
+      return isSignedIn() && edadValida(getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/private/cuerpo).data);
+    }
+
+    match /users/{userId} {
+      // Lo que aquí se lee lo ve cualquiera con sesión: los datos personales van en private/.
+      allow read: if isSignedIn();
+
+      // Al crear, un usuario no puede autoasignarse rol admin ni estado verificado.
+      allow create: if isOwner(userId)
+        && request.resource.data.rol in ['alumno', 'coach']
+        && (
+          (request.resource.data.rol == 'coach' && request.resource.data.estado_verificacion == 'pendiente')
+          || (request.resource.data.rol == 'alumno' && request.resource.data.estado_verificacion == 'verificado')
+        )
+        && request.resource.data.activo == true
+        && request.resource.data.get('pausado', false) == false
+        && sinDatosPrivados(request.resource.data);
+
+      // El dueño solo puede editar sus campos de perfil; no puede escalar rol,
+      // verificación ni reactivarse si fue suspendido.
+      allow update: if isAdmin() || (
+        isOwner(userId)
+        && request.resource.data.rol == resource.data.rol
+        && request.resource.data.estado_verificacion == resource.data.estado_verificacion
+        && request.resource.data.activo == resource.data.activo
+        && request.resource.data.get('pausado', false) == resource.data.get('pausado', false)
+        && sinDatosPrivados(request.resource.data)
+      );
+
+      // El dueño puede eliminar su cuenta mientras no esté suspendida ni rechazada.
+      allow delete: if isAdmin() || (
+        isOwner(userId) && resource.data.activo == true && resource.data.estado_verificacion != 'rechazado'
+      );
+    }
+
+    // ---- Datos privados ----
+    match /users/{userId}/private/{name} {
+      allow read: if (isOwner(userId) && name in ['contacto', 'cuerpo', 'ubicacion', 'salud', 'onboarding', 'avisos', 'medidas', 'revision'])
+        || (name == 'contacto' && (isAdmin() || vinculado(userId)))
+        || (name == 'revision' && isAdmin());
+      allow create, update: if (isOwner(userId) && name in ['contacto', 'ubicacion', 'salud', 'onboarding', 'avisos', 'medidas'])
+        || (isOwner(userId) && name == 'cuerpo' && edadValida(request.resource.data))
+        || (name == 'revision' && isAdmin());
+      allow delete: if (isOwner(userId) && name in ['contacto', 'cuerpo', 'ubicacion', 'salud', 'onboarding', 'avisos', 'medidas'])
+        || (name == 'revision' && isAdmin());
+    }
+
+    // Registro de permisos: no se edita ni se borra; retirar uno crea otro.
+    match /users/{userId}/consentimientos/{consentId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.fecha == request.time;
+    }
+
+    match /vinculos/{linkId} {
+      allow read: if isSignedIn()
+        && (resource.data.alumno_id == request.auth.uid || resource.data.coach_id == request.auth.uid);
+      allow create: if soyMayor() && vinculoValido(linkId, request.resource.data);
+      // "Ya no entrenamos": cualquiera de los dos, y solo si la propuesta que lo abrió terminó.
+      allow delete: if isSignedIn()
+        && (resource.data.alumno_id == request.auth.uid || resource.data.coach_id == request.auth.uid)
+        && 'terminada_por' in getAfter(/databases/$(database)/documents/connection_proposals/$(resource.data.propuesta_id)).data;
+    }
+
+    // El sello de título solo lo pone el admin.
+    match /coach_verificaciones/{userId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /coach_profiles/{userId} {
+      allow read: if isSignedIn();
+      // La valoración y el número de reseñas solo los escribe el backend (o un admin):
+      // un coach no puede inflar su propia nota.
+      allow create: if isAdmin() || (
+        isOwner(userId) && soyMayor()
+        && !request.resource.data.keys().hasAny(['valoracion_promedio', 'total_resenas'])
+      );
+      allow update: if isAdmin() || (
+        isOwner(userId) && soyMayor()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['valoracion_promedio', 'total_resenas'])
+      );
+      allow delete: if isAdmin() || isOwner(userId);
+    }
+
+    match /student_profiles/{userId} {
+      allow read: if isOwner(userId) || isAdmin() || esCoach();
+      allow create, update: if (isOwner(userId) && soyMayor()) || isAdmin();
+      allow delete: if isAdmin() || isOwner(userId);
+    }
+
+    match /open_requests/{requestId} {
+      allow read: if isSignedIn();
+      allow create: if soyMayor() && request.resource.data.alumno_id == request.auth.uid;
+      // Solo el alumno dueño (o un admin) modifica su solicitud. Antes cualquier usuario
+      // con sesión podía cambiar el estado de solicitudes ajenas.
+      allow update: if isAdmin() || (
+        resource.data.alumno_id == request.auth.uid
+        && request.resource.data.alumno_id == resource.data.alumno_id
+      );
+      allow delete: if isAdmin() || resource.data.alumno_id == request.auth.uid;
+    }
+
+    function respondeSolo() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado'])
+        && request.resource.data.estado in ['aceptada', 'rechazada'];
+    }
+
+    // Una sola vez por persona: cambia precio u horario, deja lo anterior a la vista y pasa el turno.
+    function contraoferta() {
+      let antes = resource.data;
+      let d = request.resource.data;
+      let ya = antes.get('contraofertaron', []);
+      return d.diff(antes).affectedKeys().hasOnly(['oferta_tarifa_cop', 'horario_propuesto', 'turno_de',
+          'contraofertaron', 'precio_anterior', 'horario_anterior'])
+        && !(request.auth.uid in ya)
+        && d.contraofertaron == ya.concat([request.auth.uid])
+        && d.turno_de == (request.auth.uid == antes.emisor_id ? antes.receptor_id : antes.emisor_id)
+        && d.oferta_tarifa_cop is int && d.oferta_tarifa_cop > 0
+        && d.horario_propuesto is string && d.horario_propuesto.size() > 0
+        && d.precio_anterior == antes.oferta_tarifa_cop
+        && d.horario_anterior == antes.horario_propuesto
+        && (d.oferta_tarifa_cop != antes.oferta_tarifa_cop || d.horario_propuesto != antes.horario_propuesto);
+    }
+
+    // Una sola vez, en una aceptada, por uno de los dos y sin tocar nada más.
+    function termina() {
+      let antes = resource.data;
+      let d = request.resource.data;
+      return antes.estado == 'aceptada'
+        && (request.auth.uid == antes.emisor_id || request.auth.uid == antes.receptor_id)
+        && !('terminada_por' in antes)
+        && d.diff(antes).affectedKeys().hasOnly(['terminada_por', 'terminada_en'])
+        && d.terminada_por == request.auth.uid
+        && d.terminada_en == request.time;
+    }
+
+    // En pausa o rechazado no se abren propuestas nuevas. Se mira a los dos: el tipo se puede falsear.
+    function enPausa(uid) {
+      let p = /databases/$(database)/documents/users/$(uid);
+      return exists(p)
+        && (get(p).data.get('pausado', false) || get(p).data.get('estado_verificacion', '') == 'rechazado');
+    }
+
+    match /connection_proposals/{proposalId} {
+      // Solo emisor, receptor o admin pueden leer la propuesta.
+      allow read: if isAdmin()
+        || resource.data.emisor_id == request.auth.uid
+        || resource.data.receptor_id == request.auth.uid;
+
+      allow create: if soyMayor()
+        && request.resource.data.emisor_id == request.auth.uid
+        && request.resource.data.receptor_id != request.auth.uid
+        && !enPausa(request.resource.data.emisor_id)
+        && !enBorrador(request.resource.data.emisor_id)
+        && !enPausa(request.resource.data.receptor_id)
+        && request.resource.data.estado == 'pendiente'
+        && request.resource.data.get('turno_de', request.resource.data.receptor_id) == request.resource.data.receptor_id
+        && request.resource.data.get('contraofertaron', []) == []
+        && !request.resource.data.keys().hasAny(['precio_anterior', 'horario_anterior', 'terminada_por', 'terminada_en']);
+
+      // Pendiente: solo quien tiene el turno la responde o contraoferta. Aceptada: cualquiera de los dos la termina.
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && turno(resource.data) == request.auth.uid
+        && resource.data.estado == 'pendiente'
+        && (respondeSolo() || contraoferta())
+      ) || (isSignedIn() && termina());
+
+      allow delete: if isAdmin();
+    }
+
+    // La propuesta une a quien reporta, como alumno, con ese coach.
+    function reportaASuCoach(d) {
+      let p = get(/databases/$(database)/documents/connection_proposals/$(d.propuesta_id)).data;
+      return (p.tipo == 'alumno_a_coach' && p.emisor_id == request.auth.uid && p.receptor_id == d.coach_id)
+        || (p.tipo == 'coach_a_alumno' && p.emisor_id == d.coach_id && p.receptor_id == request.auth.uid);
+    }
+
+    function corto(d, k) { return d.get(k, '') is string && d.get(k, '').size() <= 60; }
+
+    function reporteNuevo(d) {
+      return d.reportado_por == request.auth.uid
+        && d.estado == 'abierto'
+        && d.creado_en == request.time
+        && d.detalle is string && d.detalle.size() <= 500
+        && corto(d, 'zona_id') && corto(d, 'pantalla') && corto(d, 'version')
+        && d.keys().hasOnly(['tipo', 'motivo', 'detalle', 'reportado_por', 'zona_id', 'estado', 'creado_en',
+            'coach_id', 'propuesta_id', 'pantalla', 'version'])
+        && ((d.tipo == 'app' && d.motivo in ['se_cerro', 'no_carga', 'otra'] && !('coach_id' in d))
+          || (d.tipo == 'coach' && d.motivo in ['no_llego', 'cobro_distinto', 'mal_trato', 'perfil_falso']
+              && reportaASuCoach(d)));
+    }
+
+    // El coach reportado nunca lo lee. Nadie borra.
+    match /reportes/{reporteId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.reportado_por == request.auth.uid);
+      allow create: if isSignedIn() && reporteNuevo(request.resource.data);
+      // El admin solo mueve el estado. El dueño solo se desliga: los tres campos en '' a la vez.
+      allow update: if (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'resuelto_en'])
+          && request.resource.data.estado in ['abierto', 'en_arreglo', 'resuelto'])
+        || (isSignedIn() && resource.data.reportado_por == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportado_por', 'detalle', 'zona_id'])
+          && request.resource.data.reportado_por == ''
+          && request.resource.data.detalle == ''
+          && request.resource.data.zona_id == '');
+    }
+
+    // Textos de la app (píldoras de carga).
+    match /config/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Denegar cualquier otra colección no declarada.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
