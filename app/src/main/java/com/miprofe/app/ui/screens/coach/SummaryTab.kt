@@ -38,6 +38,7 @@ import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeLime
 import com.miprofe.app.ui.theme.MiProfeRaised
 import com.miprofe.app.ui.theme.MiProfeTextMuted
+import com.miprofe.app.domain.matching.CoachVisibility
 
 internal fun LazyListScope.summaryTab(
     state: MiProfeUiState,
@@ -113,9 +114,9 @@ internal fun LazyListScope.summaryTab(
                 HorizontalDivider(color = MiProfeBorder)
             }
         }
-    } else if (!coachUser.sinPropuestas && (state.coachesLoading || state.studentsLoading)) {
+    } else if (CoachVisibility.canSendProposals(coachUser, profile) && (state.coachesLoading || state.studentsLoading)) {
         item { CardSkeletons() }
-    } else if (!coachUser.sinPropuestas) {
+    } else if (CoachVisibility.canSendProposals(coachUser, profile)) {
         item {
             CharacterEmptyState(
                 avatar = ownAvatar(coachUser),

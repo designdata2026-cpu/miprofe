@@ -9,6 +9,9 @@ object CoachVisibility {
         compareByDescending<User> { it.estadoVerificacion == VerificationStatus.VERIFICADO }
             .thenByDescending { seeksVirtual || it.ubicacionBase.barrio.isNotBlank() }
 
+    /** En pausa, rechazado o con el perfil de coach sin publicar no se envían propuestas. */
+    fun canSendProposals(user: User, coach: CoachProfile?): Boolean = !user.sinPropuestas && coach?.borrador != true
+
     /** Sin verificar no se ofrece domicilio; si era lo único que daba, no sale. */
     fun visibleCoaches(users: List<User>, profiles: Map<String, CoachProfile>): List<Pair<User, CoachProfile>> =
         users.mapNotNull { user ->
@@ -39,6 +42,11 @@ object CoachVisibility {
         check(seen(verified.copy(perfilCompletado = false)) == null)
         check(seen(verified.copy(estadoVerificacion = VerificationStatus.RECHAZADO)) == null)
         check(seen(verified.copy(rol = UserRole.ALUMNO)) == null)
+        check(canSendProposals(verified, both) && canSendProposals(pending, both))
+        check(!canSendProposals(verified, both.copy(borrador = true)))
+        check(!canSendProposals(verified.copy(pausado = true), both))
+        check(!canSendProposals(verified.copy(estadoVerificacion = VerificationStatus.RECHAZADO), null))
+        check(canSendProposals(verified.copy(rol = UserRole.ALUMNO), null))
         val noZone = verified.copy(id = "s", ubicacionBase = GeoLocation(barrio = ""))
         check(listOf(pending, noZone, verified).sortedWith(order(false)).map { it.id } == listOf("v", "s", "p"))
         check(listOf(noZone, verified).sortedWith(order(true)).map { it.id } == listOf("s", "v"))

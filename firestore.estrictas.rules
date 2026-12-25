@@ -38,6 +38,12 @@ service cloud.firestore {
           || (p.tipo == 'coach_a_alumno' && p.emisor_id == d.coach_id && p.receptor_id == d.alumno_id));
     }
 
+    // El coach sin publicar no propone. Sin documento o sin el campo, pasa.
+    function enBorrador(uid) {
+      let perfil = /databases/$(database)/documents/coach_profiles/$(uid);
+      return exists(perfil) && get(perfil).data.get('estado_publicacion', 'publicado') == 'borrador';
+    }
+
     function edadValida(d) {
       return d.anio_nacimiento is int && d.anio_nacimiento >= 1900
         && request.time.year() - d.anio_nacimiento >= 18 && d.mayor_de_edad == true;
@@ -206,6 +212,7 @@ service cloud.firestore {
         && request.resource.data.emisor_id == request.auth.uid
         && request.resource.data.receptor_id != request.auth.uid
         && !enPausa(request.resource.data.emisor_id)
+        && !enBorrador(request.resource.data.emisor_id)
         && !enPausa(request.resource.data.receptor_id)
         && request.resource.data.estado == 'pendiente'
         && request.resource.data.get('turno_de', request.resource.data.receptor_id) == request.resource.data.receptor_id

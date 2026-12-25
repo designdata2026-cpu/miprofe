@@ -251,6 +251,24 @@ async function suite(file, strict) {
     status: kept.body?.fields?.clase_diagnostica?.mapValue?.fields?.precio_cop?.integerValue === '20000' ? 200 : 403,
   }));
 
+  // El coach en borrador no propone, diga lo que diga el tipo, pero responde lo que ya tenía.
+  const bea = await account('bea@ejemplo.test');
+  await expect('registro de coach en borrador', true, commit(bea, registration(bea, 'coach')));
+  const publication = (estado) => commit(bea, [patch(`coach_profiles/${bea.uid}`, { estado_publicacion: estado })]);
+  const propose = (label, allowed, id, user, other, tipo) =>
+    expect(label, allowed, commit(user, [set(`connection_proposals/${id}`, offer(user, other, tipo))]));
+  await propose('sin estado_publicacion propone', true, 'b0', bea, eva, 'coach_a_alumno');
+  await expect('el coach pasa a borrador', true, publication('borrador'));
+  await propose('en borrador no propone', false, 'b1', bea, eva, 'coach_a_alumno');
+  await propose('en borrador no propone falseando el tipo', false, 'b2', bea, eva, 'alumno_a_coach');
+  await propose('un alumno propone a un coach en borrador', true, 'b3', eva, bea, 'alumno_a_coach');
+  await expect('en borrador contraoferta lo que tenía', true,
+    commit(bea, [counter('connection_proposals/b3', bea, eva, [], [60000, 'LUN'], [70000, 'LUN'])]));
+  await propose('un alumno vuelve a proponer', true, 'b4', eva, bea, 'alumno_a_coach');
+  await expect('en borrador acepta lo que tenía', true, commit(bea, [patch('connection_proposals/b4', { estado: 'aceptada' })]));
+  await expect('el coach publica', true, publication('publicado'));
+  await propose('publicado ya propone', true, 'b5', bea, eva, 'coach_a_alumno');
+
   // Acepta quien había enviado: el vínculo es suyo.
   const eli = await account('eli@ejemplo.test');
   const nico = await account('nico@ejemplo.test');

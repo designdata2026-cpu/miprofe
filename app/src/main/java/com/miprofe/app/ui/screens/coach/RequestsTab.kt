@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.domain.catalog.GymCatalogs
+import com.miprofe.app.domain.matching.CoachVisibility
 import com.miprofe.app.domain.matching.Schedule
 import com.miprofe.app.domain.matching.ScheduleFit
 import com.miprofe.app.domain.model.*
@@ -67,9 +68,22 @@ internal fun LazyListScope.requestsTab(
     onClearFilters: () -> Unit,
     goTo: (CoachTab) -> Unit,
     onSeeProposal: (studentId: String) -> Unit,
-    onApply: (OpenRequest) -> Unit
+    onApply: (OpenRequest) -> Unit,
+    onPublish: () -> Unit
 ) {
     if (coachUser.pausado) item { PausedNotice() }
+    val canSend = CoachVisibility.canSendProposals(coachUser, profile)
+    // En pausa o rechazado, publicar no le abre nada.
+    if (!canSend && !coachUser.sinPropuestas) {
+        item {
+            MiProfeAlertBanner(
+                severity = AlertSeverity.WARNING,
+                message = "Publica tu perfil para ofrecer sesiones",
+                actionLabel = "Publicar mi perfil",
+                onAction = onPublish
+            )
+        }
+    }
     item {
         val students = requests.map { it.alumnoId }.distinct().size
         Text(
@@ -143,6 +157,7 @@ internal fun LazyListScope.requestsTab(
                     onClick = { onSeeProposal(request.alumnoId) },
                     modifier = Modifier.fillMaxWidth()
                 )
+                !canSend -> Unit
                 days?.miss.orEmpty().isEmpty() ->
                     MiProfePrimaryButton(text = "Ofrecerle una sesión", onClick = { onApply(request) }, modifier = Modifier.fillMaxWidth())
                 else -> MiProfeSecondaryButton(text = "Proponer otro día", onClick = { onApply(request) }, modifier = Modifier.fillMaxWidth())

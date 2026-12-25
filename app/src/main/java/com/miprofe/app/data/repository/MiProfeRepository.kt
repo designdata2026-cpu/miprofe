@@ -1,6 +1,7 @@
 package com.miprofe.app.data.repository
 
 import android.os.Build
+import com.miprofe.app.domain.matching.CoachVisibility
 import com.miprofe.app.domain.matching.MatchingEngine
 import com.miprofe.app.domain.matching.Publication
 import java.time.LocalDate
@@ -608,8 +609,12 @@ class MiProfeRepository(
     ) {
         val current = _uiState.value.currentUser ?: return
         if (receptorId == current.id) return
-        if (current.sinPropuestas || _uiState.value.users.any { it.id == receptorId && it.sinPropuestas }) {
-            _uiState.update { it.copy(statusMessage = "Ahora no se puede enviar esa propuesta", statusIsError = true) }
+        val canSend = CoachVisibility.canSendProposals(current, _uiState.value.coachProfiles[current.id])
+        if (!canSend || _uiState.value.users.any { it.id == receptorId && it.sinPropuestas }) {
+            // En pausa o rechazado, publicar no arregla nada: no se le pide.
+            val why = if (!canSend && !current.sinPropuestas) "Publica tu perfil para enviar propuestas"
+            else "Ahora no se puede enviar esa propuesta"
+            _uiState.update { it.copy(statusMessage = why, statusIsError = true) }
             return
         }
         val proposal = ConnectionProposal(

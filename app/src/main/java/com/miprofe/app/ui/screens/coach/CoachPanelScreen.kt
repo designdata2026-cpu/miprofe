@@ -31,6 +31,7 @@ import com.miprofe.app.ui.navigation.isOn
 import com.miprofe.app.ui.screens.ProposalFlows
 import com.miprofe.app.ui.screens.RejectStrip
 import com.miprofe.app.ui.screens.SendProposalDialog
+import com.miprofe.app.domain.matching.CoachVisibility
 import com.miprofe.app.ui.screens.rememberNextSession
 import com.miprofe.app.ui.screens.proposalList
 import com.miprofe.app.ui.screens.student.PersonRow
@@ -74,9 +75,9 @@ fun CoachPanelScreen(
     }
     // Los domicilios se abren con la verificación.
     val reviewed = coachUser.estadoVerificacion == VerificationStatus.VERIFICADO
-    // En pausa o rechazado no puede enviar propuestas, así que no se le sugiere nadie.
+    // Quien no puede enviar propuestas no recibe sugerencias.
     val suggestedStudents = remember(coachUser, profile, studentPairs, state.proposals) {
-        if (coachUser.sinPropuestas) return@remember emptyList()
+        if (!CoachVisibility.canSendProposals(coachUser, profile)) return@remember emptyList()
         val taken = CoachWeek.taken(state.proposals, coachUser.id)
         MatchingEngine.suggestStudentsForCoach(coachUser, profile, studentPairs)
             .filter { it.user.id !in taken && (reviewed || it.profile.modalidadPreferida != TrainingModality.DOMICILIO) }
@@ -137,7 +138,8 @@ fun CoachPanelScreen(
                     inbox.filter = if (myProposals.any { it.activa && it.otherId(coachUser.id) == studentId }) 1 else 0
                     navController.openTab(CoachTab.PROPUESTAS)
                 },
-                onApply = { requestTargetId = it.id }
+                onApply = { requestTargetId = it.id },
+                onPublish = onPublish
             )
 
             CoachTab.PROPUESTAS -> proposalList(
