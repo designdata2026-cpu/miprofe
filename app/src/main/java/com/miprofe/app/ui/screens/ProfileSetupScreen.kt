@@ -1,6 +1,7 @@
 package com.miprofe.app.ui.screens
 
-import com.miprofe.app.domain.model.CoachRates
+import com.miprofe.app.ui.components.FieldTitle
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.miprofe.app.ui.components.slotsSentence
 import com.miprofe.app.ui.components.formatCopShort
 import com.miprofe.app.ui.components.UserInitialsAvatar
@@ -92,10 +93,6 @@ fun ProfileSetupScreen(
     user: User,
     progress: SetupProgress?,
     initialObjetivo: String,
-    initialEspecialidades: List<String>,
-    initialModalidad: TrainingModality,
-    initialPresupuestoOTarifa: Int,
-    initialHorarios: Set<Pair<String, String>>,
     onProgress: (step: Int, answers: SetupAnswers) -> Unit,
     onSaveAndContinue: (SetupAnswers) -> Unit,
     // El alumno edita aquí solo foto, medidas y personaje.
@@ -118,16 +115,17 @@ fun ProfileSetupScreen(
     var figuraFija by rememberSaveable(user.id) { mutableStateOf(answers?.figuraFija ?: user.figuraFija) }
     var ubicacion by rememberSaveable(user.id) { mutableStateOf(answers?.ubicacion ?: user.ubicacionBase) }
     var objetivo by rememberSaveable(user.id) { mutableStateOf(answers?.objetivo ?: initialObjetivo) }
-    var especialidades by rememberSaveable(user.id) {
-        mutableStateOf((answers?.especialidades ?: initialEspecialidades).toSet().ifEmpty { setOf("hipertrofia") })
-    }
-    var modalidad by rememberSaveable(user.id) { mutableStateOf(answers?.modalidad ?: initialModalidad) }
-    var moneyText by rememberSaveable(user.id) { mutableStateOf((answers?.presupuestoCop ?: initialPresupuestoOTarifa).toString()) }
-    var horarios by rememberSaveable(user.id) {
-        mutableStateOf(
-            answers?.horarios ?: initialHorarios.ifEmpty { setOf("LUN" to "17:00-21:00", "MIE" to "17:00-21:00") }
-        )
-    }
+    // El registro del coach arranca de lo que respondió: nada viene puesto.
+    var especialidades by rememberSaveable(user.id) { mutableStateOf(answers?.especialidades.orEmpty().toSet()) }
+    var fuertes by rememberSaveable(user.id) { mutableStateOf(answers?.fuertes.orEmpty().toSet()) }
+    var frase by rememberSaveable(user.id) { mutableStateOf(answers?.frase.orEmpty()) }
+    var modalidades by rememberSaveable(user.id) { mutableStateOf(answers?.modalidades.orEmpty().toSet()) }
+    var zonas by rememberSaveable(user.id) { mutableStateOf(answers?.zonasCobertura.orEmpty().toSet()) }
+    var moneyText by rememberSaveable(user.id) { mutableStateOf(answers?.presupuestoCop?.takeIf { it > 0 }?.toString().orEmpty()) }
+    var virtualText by rememberSaveable(user.id) { mutableStateOf(answers?.virtualCop?.toString().orEmpty()) }
+    var packText by rememberSaveable(user.id) { mutableStateOf(answers?.paqueteCop?.toString().orEmpty()) }
+    var extraPrices by rememberSaveable(user.id) { mutableStateOf(answers?.virtualCop != null || answers?.paqueteCop != null) }
+    var horarios by rememberSaveable(user.id) { mutableStateOf(answers?.horarios.orEmpty()) }
     var step by rememberSaveable { mutableIntStateOf(saved?.paso?.coerceIn(0, CoachTitles.lastIndex) ?: 0) }
     val focusManager = LocalFocusManager.current
 
@@ -154,10 +152,15 @@ fun ProfileSetupScreen(
         figuraFija = figuraFija,
         ubicacion = ubicacion,
         objetivo = objetivo,
-        especialidades = especialidades.toList().ifEmpty { listOf("hipertrofia") },
-        modalidad = modalidad,
-        presupuestoCop = moneyText.toIntOrNull() ?: initialPresupuestoOTarifa,
-        horarios = horarios
+        especialidades = especialidades.toList(),
+        presupuestoCop = moneyText.toIntOrNull() ?: 0,
+        horarios = horarios,
+        frase = frase,
+        fuertes = fuertes.filter { it in especialidades },
+        modalidades = TrainingModality.entries.filter { it in modalidades },
+        zonasCobertura = zonas.toList(),
+        virtualCop = virtualText.toIntOrNull()?.takeIf { it > 0 },
+        paqueteCop = packText.toIntOrNull()?.takeIf { it > 0 }
     )
 
     fun goTo(next: Int) {
@@ -239,25 +242,33 @@ fun ProfileSetupScreen(
         return
     }
 
-    val zone = ubicacion.barrio
+    val modes = TrainingModality.entries.filter { it in modalidades }
+    val virtualOnly = modes == listOf(TrainingModality.VIRTUAL)
+    val zone = if (virtualOnly) "" else ubicacion.barrio
     val price = moneyText.toIntOrNull() ?: 0
-    val specialties = GymCatalogs.especialidadesGimnasio.filter { it.key in especialidades }.map { it.label }
-    val place = when (modalidad) {
-        TrainingModality.PRESENCIAL -> "en el gimnasio"
-        TrainingModality.DOMICILIO -> "a domicilio"
-        TrainingModality.VIRTUAL -> "por videollamada"
+    fun labels(keys: Set<String>) = GymCatalogs.especialidadesGimnasio.filter { it.key in keys }.map { it.label }
+    val specialties = labels(especialidades)
+    val strong = labels(fuertes.intersect(especialidades))
+    val places = modes.map {
+        when (it) {
+            TrainingModality.PRESENCIAL -> "en el gimnasio"
+            TrainingModality.DOMICILIO -> "a domicilio"
+            TrainingModality.VIRTUAL -> "por videollamada"
+        }
     }
+    val place = if (places.size < 2) places.joinToString() else places.dropLast(1).joinToString() + " y " + places.last()
+    val where = "Doy clase $place" + if (zone.isBlank()) "" else " en $zone"
+    val hours = if (horarios.isEmpty()) "Horario por definir" else slotsSentence(horarios)
     val speech = when (step) {
-        0 -> "Así me van a conocer los alumnos"
-        1 -> if (specialties.isEmpty()) "Escoge tus especialidades" else "Mi fuerte: ${specialties.joinToString().lowercase()}"
-        2 -> "Doy clase $place" + if (zone.isBlank()) "" else " en $zone"
-        3 -> if (horarios.isEmpty()) "¿Cuándo das clase?" else slotsSentence(horarios)
+        0 -> frase.trim().ifEmpty { "Así me van a conocer los alumnos" }
+        1 -> if (specialties.isEmpty()) "Escoge tus especialidades" else "Mi fuerte: ${strong.ifEmpty { specialties }.joinToString().lowercase()}"
+        2 -> if (modes.isEmpty()) "¿Dónde doy clase?" else where
+        3 -> if (horarios.isEmpty()) "¿Cuándo das clase?" else hours
         4 -> if (price > 0) "Cobro ${formatCopShort(price)} por sesión" else "¿Cuánto cobro?"
         else -> "Así te ve un alumno"
     }
     val specialtiesReady = especialidades.isNotEmpty()
-    val zoneReady = zone.isNotBlank()
-    val hoursReady = horarios.isNotEmpty()
+    val zoneReady = modes.isNotEmpty() && (virtualOnly || zone.isNotBlank())
 
     LimeStatusBar()
     StepScreen(
@@ -268,9 +279,9 @@ fun ProfileSetupScreen(
         ready = when (step) {
             1 -> specialtiesReady
             2 -> zoneReady
-            3 -> hoursReady
+            3 -> horarios.isNotEmpty()
             4 -> price > 0
-            5 -> specialtiesReady && zoneReady && hoursReady && price > 0
+            5 -> specialtiesReady && zoneReady && price > 0
             else -> true
         },
         onNext = {
@@ -278,6 +289,8 @@ fun ProfileSetupScreen(
             if (step < CoachTitles.lastIndex) goTo(step + 1) else onSaveAndContinue(currentAnswers())
         },
         onBack = if (step > 0) ({ goTo(step - 1) }) else null,
+        onLater = if (step == 3) ({ focusManager.clearFocus(); horarios = emptySet(); goTo(4) }) else null,
+        laterLabel = "Ahora no",
         figure = { modifier ->
             if (step == 0) {
                 live(modifier)
@@ -294,41 +307,94 @@ fun ProfileSetupScreen(
         }
     ) { current ->
         when (current) {
-            0 -> body(true)
-            1 -> ChipFlow(GymCatalogs.especialidadesGimnasio, { it.label }, { it.key in especialidades }) {
-                especialidades = if (it.key in especialidades) especialidades - it.key else especialidades + it.key
+            0 -> {
+                if (fotoUri.isNotBlank()) UserInitialsAvatar(nombre = user.nombre, fotoUri = fotoUri, size = 72.dp)
+                MiProfeSecondaryButton(
+                    text = if (fotoUri.isBlank()) "Subir foto" else "Cambiar foto",
+                    icon = Icons.Default.AddAPhoto,
+                    selected = fotoUri.isNotBlank(),
+                    height = 42.dp,
+                    onClick = { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PhraseField(frase) { frase = it }
+                AvatarEditor(shown, figuraFija, {
+                    avatar = it
+                    generoCuerpo = formatBodyStyle(it.figura, it.atletico)
+                }, { figuraFija = it }) { modifier -> live(modifier) }
+            }
+            1 -> {
+                ChipFlow(GymCatalogs.especialidadesGimnasio, { it.label }, { it.key in especialidades }) {
+                    especialidades = if (it.key in especialidades) especialidades - it.key else especialidades + it.key
+                    fuertes = fuertes.intersect(especialidades)
+                }
+                if (especialidades.size > 1) {
+                    FieldTitle("¿En cuáles eres más fuerte?")
+                    Text("Opcional, hasta 3.", style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
+                    ChipFlow(GymCatalogs.especialidadesGimnasio.filter { it.key in especialidades }, { it.label }, { it.key in fuertes }) {
+                        fuertes = if (it.key in fuertes) fuertes - it.key else if (fuertes.size < 3) fuertes + it.key else fuertes
+                    }
+                }
             }
             2 -> {
-                ChipFlow(TrainingModality.entries, { it.label }, { it == modalidad }) {
-                    // Quien no ha tocado el precio ve el usual de la modalidad que escoge.
-                    if (moneyText == usualRate(modalidad)) moneyText = usualRate(it)
-                    modalidad = it
+                Text("Puedes elegir varias.", style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
+                ChipFlow(TrainingModality.entries, { it.label }, { it in modalidades }) {
+                    modalidades = if (it in modalidades) modalidades - it else modalidades + it
                 }
-                ZonePicker(selected = zone, onSelected = { ubicacion = it })
-                LocationPickerField(
-                    location = ubicacion,
-                    avatar = shown,
-                    label = "Punto donde vives o entrenas",
-                    // El mapa solo afina el punto; la zona pública sale de la lista.
-                    onLocationSelected = { ubicacion = ubicacion.copy(latitud = it.latitud, longitud = it.longitud) }
-                )
+                if (modes.isNotEmpty() && !virtualOnly) {
+                    FieldTitle("Tu zona base")
+                    ZonePicker(selected = ubicacion.barrio, onSelected = { ubicacion = it })
+                    LocationPickerField(
+                        location = ubicacion,
+                        avatar = shown,
+                        label = "Punto donde vives o entrenas",
+                        // El mapa solo afina el punto; la zona pública sale de la lista.
+                        onLocationSelected = { ubicacion = ubicacion.copy(latitud = it.latitud, longitud = it.longitud) }
+                    )
+                }
+                if (TrainingModality.DOMICILIO in modalidades) {
+                    FieldTitle("¿A qué zonas vas a domicilio?")
+                    ChipFlow(GymCatalogs.zonasValleAburra, { it.nombre }, { it.nombre in zonas || it.nombre == ubicacion.barrio }) {
+                        zonas = if (it.nombre in zonas) zonas - it.nombre else zonas + it.nombre
+                    }
+                    Text(
+                        "Los domicilios se abren cuando verifiquemos tu perfil.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MiProfeTextMuted
+                    )
+                }
             }
-            3 -> SlotsEditor(horarios) { horarios = it }
+            3 -> {
+                Text("Es opcional.", style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
+                SlotsEditor(horarios) { horarios = it }
+            }
             4 -> {
+                val rateMode = modes.firstOrNull() ?: TrainingModality.PRESENCIAL
                 PriceStepper(
                     value = moneyText,
                     onChange = { moneyText = it },
                     error = null,
                     attempt = 0,
-                    label = "Tarifa por sesión ${rateKind(modalidad)} (COP)"
+                    label = "Tarifa por sesión ${rateKind(rateMode)} (COP)",
+                    start = usualRate(rateMode)
                 )
-                val rates = remember(coaches, zone, modalidad) { MatchingEngine.zoneRates(coaches, zone, modalidad) }
+                val rates = remember(coaches, zone, rateMode) { MatchingEngine.zoneRates(coaches, zone, rateMode) }
                 rates?.let { (low, high) ->
                     Text(
                         "Otros profes de tu zona cobran entre ${formatCopShort(low)} y ${formatCopShort(high)}.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MiProfeTextMuted
                     )
+                }
+                // Quien solo da virtual ya puso ese precio arriba.
+                val alsoVirtual = !virtualOnly && TrainingModality.VIRTUAL in modalidades
+                if (!extraPrices) {
+                    TextButton(onClick = { extraPrices = true }) {
+                        Text(if (alsoVirtual) "Agregar precio virtual o paquete mensual" else "Agregar paquete mensual", color = MiProfeInk)
+                    }
+                } else {
+                    if (alsoVirtual) PriceField("Sesión virtual (opcional)", virtualText) { virtualText = it }
+                    PriceField("Paquete mensual (opcional)", packText) { packText = it }
                 }
             }
             else -> {
@@ -343,11 +409,12 @@ fun ProfileSetupScreen(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(user.nombre, style = MaterialTheme.typography.titleMedium, color = MiProfeInk)
                             listOf(
+                                frase.trim(),
                                 specialties.joinToString(),
                                 "${formatCopShort(price)} por sesión",
-                                "Doy clase $place en $zone",
-                                slotsSentence(horarios)
-                            ).forEach {
+                                where,
+                                hours
+                            ).filter { it.isNotEmpty() }.forEach {
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
                             }
                         }
@@ -547,8 +614,35 @@ internal fun AvatarSliderRow(
     }
 }
 
-internal fun usualRate(modality: TrainingModality) = CoachRates().let {
-    (if (modality == TrainingModality.VIRTUAL) it.asesoriaVirtualCop else it.sesionPresencialCop).toString()
+internal fun usualRate(modality: TrainingModality) = if (modality == TrainingModality.VIRTUAL) 40_000 else 60_000
+
+/** La presentación del coach, con lo que lleva escrito. */
+@Composable
+internal fun PhraseField(value: String, onChange: (String) -> Unit) {
+    val focusManager = LocalFocusManager.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it.replace("\n", " ").take(90)) },
+        label = { Text("Tu frase (opcional)") },
+        supportingText = { Text("${value.length}/90", Modifier.fillMaxWidth(), textAlign = TextAlign.End) },
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun PriceField(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it.filter(Char::isDigit).take(8)) },
+        label = { Text(label) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true
+    )
 }
 
 private fun rateKind(modality: TrainingModality) = when (modality) {

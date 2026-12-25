@@ -120,7 +120,8 @@ private fun ReviewCard(state: MiProfeUiState, coach: User, viewModel: AdminViewM
             Fact(
                 Icons.Default.FitnessCenter,
                 specialties.ifEmpty { "Sin especialidades" },
-                "Cobra ${formatCop(profile.mainRateCop)} por sesión ${if (virtual) "virtual" else "presencial"}"
+                if (profile.mainRateCop == 0) "Sin tarifa"
+                else "Cobra ${formatCop(profile.mainRateCop)} por sesión ${if (virtual) "virtual" else "presencial"}"
             )
         }
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

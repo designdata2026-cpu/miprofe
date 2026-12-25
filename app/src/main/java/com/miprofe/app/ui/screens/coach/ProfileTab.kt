@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.coach
 
+import com.miprofe.app.ui.screens.PhraseField
 import com.miprofe.app.ui.components.ReportSheet
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -56,7 +57,9 @@ internal fun CoachProfileTab(
 
     val pending = listOfNotNull(
         ("Cuéntanos tu metodología" to Row.EXPERIENCIA).takeIf { profile.metodologia.isBlank() },
-        ("¿En qué zonas entrenas?" to Row.ZONAS).takeIf { profile.zonasCobertura.all { it.isBlank() } },
+        ("¿En qué zonas entrenas?" to Row.ZONAS).takeIf {
+            profile.modalidades != listOf(TrainingModality.VIRTUAL) && profile.zonasCobertura.all { it.isBlank() }
+        },
         ("¿Cuándo puedes entrenar?" to Row.HORARIO).takeIf { profile.disponibilidadHoraria.all { it.franjas.isEmpty() } }
     )
     pending.firstOrNull()?.let { (question, row) -> PendingQuestion(question, 3 - pending.size, 3) { open = row } }
@@ -116,38 +119,47 @@ internal fun CoachProfileTab(
         Row.ESPECIALIDADES -> {
             val before = profile.especialidades.toSet()
             var specs by rememberSaveable { mutableStateOf(before) }
-            EditSheet("Especialidades", specs != before, close, {
-                save(profile.copy(especialidades = specs.toList().ifEmpty { listOf("hipertrofia") }))
-            }) {
+            var strong by rememberSaveable { mutableStateOf(profile.fuertes.toSet()) }
+            val kept = strong.filter { it in specs }.toSet()
+            EditSheet("Especialidades", specs != before || kept != profile.fuertes.toSet(), close, {
+                save(profile.copy(especialidades = specs.toList(), fuertes = kept.toList()))
+            }, ready = specs.isNotEmpty()) {
                 ChipFlow(state.especialidadesCatalog, { it.label }, { it.key in specs }) {
                     specs = if (it.key in specs) specs - it.key else specs + it.key
+                }
+                if (specs.size > 1) {
+                    FieldTitle("¿En cuáles eres más fuerte?")
+                    Text("Opcional, hasta 3.", style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
+                    ChipFlow(state.especialidadesCatalog.filter { it.key in specs }, { it.label }, { it.key in kept }) {
+                        strong = if (it.key in kept) kept - it.key else if (kept.size < 3) kept + it.key else kept
+                    }
                 }
             }
         }
 
         Row.TARIFAS -> {
             val rates = profile.tarifas
-            var onsite by rememberSaveable { mutableStateOf(rates.sesionPresencialCop.toString()) }
-            var virtual by rememberSaveable { mutableStateOf(rates.asesoriaVirtualCop.toString()) }
-            var monthly by rememberSaveable { mutableStateOf(rates.paqueteMensualCop.toString()) }
+            var usual by rememberSaveable { mutableStateOf(rates.sesionPresencialCop.takeIf { it > 0 }?.toString().orEmpty()) }
+            var virtual by rememberSaveable { mutableStateOf(rates.asesoriaVirtualCop?.toString().orEmpty()) }
+            var monthly by rememberSaveable { mutableStateOf(rates.paqueteMensualCop?.toString().orEmpty()) }
             var modes by rememberSaveable { mutableStateOf(profile.modalidades.toSet()) }
             // Las que siguen conservan su orden: la primera manda el precio que se propone.
             val modalities = profile.modalidades.filter { it in modes } + modes.filter { it !in profile.modalidades }
             val changed = CoachRates(
-                sesionPresencialCop = onsite.toIntOrNull() ?: rates.sesionPresencialCop,
-                paqueteMensualCop = monthly.toIntOrNull() ?: rates.paqueteMensualCop,
-                asesoriaVirtualCop = virtual.toIntOrNull() ?: rates.asesoriaVirtualCop
+                sesionPresencialCop = usual.toIntOrNull()?.takeIf { it > 0 } ?: rates.sesionPresencialCop,
+                paqueteMensualCop = monthly.toIntOrNull()?.takeIf { it > 0 },
+                asesoriaVirtualCop = virtual.toIntOrNull()?.takeIf { it > 0 }
             )
             EditSheet("Tarifas (COP)", changed != rates || modes != profile.modalidades.toSet(), close, {
                 save(profile.copy(tarifas = changed, modalidades = modalities))
-            }) {
+            }, ready = modes.isNotEmpty()) {
                 FieldTitle("Modalidades (al menos una)")
                 ChipFlow(TrainingModality.entries, { it.label }, { it in modes }) {
                     modes = if (it !in modes) modes + it else if (modes.size > 1) modes - it else modes
                 }
-                NumberField("Sesión presencial", onsite) { onsite = it }
-                NumberField("Sesión virtual", virtual) { virtual = it }
-                NumberField("Paquete mensual", monthly) { monthly = it }
+                NumberField("Tarifa habitual por sesión", usual) { usual = it }
+                NumberField("Sesión virtual (opcional)", virtual) { virtual = it }
+                NumberField("Paquete mensual (opcional)", monthly) { monthly = it }
             }
         }
 
@@ -214,16 +226,19 @@ internal fun CoachProfileTab(
         Row.EXPERIENCIA -> {
             var years by rememberSaveable { mutableStateOf(profile.anosExperiencia.toString()) }
             var method by rememberSaveable { mutableStateOf(profile.metodologia) }
+            var phrase by rememberSaveable { mutableStateOf(profile.frase) }
             val count = years.toIntOrNull() ?: profile.anosExperiencia
-            EditSheet("Experiencia y metodología", count != profile.anosExperiencia || method != profile.metodologia, close, {
+            EditSheet("Experiencia y metodología", count != profile.anosExperiencia || method != profile.metodologia || phrase != profile.frase, close, {
                 save(
                     profile.copy(
                         anosExperiencia = count,
                         nivelTrayectoria = if (count >= 4) CoachTrajectory.EXPERIMENTADO else CoachTrajectory.EMERGENTE,
-                        metodologia = method
+                        metodologia = method,
+                        frase = phrase.trim()
                     )
                 )
             }) {
+                PhraseField(phrase) { phrase = it }
                 NumberField("Años de experiencia", years) { years = it }
                 OutlinedTextField(
                     value = method,
@@ -278,9 +293,14 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
 }
 
 /** Solo las tarifas de las modalidades que da. */
-private fun ratesSummary(profile: CoachProfile) = listOfNotNull(
-    "${formatCopShort(profile.tarifas.sesionPresencialCop)} presencial".takeIf { TrainingModality.PRESENCIAL in profile.modalidades },
-    "${formatCopShort(profile.tarifas.sesionPresencialCop)} a domicilio"
-        .takeIf { TrainingModality.DOMICILIO in profile.modalidades && TrainingModality.PRESENCIAL !in profile.modalidades },
-    "${formatCopShort(profile.tarifas.asesoriaVirtualCop)} virtual".takeIf { TrainingModality.VIRTUAL in profile.modalidades }
-).joinToString(" · ").ifEmpty { "Sin definir" }
+private fun ratesSummary(profile: CoachProfile): String {
+    val usual = profile.tarifas.sesionPresencialCop
+    val virtual = profile.tarifas.asesoriaVirtualCop ?: usual
+    return listOfNotNull(
+        "${formatCopShort(usual)} presencial".takeIf { usual > 0 && TrainingModality.PRESENCIAL in profile.modalidades },
+        "${formatCopShort(usual)} a domicilio".takeIf {
+            usual > 0 && TrainingModality.DOMICILIO in profile.modalidades && TrainingModality.PRESENCIAL !in profile.modalidades
+        },
+        "${formatCopShort(virtual)} virtual".takeIf { virtual > 0 && TrainingModality.VIRTUAL in profile.modalidades }
+    ).joinToString(" · ").ifEmpty { "Sin definir" }
+}

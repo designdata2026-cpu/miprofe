@@ -230,7 +230,7 @@ internal fun LazyListScope.exploreTab(
         val ranked = searchResults
             .map { it to Suggestions.evaluate(it.user, it.profile, studentUser, profile, state.health) }
             .sortedWith(
-                compareBy<Pair<CoachSearchResult, CoachMatch>, User>(CoachVisibility.order) { it.first.user }
+                compareBy<Pair<CoachSearchResult, CoachMatch>, User>(CoachVisibility.order(filterModality == TrainingModality.VIRTUAL)) { it.first.user }
                     .thenByDescending { it.second.score }
             )
         itemsIndexed(ranked, key = { _, pair -> pair.first.user.id }) { index, (res, match) ->
@@ -401,9 +401,10 @@ private fun PriceLine(res: CoachSearchResult) {
 @Composable
 internal fun CoachDetails(coach: CoachProfile) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (coach.frase.isNotBlank()) Text(coach.frase, style = MaterialTheme.typography.bodyMedium, color = MiProfeInk)
         Text(coach.metodologia, style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
         val slots = coachSchedulesToPairs(coach.disponibilidadHoraria)
-        if (slots.isNotEmpty()) Text(slotsSentence(slots), style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
+        Text(if (slots.isEmpty()) "Horario por definir" else slotsSentence(slots), style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
         coach.estudios.forEach {
             Text("${it.titulo} · ${it.institucion} (${it.ano})", style = MaterialTheme.typography.labelSmall, color = MiProfeTextMuted)
         }

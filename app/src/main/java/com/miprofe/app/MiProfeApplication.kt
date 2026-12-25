@@ -39,6 +39,7 @@ class MiProfeApplication : Application() {
             NextSession.selfCheck()
             BodyMeasures.selfCheck()
             MatchingEngine.selfCheck()
+            com.miprofe.app.domain.model.CoachRates.selfCheck()
             AvatarStyle.selfCheck()
             com.miprofe.app.ui.components.slotsSelfCheck()
             com.miprofe.app.ui.navigation.BarScroll.selfCheck()

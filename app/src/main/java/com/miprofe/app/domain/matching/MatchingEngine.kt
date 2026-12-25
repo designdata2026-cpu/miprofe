@@ -56,7 +56,7 @@ object MatchingEngine {
         val base = when (modality) {
             TrainingModality.PRESENCIAL -> profile.tarifas.sesionPresencialCop
             TrainingModality.DOMICILIO -> profile.tarifas.sesionPresencialCop
-            TrainingModality.VIRTUAL -> profile.tarifas.asesoriaVirtualCop
+            TrainingModality.VIRTUAL -> profile.tarifas.asesoriaVirtualCop ?: profile.tarifas.sesionPresencialCop
         }
         val discount = profile.descuentoActivo
         if (!discount.habilitado || discount.valor <= 0.0) return base
@@ -66,18 +66,12 @@ object MatchingEngine {
         }
     }
 
-    /** El registro del coach: queda solo la modalidad que eligió, con su tarifa. */
-    fun withChosenRate(profile: CoachProfile, modality: TrainingModality, price: Int): CoachProfile = profile.copy(
-        modalidades = listOf(modality),
-        tarifas = if (modality == TrainingModality.VIRTUAL) profile.tarifas.copy(asesoriaVirtualCop = price)
-        else profile.tarifas.copy(sesionPresencialCop = price)
-    )
-
     /** Lo que se cobra en [zone]; con menos de tres coaches no se dice: sería el precio de alguien. */
     fun zoneRates(coaches: Collection<CoachProfile>, zone: String, modality: TrainingModality): Pair<Int, Int>? {
         val rates = coaches
             .filter { coach -> modality in coach.modalidades && coach.zonasCobertura.any { GymCatalogs.sameZone(it, zone) } }
             .map { effectiveRateCop(it, modality) }
+            .filter { it > 0 }
         return if (zone.isNotBlank() && rates.size >= 3) rates.min() to rates.max() else null
     }
 
@@ -89,10 +83,10 @@ object MatchingEngine {
         ?.takeIf { it > effective }
 
     fun selfCheck() {
-        val virtual = withChosenRate(CoachProfile(), TrainingModality.VIRTUAL, 30000)
-        check(virtual.modalidades == listOf(TrainingModality.VIRTUAL) && virtual.mainRateCop == 30000)
-        check(virtual.tarifas.sesionPresencialCop == CoachRates().sesionPresencialCop)
-        check(withChosenRate(virtual, TrainingModality.DOMICILIO, 70000).mainRateCop == 70000)
+        val rates = CoachRates(sesionPresencialCop = 30000)
+        val virtual = CoachProfile(modalidades = listOf(TrainingModality.VIRTUAL), tarifas = rates)
+        check(virtual.mainRateCop == 30000 && effectiveRateCop(virtual, TrainingModality.VIRTUAL) == 30000)
+        check(virtual.copy(tarifas = rates.copy(asesoriaVirtualCop = 20000)).mainRateCop == 20000)
         val near = listOf(40000, 70000, 55000).map {
             CoachProfile(zonasCobertura = listOf("Sabaneta"), tarifas = CoachRates(sesionPresencialCop = it))
         }
@@ -166,9 +160,9 @@ object MatchingEngine {
                 )
             }
             .sortedWith(
-                compareBy<CoachSearchResult, User>(CoachVisibility.order) { it.user }
+                compareBy<CoachSearchResult, User>(CoachVisibility.order(modality == TrainingModality.VIRTUAL)) { it.user }
                     .thenByDescending { it.coincideHorario }
-                    .thenBy { it.distanciaKm }
+                    .thenBy { if (modality == TrainingModality.VIRTUAL) 0.0 else it.distanciaKm }
                     .thenBy { it.tarifaEfectivaCop }
             )
     }

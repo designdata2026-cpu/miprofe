@@ -80,6 +80,7 @@ fun StepScreen(
     above: (Int) -> String? = { null },
     /** "Completar después", bajo el botón. */
     onLater: (() -> Unit)? = null,
+    laterLabel: String = "Completar después",
     /** El botón y "Completar después" pesan igual. */
     evenLater: Boolean = false,
     content: @Composable ColumnScope.(Int) -> Unit
@@ -184,7 +185,7 @@ fun StepScreen(
                     )
                     if (onLater != null) {
                         TextButton(onClick = onLater, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text("Completar después", color = MiProfeInk)
+                            Text(laterLabel, color = MiProfeInk)
                         }
                     }
                 }

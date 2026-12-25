@@ -209,9 +209,15 @@ data class SetupAnswers(
     val ubicacion: GeoLocation,
     val objetivo: String,
     val especialidades: List<String>,
-    val modalidad: TrainingModality,
+    /** En el registro del coach, su tarifa habitual; 0 es sin responder. */
     val presupuestoCop: Int,
-    val horarios: Set<Pair<String, String>>
+    val horarios: Set<Pair<String, String>>,
+    val frase: String = "",
+    val fuertes: List<String> = emptyList(),
+    val modalidades: List<TrainingModality> = emptyList(),
+    val zonasCobertura: List<String> = emptyList(),
+    val virtualCop: Int? = null,
+    val paqueteCop: Int? = null
 ) : java.io.Serializable
 
 data class SetupProgress(
@@ -246,10 +252,29 @@ data class DaySchedule(
 )
 
 data class CoachRates(
-    val sesionPresencialCop: Int = 60000,
-    val paqueteMensualCop: Int = 550000,
-    val asesoriaVirtualCop: Int = 40000
-)
+    /** La tarifa habitual por sesión; 0 es sin responder. */
+    val sesionPresencialCop: Int = 0,
+    val paqueteMensualCop: Int? = null,
+    /** Sin precio virtual se cobra la habitual. */
+    val asesoriaVirtualCop: Int? = null
+) : java.io.Serializable {
+    companion object {
+        /** Lo guardado. 550.000 y 40.000 juntos los puso la app, no el coach. */
+        fun stored(sesion: Int?, paquete: Int?, virtual: Int?, virtualOnly: Boolean): CoachRates =
+            if (paquete == 550_000 && virtual == 40_000) {
+                // A quien solo da virtual, esos 40.000 son lo que venía mostrando como su tarifa.
+                CoachRates(if (virtualOnly) virtual else sesion ?: 0)
+            } else CoachRates(sesion ?: 0, paquete, virtual)
+
+        fun selfCheck() {
+            check(stored(60_000, 550_000, 40_000, false) == CoachRates(60_000))
+            check(stored(60_000, 550_000, 40_000, true) == CoachRates(40_000))
+            check(stored(60_000, 550_000, 45_000, false) == CoachRates(60_000, 550_000, 45_000))
+            check(stored(60_000, 500_000, 40_000, false) == CoachRates(60_000, 500_000, 40_000))
+            check(stored(null, null, null, false) == CoachRates())
+        }
+    }
+}
 
 data class ActiveDiscount(
     val habilitado: Boolean = false,
@@ -275,12 +300,17 @@ data class CoachProfile(
     val tarifas: CoachRates = CoachRates(),
     val descuentoActivo: ActiveDiscount = ActiveDiscount(),
     val valoracionPromedio: Double = 0.0,
-    val totalResenas: Int = 0
+    val totalResenas: Int = 0,
+    /** Cómo se presenta, hasta 90 caracteres. */
+    val frase: String = "",
+    /** Hasta tres de sus especialidades. */
+    val fuertes: List<String> = emptyList()
 )
 
 /** La tarifa con la que se presenta: la virtual solo si no da clase en persona. */
 val CoachProfile.mainRateCop: Int
-    get() = if (modalidades == listOf(TrainingModality.VIRTUAL)) tarifas.asesoriaVirtualCop else tarifas.sesionPresencialCop
+    get() = if (modalidades == listOf(TrainingModality.VIRTUAL)) tarifas.asesoriaVirtualCop ?: tarifas.sesionPresencialCop
+    else tarifas.sesionPresencialCop
 
 /** Texto de valoración para la UI: un coach sin reseñas se muestra como "Nuevo". */
 val CoachProfile.ratingLabel: String

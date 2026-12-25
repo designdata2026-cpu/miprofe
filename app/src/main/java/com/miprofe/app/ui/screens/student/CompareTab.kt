@@ -162,7 +162,9 @@ internal fun LazyListScope.compareTab(
         }
         item {
             val prices = best(compared.map { -it.tarifaEfectivaCop.toDouble() })
-            val months = best(compared.map { -it.profile.tarifas.paqueteMensualCop.toDouble() })
+            // Sin definir no compite, y un solo precio no le gana a nadie.
+            val packs = compared.map { item -> item.profile.tarifas.paqueteMensualCop?.let { -it.toDouble() } }
+            val months = if (packs.filterNotNull().distinct().size > 1) best(packs) else emptySet()
             val days = profile.horariosDisponibles.map { it.dia.uppercase() }.distinct()
             val free = compared.map { item -> matchingDays(item.profile, profile) }
             val schedule = best(free.map { it.size.toDouble().takeIf { n -> n > 0 } })
@@ -204,13 +206,14 @@ internal fun LazyListScope.compareTab(
                 }
 
                 CompareRow("Sesión", compared.map { formatCopShort(it.tarifaEfectivaCop) }, prices)
-                CompareRow("Mes completo", compared.map { formatCopShort(it.profile.tarifas.paqueteMensualCop) }, months)
+                CompareRow("Mes completo", compared.map { it.profile.tarifas.paqueteMensualCop?.let(::formatCopShort) ?: "Sin definir" }, months)
 
                 if (days.isNotEmpty()) {
                     CompareRow(
                         "Tu horario",
-                        free.map {
-                            when (it.size) {
+                        free.mapIndexed { i, it ->
+                            if (compared[i].profile.disponibilidadHoraria.all { day -> day.franjas.isEmpty() }) "Por definir"
+                            else when (it.size) {
                                 0 -> "Ninguno"
                                 days.size -> if (days.size == 1) dayName(it[0]) else "Todos tus días"
                                 1 -> "Solo ${dayName(it[0]).lowercase()}"

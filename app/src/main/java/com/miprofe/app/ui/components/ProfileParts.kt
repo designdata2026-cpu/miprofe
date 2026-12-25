@@ -106,6 +106,8 @@ fun EditSheet(
     dirty: Boolean,
     onDismiss: () -> Unit,
     onSave: (() -> Unit)? = null,
+    /** Falso: hay cambios pero así no se puede guardar. */
+    ready: Boolean = true,
     content: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit
 ) {
     var asking by rememberSaveable { mutableStateOf(false) }
@@ -125,7 +127,7 @@ fun EditSheet(
             if (onSave != null) {
                 MiProfePrimaryButton(
                     text = "Guardar",
-                    enabled = dirty,
+                    enabled = dirty && ready,
                     height = 50.dp,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { close { onSave(); onDismiss() } }

@@ -208,7 +208,7 @@ object FirestoreMappers {
             "estatura".takeIf { answers.estaturaCm == null }
         )
         return buildMap {
-            put("version", 1)
+            put("version", if (rol == UserRole.COACH) 2 else 1)
             put("rol", rol.key)
             put("paso", step)
             put("completados", if (finished) names else names.take(step))
@@ -227,8 +227,13 @@ object FirestoreMappers {
                 put("longitud", answers.ubicacion.longitud)
                 put("objetivo", answers.objetivo)
                 put("especialidades", answers.especialidades)
-                put("modalidad", answers.modalidad.key)
+                put("modalidades", answers.modalidades.map { it.key })
                 put("presupuesto", answers.presupuestoCop)
+                put("frase", answers.frase)
+                put("fuertes", answers.fuertes)
+                put("zonas", answers.zonasCobertura)
+                answers.virtualCop?.let { put("virtual", it) }
+                answers.paqueteCop?.let { put("paquete", it) }
                 put("horarios", answers.horarios.map { mapOf("dia" to it.first, "franja" to it.second) })
             })
         }
@@ -236,8 +241,12 @@ object FirestoreMappers {
 
     fun setupFrom(doc: DocumentSnapshot): SetupProgress? {
         if (!doc.exists()) return null
-        val answers = doc.mapField("respuestas")?.let { r ->
+        // Un avance del coach de antes traía respuestas puestas por la app: quedan foto y personaje.
+        val outdated = doc.getString("rol") == UserRole.COACH.key && (doc.getLong("version") ?: 1L) < 2L
+        val answers = doc.mapField("respuestas")?.let { stored ->
+            val r = if (outdated) stored.filterKeys { it in setOf("foto", "genero", "avatar", "figura_fija") } else stored
             val zone = GymCatalogs.zoneById(GymCatalogs.zoneIdOf(r.string("zona").orEmpty()))
+            fun strings(key: String) = (r[key] as? List<*>)?.filterIsInstance<String>().orEmpty()
             SetupAnswers(
                 fotoPerfilUri = r.string("foto").orEmpty(),
                 pesoKg = r.double("peso_kg")?.toFloat(),
@@ -252,19 +261,24 @@ object FirestoreMappers {
                     ciudad = zone?.ciudad.orEmpty()
                 ),
                 objetivo = r.string("objetivo") ?: "hipertrofia",
-                especialidades = (r["especialidades"] as? List<*>)?.filterIsInstance<String>().orEmpty(),
-                modalidad = TrainingModality.fromKey(r.string("modalidad")),
-                presupuestoCop = r.int("presupuesto") ?: 60000,
+                especialidades = strings("especialidades"),
+                presupuestoCop = r.int("presupuesto") ?: 0,
                 horarios = (r["horarios"] as? List<*>).orEmpty().mapNotNull { raw ->
                     val slot = raw as? Map<*, *>
                     val day = slot?.get("dia") as? String
                     val hours = slot?.get("franja") as? String
                     if (day != null && hours != null) day to hours else null
-                }.toSet()
+                }.toSet(),
+                frase = r.string("frase").orEmpty(),
+                fuertes = strings("fuertes"),
+                modalidades = strings("modalidades").map { TrainingModality.fromKey(it) },
+                zonasCobertura = strings("zonas"),
+                virtualCop = r.int("virtual"),
+                paqueteCop = r.int("paquete")
             )
         }
         return SetupProgress(
-            paso = (doc.getLong("paso") ?: 0L).toInt(),
+            paso = if (outdated) 0 else (doc.getLong("paso") ?: 0L).toInt(),
             respuestas = answers,
             pasoId = doc.getString("paso_id").orEmpty(),
             completados = doc.stringListField("completados").toSet(),
@@ -302,6 +316,8 @@ object FirestoreMappers {
         },
         "metodologia" to profile.metodologia,
         "zonas_cobertura" to profile.zonasCobertura,
+        "frase" to profile.frase,
+        "fuertes" to profile.fuertes,
         "modalidades" to profile.modalidades.map { it.key },
         "disponibilidad_horaria" to profile.disponibilidadHoraria.map {
             mapOf("dia" to it.dia, "franjas" to it.franjas)
@@ -323,10 +339,15 @@ object FirestoreMappers {
     fun coachProfileFrom(doc: DocumentSnapshot): CoachProfile {
         val tarifas = doc.mapField("tarifas")
         val desc = doc.mapField("descuento_activo")
-        val defaultsRates = CoachRates()
+        // Sin el campo es presencial; una lista vacía es que aún no responde.
+        val modalities = if (doc.get("modalidades") == null) listOf(TrainingModality.PRESENCIAL)
+        else doc.stringListField("modalidades").map { TrainingModality.fromKey(it) }.distinct()
+        val specialties = doc.stringListField("especialidades")
         return CoachProfile(
             userId = doc.getString("user_id") ?: doc.id,
-            especialidades = doc.stringListField("especialidades"),
+            especialidades = specialties,
+            frase = doc.getString("frase").orEmpty().take(90),
+            fuertes = doc.stringListField("fuertes").filter { it in specialties }.take(3),
             anosExperiencia = (doc.getLong("anos_experiencia") ?: 1L).toInt(),
             nivelTrayectoria = CoachTrajectory.fromKey(doc.getString("nivel_trayectoria")),
             estudios = doc.mapListField("estudios").map {
@@ -348,20 +369,18 @@ object FirestoreMappers {
             },
             metodologia = doc.getString("metodologia").orEmpty(),
             zonasCobertura = doc.stringListField("zonas_cobertura"),
-            modalidades = doc.stringListField("modalidades")
-                .map { TrainingModality.fromKey(it) }
-                .distinct()
-                .ifEmpty { listOf(TrainingModality.PRESENCIAL) },
+            modalidades = modalities,
             disponibilidadHoraria = doc.mapListField("disponibilidad_horaria").map { day ->
                 DaySchedule(
                     dia = day.string("dia") ?: "LUN",
                     franjas = (day["franjas"] as? List<*>)?.mapNotNull { it as? String }.orEmpty()
                 )
             },
-            tarifas = CoachRates(
-                sesionPresencialCop = tarifas?.int("sesion_presencial_cop") ?: defaultsRates.sesionPresencialCop,
-                paqueteMensualCop = tarifas?.int("paquete_mensual_cop") ?: defaultsRates.paqueteMensualCop,
-                asesoriaVirtualCop = tarifas?.int("asesoria_virtual_cop") ?: defaultsRates.asesoriaVirtualCop
+            tarifas = CoachRates.stored(
+                tarifas?.int("sesion_presencial_cop"),
+                tarifas?.int("paquete_mensual_cop"),
+                tarifas?.int("asesoria_virtual_cop"),
+                virtualOnly = modalities == listOf(TrainingModality.VIRTUAL)
             ),
             descuentoActivo = ActiveDiscount(
                 habilitado = desc?.bool("habilitado") ?: false,

@@ -408,7 +408,7 @@ fun StudentQuestionnaireScreen(
                     error = null,
                     attempt = 0,
                     label = "COP",
-                    start = usualRate(profile.modalidadPreferida ?: TrainingModality.PRESENCIAL).toInt()
+                    start = usualRate(profile.modalidadPreferida ?: TrainingModality.PRESENCIAL)
                 )
             }
 

@@ -237,7 +237,7 @@ fun CoachPanelScreen(
             isCoachSender = true,
             scheduleSummary = suggestion.profile.horariosDisponibles.joinToString(", ") { "${it.dia} ${it.franja}" },
             budgetCop = suggestion.profile.presupuestoMaxCop,
-            defaultRate = MatchingEngine.effectiveRateCop(profile, suggestion.profile.modalidadPreferida ?: profile.modalidades.first()),
+            defaultRate = MatchingEngine.effectiveRateCop(profile, suggestion.profile.modalidadPreferida ?: profile.modalidades.firstOrNull() ?: TrainingModality.PRESENCIAL),
             defaultSchedule = CoachWeek.proposalSchedule(
                 CoachWeek.coachSlots(profile.disponibilidadHoraria),
                 CoachWeek.studentSlots(suggestion.profile.horariosDisponibles)

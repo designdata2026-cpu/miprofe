@@ -82,7 +82,7 @@ object Suggestions {
             }
             if (found.size >= ENOUGH) break
         }
-        val ranked = found.values.sortedWith(compareBy<CoachMatch, User>(CoachVisibility.order) { it.user })
+        val ranked = found.values.sortedWith(compareBy<CoachMatch, User>(CoachVisibility.order(profile.modalidadPreferida == TrainingModality.VIRTUAL)) { it.user })
         return Suggested(ranked.take(limit), relaxed.sorted(), strictCount)
     }
 

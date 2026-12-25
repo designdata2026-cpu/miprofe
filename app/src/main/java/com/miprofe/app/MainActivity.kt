@@ -1,6 +1,5 @@
 package com.miprofe.app
 
-import com.miprofe.app.domain.model.mainRateCop
 import androidx.compose.animation.EnterExitState
 import com.miprofe.app.ui.navigation.panelClearance
 import androidx.compose.animation.core.animateDpAsState
@@ -38,12 +37,9 @@ import com.miprofe.app.ui.components.ownAvatar
 import com.miprofe.app.ui.components.rememberReduceMotion
 import com.miprofe.app.domain.model.AgeStatus
 import com.miprofe.app.domain.model.StudentProfile
-import com.miprofe.app.domain.model.TrainingModality
 import com.miprofe.app.domain.model.UserRole
 import com.miprofe.app.ui.components.EmilEaseOut
 import com.miprofe.app.ui.components.MiProfeToastHost
-import com.miprofe.app.ui.components.coachSchedulesToPairs
-import com.miprofe.app.ui.components.studentSchedulesToPairs
 import com.miprofe.app.ui.navigation.OnboardingNavHost
 import com.miprofe.app.ui.screens.onboarding.AgeScreen
 import com.miprofe.app.ui.screens.onboarding.StudentQuestionnaireScreen
@@ -177,21 +173,11 @@ class MainActivity : ComponentActivity() {
                                 )
                             } else if (!user.perfilCompletado || editing) {
                                 val sp = shown.studentProfiles[user.id]
-                                val cp = shown.coachProfiles[user.id]
-                                val initHorarios = when {
-                                    sp != null -> studentSchedulesToPairs(sp.horariosDisponibles)
-                                    cp != null -> coachSchedulesToPairs(cp.disponibilidadHoraria)
-                                    else -> emptySet()
-                                }
                                 ProfileSetupScreen(
                                     user = user,
                                     progress = shown.setupProgress,
                                     initialObjetivo = sp?.objetivo ?: "hipertrofia",
                                     bodyOnly = user.rol == UserRole.ALUMNO || user.perfilCompletado,
-                                    initialEspecialidades = sp?.especialidadesInteres ?: cp?.especialidades ?: listOf("hipertrofia"),
-                                    initialModalidad = sp?.modalidadPreferida ?: cp?.modalidades?.firstOrNull() ?: TrainingModality.PRESENCIAL,
-                                    initialPresupuestoOTarifa = sp?.presupuestoMaxCop ?: cp?.mainRateCop ?: 60000,
-                                    initialHorarios = initHorarios,
                                     onProgress = { step, answers -> viewModel.saveSetupProgress(step, answers) },
                                     onSaveAndContinue = { viewModel.saveProfileSetup(user.id, it) },
                                     onCancel = if (user.perfilCompletado) viewModel::closeBodyProfileEditor else null,

@@ -4,10 +4,10 @@ import com.miprofe.app.domain.model.*
 
 /** Qué coaches ve un alumno y en qué orden. */
 object CoachVisibility {
-    /** Verificados primero y, dentro de cada grupo, quien tiene zona. */
-    val order: Comparator<User> =
+    /** Verificados primero y, dentro de cada grupo, quien tiene zona, salvo que se busque virtual. */
+    fun order(seeksVirtual: Boolean): Comparator<User> =
         compareByDescending<User> { it.estadoVerificacion == VerificationStatus.VERIFICADO }
-            .thenByDescending { it.ubicacionBase.barrio.isNotBlank() }
+            .thenByDescending { seeksVirtual || it.ubicacionBase.barrio.isNotBlank() }
 
     /** Sin verificar no se ofrece domicilio; si era lo único que daba, no sale. */
     fun visibleCoaches(users: List<User>, profiles: Map<String, CoachProfile>): List<Pair<User, CoachProfile>> =
@@ -39,6 +39,7 @@ object CoachVisibility {
         check(seen(verified.copy(estadoVerificacion = VerificationStatus.RECHAZADO)) == null)
         check(seen(verified.copy(rol = UserRole.ALUMNO)) == null)
         val noZone = verified.copy(id = "s", ubicacionBase = GeoLocation(barrio = ""))
-        check(listOf(pending, noZone, verified).sortedWith(order).map { it.id } == listOf("v", "s", "p"))
+        check(listOf(pending, noZone, verified).sortedWith(order(false)).map { it.id } == listOf("v", "s", "p"))
+        check(listOf(noZone, verified).sortedWith(order(true)).map { it.id } == listOf("s", "v"))
     }
 }

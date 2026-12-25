@@ -273,11 +273,8 @@ class MiProfeRepository(
             perfilCompletado = false
         )
 
-        val newCoach = if (rol == UserRole.COACH) CoachProfile(
-            userId = newUser.id,
-            especialidades = listOf("hipertrofia"),
-            disponibilidadHoraria = listOf(DaySchedule("LUN", listOf("17:00-21:00")))
-        ) else null
+        // Sin nada puesto: lo llena con lo que responda en "Tu perfil".
+        val newCoach = if (rol == UserRole.COACH) CoachProfile(userId = newUser.id, modalidades = emptyList()) else null
         val newStudent = if (rol == UserRole.ALUMNO) StudentProfile(userId = newUser.id) else null
 
         cache.body = FirestoreMappers.bodyToMap(newUser)
@@ -313,27 +310,33 @@ class MiProfeRepository(
     /** "Tu perfil" del coach; el alumno usa el cuestionario. */
     fun updateUserProfileSetup(userId: String, answers: SetupAnswers) {
         val before = _uiState.value.currentUser?.takeIf { it.id == userId } ?: return
+        val modalities = answers.modalidades
+        val virtualOnly = modalities == listOf(TrainingModality.VIRTUAL)
         val updated = before.copy(
             fotoPerfilUri = answers.fotoPerfilUri,
-            pesoKg = answers.pesoKg,
-            estaturaCm = answers.estaturaCm,
             generoCuerpo = answers.generoCuerpo,
             avatar = answers.avatar,
             figuraFija = answers.figuraFija,
-            ubicacionBase = answers.ubicacion,
+            // Solo virtual no tiene zona.
+            ubicacionBase = if (virtualOnly) GeoLocation(barrio = "", ciudad = "") else answers.ubicacion,
             perfilCompletado = true
         )
-        val specialties = answers.especialidades.ifEmpty { listOf("hipertrofia") }
-        val zone = answers.ubicacion.barrio
         val coach = _uiState.value.coachProfiles[userId]?.let { cp ->
-            // Con el perfil ya guardado, modalidades y tarifas se cambian en su hoja.
-            val priced = if (before.perfilCompletado) cp
-            else MatchingEngine.withChosenRate(cp, answers.modalidad, answers.presupuestoCop)
-            priced.copy(
-                especialidades = specialties,
+            val coverage = answers.zonasCobertura.takeIf { TrainingModality.DOMICILIO in modalities }.orEmpty()
+            cp.copy(
+                especialidades = answers.especialidades,
+                fuertes = answers.fuertes.filter { it in answers.especialidades }.take(3),
+                frase = answers.frase.trim().take(90),
+                modalidades = modalities,
+                zonasCobertura = if (virtualOnly) emptyList()
+                else (coverage + updated.ubicacionBase.barrio).filter { it.isNotBlank() }.distinct(),
                 disponibilidadHoraria = answers.horarios.groupBy { it.first }
                     .map { (day, slots) -> DaySchedule(day, slots.map { it.second }) },
-                zonasCobertura = (cp.zonasCobertura + zone).distinct()
+                tarifas = CoachRates(
+                    sesionPresencialCop = answers.presupuestoCop,
+                    paqueteMensualCop = answers.paqueteCop,
+                    asesoriaVirtualCop = answers.virtualCop.takeIf { !virtualOnly && TrainingModality.VIRTUAL in modalities }
+                )
             )
         }
         _uiState.update { state ->
