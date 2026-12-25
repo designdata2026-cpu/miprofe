@@ -217,6 +217,7 @@ fun StudentPanelScreen(
             defaultRate = coachRes.tarifaEfectivaCop,
             defaultSchedule = profile.horariosDisponibles.firstOrNull()?.let { "${it.dia} ${it.franja}" } .orEmpty(),
             defaultDiscount = if (coachRes.profile.descuentoActivo.habilitado) coachRes.profile.descuentoActivo.condiciones else "",
+            diagnostic = coachRes.profile.ofertaInicial,
             onDismiss = { proposalCoachId = null },
             onConfirm = { msg, rate, discount, schedule ->
                 viewModel.sendProposal(

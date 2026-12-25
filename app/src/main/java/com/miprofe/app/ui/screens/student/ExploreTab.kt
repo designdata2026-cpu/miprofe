@@ -353,7 +353,7 @@ internal fun CoachSummary(res: CoachSearchResult, match: CoachMatch?, showDistan
         FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOfNotNull(
                 "★ ${coach.ratingLabel}",
-                "${coach.anosExperiencia} años",
+                coach.experienceLabel,
                 "%.1f km".format(res.distanciaKm).takeIf { showDistance && res.user.ubicacionBase.barrio.isNotBlank() },
                 res.user.ubicacionBase.barrio.takeIf { it.isNotBlank() }
             ).forEach {
@@ -364,6 +364,7 @@ internal fun CoachSummary(res: CoachSearchResult, match: CoachMatch?, showDistan
             Text(specialties, style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
         }
         if (res.tarifaEfectivaCop > 0) PriceLine(res)
+        coach.ofertaInicial?.let { DiagnosticChip(it) }
         if (coach.descuentoActivo.habilitado && coach.descuentoActivo.condiciones.isNotBlank()) {
             Surface(color = MiProfeSuccessBg, contentColor = MiProfeSuccessFg, shape = RoundedCornerShape(8.dp)) {
                 Text(

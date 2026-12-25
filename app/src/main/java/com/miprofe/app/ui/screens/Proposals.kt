@@ -204,7 +204,7 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
                         coach?.let {
                             listOfNotNull(
                                 it.ratingLabel,
-                                "${it.anosExperiencia} años",
+                                it.experienceLabel,
                                 it.especialidades.joinToString(" y ") { key -> GymCatalogs.especialidadLabel(key).lowercase() }
                                     .takeIf { text -> text.isNotBlank() }
                             )
@@ -305,6 +305,8 @@ private fun ProposalCard(state: MiProfeUiState, viewer: User, proposal: Connecti
                     )
                 }
             }
+
+            proposal.claseDiagnostica?.let { DiagnosticChip(it) }
 
             if (proposal.awaits(viewer.id)) {
                 Column {

@@ -238,6 +238,19 @@ async function suite(file, strict) {
   await expect('respondida no se contraoferta', false,
     commit(eva, [counter(q1, eva, max, [], [55000, 'MIE'], [1000, 'MIE'])]));
 
+  // La clase diagnóstica viaja copiada en la propuesta: la contraoferta la conserva y no la cambia.
+  const d1 = 'connection_proposals/d1';
+  const clase = { duracion_min: 45, precio_cop: 20000 };
+  await create('propuesta con clase diagnóstica', true, 'd1', { clase_diagnostica: clase });
+  await expect('contraoferta que cambia la clase diagnóstica', false,
+    commit(eva, [counter(d1, eva, max, [], old, [50000, 'LUN'], { clase_diagnostica: { ...clase, precio_cop: 0 } })]));
+  await expect('contraoferta de propuesta con clase diagnóstica', true,
+    commit(eva, [counter(d1, eva, max, [], old, [50000, 'LUN'])]));
+  const kept = await read(eva, d1);
+  await expect('la contraoferta conserva la clase diagnóstica', true, Promise.resolve({
+    status: kept.body?.fields?.clase_diagnostica?.mapValue?.fields?.precio_cop?.integerValue === '20000' ? 200 : 403,
+  }));
+
   // Acepta quien había enviado: el vínculo es suyo.
   const eli = await account('eli@ejemplo.test');
   const nico = await account('nico@ejemplo.test');

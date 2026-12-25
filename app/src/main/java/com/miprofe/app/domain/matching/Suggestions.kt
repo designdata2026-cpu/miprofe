@@ -99,7 +99,7 @@ object Suggestions {
         // De lo que se puede pedir en un profe, los coaches hoy solo declaran los años.
         val experience = "experiencia" in profile.estiloProfe
         return compareByDescending<CoachMatch> { it.score }
-            .thenByDescending { if (experience) it.profile.anosExperiencia else 0 }
+            .thenByDescending { if (experience) it.profile.anosExperiencia ?: 0 else 0 }
             .thenByDescending { it.user.estadoVerificacion == VerificationStatus.VERIFICADO }
             .thenBy { it.rateCop }
     }
@@ -158,7 +158,8 @@ object Suggestions {
 
         val wanted = profile.especialidadesInteres.ifEmpty { listOf(profile.disciplinaDeseada) }
             .filter { it.isNotBlank() && it != StudentQuestions.NO_SE }
-        val discipline = wanted.firstOrNull { it in teaches }
+        val strong = wanted.firstOrNull { it in teaches && it in coach.fuertes }
+        val discipline = strong ?: wanted.firstOrNull { it in teaches }
         val branches = goalBranches[profile.objetivo]
         val branch = branches?.firstOrNull { it == discipline } ?: branches?.firstOrNull { it in teaches }
         val sore = health != null && (health.molestias.isNotEmpty() || health.nota.isNotBlank())
@@ -171,14 +172,16 @@ object Suggestions {
             criteria += Criterion(15, if (rehab) 15 else 0, rehab, "trabaja rehabilitación y movilidad por lo que nos contaste$about")
         }
         if (wanted.isNotEmpty()) {
-            // Sin el dato de "fuertes", enseñarla vale 22 de 30.
+            // Fuerte vale 30 de 30; solo enseñarla, 22.
             val phrase = when {
                 discipline == null -> ""
                 discipline == REHAB && rehab -> ""
+                strong != null -> "es fuerte en ${name(strong)}"
                 discipline == branch -> "enseña ${name(discipline)}, justo para tu meta"
                 else -> "enseña ${name(discipline)} como quieres"
             }
-            criteria += Criterion(30, if (discipline != null) 22 else 0, discipline != null, phrase)
+            val points = if (strong != null) 30 else if (discipline != null) 22 else 0
+            criteria += Criterion(30, points, discipline != null, phrase)
         }
         if (branches != null) {
             // Si ya se dijo en la disciplina o en las molestias, no se repite.
@@ -267,6 +270,11 @@ object Suggestions {
         val full = run(coach("a")).matches.single()
         check(full.asked == 5 && full.met == 5 && full.score == 77.0 / 85)
         check(full.reason == "Enseña hipertrofia, justo para tu meta y tiene libre el lunes en la noche, como tú.")
+
+        // Si es uno de sus fuertes, la disciplina vale completa y se dice.
+        val expert = coach("f").let { (u, p) -> u to p.copy(fuertes = listOf("hipertrofia")) }
+        val best = run(expert).matches.single()
+        check(best.score == 1.0 && best.reason.startsWith("Es fuerte en hipertrofia"))
 
         // Lo saltado no resta, y "No sé" cuenta como no respondido.
         val only = StudentProfile(objetivo = "hipertrofia", disciplinaDeseada = StudentQuestions.NO_SE)

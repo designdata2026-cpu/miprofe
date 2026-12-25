@@ -27,7 +27,7 @@ import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeTextMuted
 
-private enum class Row { ESPECIALIDADES, TARIFAS, ZONAS, HORARIO, EXPERIENCIA, APARIENCIA, CUENTA, PROMOCION }
+private enum class Row { ESPECIALIDADES, TARIFAS, ZONAS, HORARIO, EXPERIENCIA, APARIENCIA, CUENTA, PROMOCION, DIAGNOSTICA }
 
 @Composable
 internal fun CoachProfileTab(
@@ -97,6 +97,27 @@ internal fun CoachProfileTab(
         }
     }
 
+    Surface(
+        color = MiProfeCard,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MiProfeBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            Modifier
+                .clickable(role = Role.Button) { open = Row.DIAGNOSTICA }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text("Clase diagnóstica", style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
+            Text(
+                profile.ofertaInicial?.label ?: "No la ofreces",
+                style = MaterialTheme.typography.bodySmall,
+                color = MiProfeTextMuted
+            )
+        }
+    }
+
     val specialties = profile.especialidades.map { key -> state.especialidadesCatalog.firstOrNull { it.key == key }?.label ?: key }
     val days = profile.disponibilidadHoraria.filter { it.franjas.isNotEmpty() }.map { it.dia }
     ProfileRows(
@@ -105,7 +126,7 @@ internal fun CoachProfileTab(
             Triple("Tarifas", ratesSummary(profile)) { open = Row.TARIFAS },
             Triple("Zonas", profile.zonasCobertura.filter { it.isNotBlank() }.joinToString(", ").ifBlank { "Sin definir" }) { open = Row.ZONAS },
             Triple("Horario", if (days.isEmpty()) "Sin definir" else GymCatalogs.diasSemana.filter { it in days }.joinToString(", ")) { open = Row.HORARIO },
-            Triple("Experiencia y metodología", "${profile.anosExperiencia} años") { open = Row.EXPERIENCIA },
+            Triple("Experiencia y metodología", profile.experienceLabel ?: "Sin definir") { open = Row.EXPERIENCIA },
             Triple("Apariencia", themeLabel()) { open = Row.APARIENCIA },
             Triple("Cuenta y sesión", coachUser.email.ifBlank { "Tus datos" }) { open = Row.CUENTA }
         )
@@ -179,6 +200,7 @@ internal fun CoachProfileTab(
                     Text("Promoción activa", color = MiProfeInk, modifier = Modifier.weight(1f))
                     Switch(checked = on, onCheckedChange = { on = it })
                 }
+                Text("Vale en todas las sesiones.", style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
                 ChipFlow(DiscountType.entries, { it.label }, { it == type }) { type = it }
                 NumberField(if (type == DiscountType.PORCENTAJE) "Porcentaje (%)" else "Valor descuento (COP)", value) { value = it }
                 OutlinedTextField(
@@ -188,6 +210,25 @@ internal fun CoachProfileTab(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+        }
+
+        Row.DIAGNOSTICA -> {
+            val current = profile.ofertaInicial
+            var paid by rememberSaveable { mutableStateOf(current?.let { it.precioCop > 0 }) }
+            var minutes by rememberSaveable { mutableStateOf(current?.duracionMin) }
+            var price by rememberSaveable { mutableStateOf(current?.precioCop?.takeIf { it > 0 }?.toString().orEmpty()) }
+            val changed = DiagnosticClass.of(paid, minutes, price)
+            val dirty = paid != current?.let { it.precioCop > 0 } || minutes != current?.duracionMin ||
+                (paid == true && price != current?.precioCop?.takeIf { it > 0 }?.toString().orEmpty())
+            EditSheet("Clase diagnóstica", dirty, close, { save(profile.copy(ofertaInicial = changed)) }, ready = changed != null) { leave ->
+                DiagnosticEditor(paid, { paid = it }, minutes, { minutes = it }, price) { price = it }
+                if (current != null) {
+                    TextButton(
+                        onClick = { leave { save(profile.copy(ofertaInicial = null)); close() } },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Quitar clase diagnóstica", color = MaterialTheme.colorScheme.error) }
+                }
             }
         }
 
@@ -224,15 +265,15 @@ internal fun CoachProfileTab(
         }
 
         Row.EXPERIENCIA -> {
-            var years by rememberSaveable { mutableStateOf(profile.anosExperiencia.toString()) }
+            var years by rememberSaveable { mutableStateOf(profile.anosExperiencia?.toString().orEmpty()) }
             var method by rememberSaveable { mutableStateOf(profile.metodologia) }
             var phrase by rememberSaveable { mutableStateOf(profile.frase) }
-            val count = years.toIntOrNull() ?: profile.anosExperiencia
+            val count = years.toIntOrNull()
             EditSheet("Experiencia y metodología", count != profile.anosExperiencia || method != profile.metodologia || phrase != profile.frase, close, {
                 save(
                     profile.copy(
                         anosExperiencia = count,
-                        nivelTrayectoria = if (count >= 4) CoachTrajectory.EXPERIMENTADO else CoachTrajectory.EMERGENTE,
+                        nivelTrayectoria = if ((count ?: 0) >= 4) CoachTrajectory.EXPERIMENTADO else CoachTrajectory.EMERGENTE,
                         metodologia = method,
                         frase = phrase.trim()
                     )

@@ -61,7 +61,7 @@ internal fun LazyListScope.verificationTab(
             }
         )
     }
-    // Sin los perfiles, las tarjetas dirían "0 años" y "Sin títulos".
+    // Sin los perfiles, las tarjetas dirían "Sin títulos".
     if (state.coachesLoading) {
         item { CardSkeletons() }
         return

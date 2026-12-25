@@ -214,6 +214,7 @@ fun CoachPanelScreen(
                 else CoachWeek.firstFree(CoachWeek.coachSlots(profile.disponibilidadHoraria))
             },
             otherDay = otherDay,
+            diagnostic = profile.ofertaInicial,
             defaultDiscount = if (profile.descuentoActivo.habilitado) profile.descuentoActivo.condiciones else "",
             onDismiss = { requestTargetId = null },
             onConfirm = { msg, rate, discount, schedule ->
@@ -247,6 +248,7 @@ fun CoachPanelScreen(
             defaultDiscount = if (profile.descuentoActivo.habilitado) profile.descuentoActivo.condiciones else "",
             onDismiss = { studentTargetId = null },
             otherDay = !suggestion.coincideHorario,
+            diagnostic = profile.ofertaInicial,
             onConfirm = { msg, rate, discount, schedule ->
                 viewModel.sendProposal(
                     suggestion.user.id,

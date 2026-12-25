@@ -138,7 +138,7 @@ object MatchingEngine {
                 if (!specialtyFilter.isNullOrBlank() && !profile.especialidades.contains(specialtyFilter)) {
                     return@mapNotNull null
                 }
-                if (profile.anosExperiencia < minExperienceYears) return@mapNotNull null
+                if ((profile.anosExperiencia ?: 0) < minExperienceYears) return@mapNotNull null
 
                 // Sin modalidad elegida vale cualquiera de las que ofrece el coach.
                 val (rate, distance) = profile.modalidades

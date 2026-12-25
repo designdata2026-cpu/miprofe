@@ -217,8 +217,23 @@ data class SetupAnswers(
     val modalidades: List<TrainingModality> = emptyList(),
     val zonasCobertura: List<String> = emptyList(),
     val virtualCop: Int? = null,
-    val paqueteCop: Int? = null
+    val paqueteCop: Int? = null,
+    val ofertaInicial: DiagnosticClass? = null
 ) : java.io.Serializable
+
+/** La clase diagnóstica que ofrece un coach; precio 0 es gratis. */
+data class DiagnosticClass(val duracionMin: Int, val precioCop: Int) : java.io.Serializable {
+    companion object {
+        val DURATIONS = listOf(30, 45, 60)
+
+        /** Lo elegido en el formulario, o null mientras esté incompleto. */
+        fun of(paid: Boolean?, minutes: Int?, price: String): DiagnosticClass? {
+            if (paid == null || minutes == null) return null
+            val cop = if (paid) price.toIntOrNull()?.takeIf { it > 0 } ?: return null else 0
+            return DiagnosticClass(minutes, cop)
+        }
+    }
+}
 
 data class SetupProgress(
     val paso: Int = 0,
@@ -287,7 +302,8 @@ data class ActiveDiscount(
 data class CoachProfile(
     val userId: String = "",
     val especialidades: List<String> = emptyList(),
-    val anosExperiencia: Int = 1,
+    /** null: sin responder. */
+    val anosExperiencia: Int? = null,
     val nivelTrayectoria: CoachTrajectory = CoachTrajectory.EMERGENTE,
     val estudios: List<CoachStudy> = emptyList(),
     val casosExito: List<SuccessCase> = emptyList(),
@@ -306,13 +322,17 @@ data class CoachProfile(
     /** Hasta tres de sus especialidades. */
     val fuertes: List<String> = emptyList(),
     /** Guardado sin publicar: ningún alumno lo ve. */
-    val borrador: Boolean = false
+    val borrador: Boolean = false,
+    val ofertaInicial: DiagnosticClass? = null
 )
 
 /** La tarifa con la que se presenta: la virtual solo si no da clase en persona. */
 val CoachProfile.mainRateCop: Int
     get() = if (modalidades == listOf(TrainingModality.VIRTUAL)) tarifas.asesoriaVirtualCop ?: tarifas.sesionPresencialCop
     else tarifas.sesionPresencialCop
+
+val CoachProfile.experienceLabel: String?
+    get() = anosExperiencia?.let { if (it == 1) "1 año" else "$it años" }
 
 /** Texto de valoración para la UI: un coach sin reseñas se muestra como "Nuevo". */
 val CoachProfile.ratingLabel: String
@@ -384,7 +404,9 @@ data class ConnectionProposal(
     val horarioAnterior: String? = null,
     /** Quien dijo "Ya no entrenamos" en una aceptada, y cuándo (segundos). */
     val terminadaPor: String = "",
-    val terminadaEn: Long? = null
+    val terminadaEn: Long? = null,
+    /** Copia de la que ofrecía el coach al enviar. */
+    val claseDiagnostica: DiagnosticClass? = null
 ) {
     val terminada: Boolean get() = terminadaPor.isNotEmpty()
 

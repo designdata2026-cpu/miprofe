@@ -333,8 +333,8 @@ class MiProfeRepository(
                     if (exact && FirestoreMappers.isZoneCenter(before.ubicacionBase)) {
                         tx.set(db.userDoc(userId).collection(Collections.CONSENTS).document(), consentData("ubicacion", true))
                     }
-                    tx.set(db.collection(Collections.COACH_PROFILES).document(userId), FirestoreMappers.coachProfileToMap(coach), SetOptions.merge())
-                    tx.set(db.privateDoc(userId, Private.ONBOARDING), FirestoreMappers.setupToMap(updated.rol, 5, answers, finished = true))
+                    tx.set(db.collection(Collections.COACH_PROFILES).document(userId), FirestoreMappers.coachProfileMerge(coach), SetOptions.merge())
+                    tx.set(db.privateDoc(userId, Private.ONBOARDING), FirestoreMappers.setupToMap(updated.rol, 6, answers, finished = true))
                     Unit
                 }.await()
             }
@@ -624,7 +624,9 @@ class MiProfeRepository(
             ofertaTarifaCop = ofertaTarifaCop,
             descuentoOfrecido = descuentoOfrecido,
             horarioPropuesto = horarioPropuesto,
-            estado = ProposalStatus.PENDIENTE
+            estado = ProposalStatus.PENDIENTE,
+            claseDiagnostica = _uiState.value
+                .coachProfiles[if (tipo == ProposalType.ALUMNO_A_COACH) receptorId else current.id]?.ofertaInicial
         )
         _uiState.update { state ->
             state.copy(
@@ -1626,7 +1628,7 @@ class MiProfeRepository(
     }
 
     private suspend fun persistCoachProfileToFirestore(profile: CoachProfile) = persist(
-        Collections.COACH_PROFILES, profile.userId, FirestoreMappers.coachProfileToMap(profile),
+        Collections.COACH_PROFILES, profile.userId, FirestoreMappers.coachProfileMerge(profile),
         "No se pudo guardar el perfil de coach. Revisa tu conexión e inténtalo de nuevo"
     )
 

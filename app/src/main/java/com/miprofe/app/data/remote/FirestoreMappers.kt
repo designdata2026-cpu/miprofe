@@ -200,7 +200,7 @@ object FirestoreMappers {
     // ---------- private/onboarding ----------
 
     fun setupToMap(rol: UserRole, step: Int, answers: SetupAnswers, finished: Boolean): Map<String, Any> {
-        val names = if (rol == UserRole.COACH) listOf("cuerpo", "especialidades", "zona", "horarios", "tarifa", "vista")
+        val names = if (rol == UserRole.COACH) listOf("cuerpo", "especialidades", "zona", "horarios", "tarifa", "diagnostica", "vista")
         else listOf("cuerpo", "entrenamiento", "horarios")
         val skipped = listOfNotNull(
             "foto".takeIf { answers.fotoPerfilUri.isBlank() },
@@ -234,6 +234,7 @@ object FirestoreMappers {
                 put("zonas", answers.zonasCobertura)
                 answers.virtualCop?.let { put("virtual", it) }
                 answers.paqueteCop?.let { put("paquete", it) }
+                answers.ofertaInicial?.let { put("oferta_inicial", diagnosticToMap(it)) }
                 put("horarios", answers.horarios.map { mapOf("dia" to it.first, "franja" to it.second) })
             })
         }
@@ -274,7 +275,8 @@ object FirestoreMappers {
                 modalidades = strings("modalidades").map { TrainingModality.fromKey(it) },
                 zonasCobertura = strings("zonas"),
                 virtualCop = r.int("virtual"),
-                paqueteCop = r.int("paquete")
+                paqueteCop = r.int("paquete"),
+                ofertaInicial = diagnosticFrom(r["oferta_inicial"])
             )
         }
         return SetupProgress(
@@ -286,17 +288,33 @@ object FirestoreMappers {
         )
     }
 
+    private fun diagnosticToMap(offer: DiagnosticClass) =
+        mapOf("duracion_min" to offer.duracionMin, "precio_cop" to offer.precioCop)
+
+    private fun diagnosticFrom(raw: Any?): DiagnosticClass? {
+        val map = raw as? Map<*, *> ?: return null
+        val minutes = (map["duracion_min"] as? Number)?.toInt()?.takeIf { it in DiagnosticClass.DURATIONS } ?: return null
+        val price = (map["precio_cop"] as? Number)?.toInt()?.takeIf { it >= 0 } ?: return null
+        return DiagnosticClass(minutes, price)
+    }
+
     // ---------- coach_profiles ----------
+
+    /** Para guardar con merge: lo que quedó sin responder se borra del documento. */
+    fun coachProfileMerge(profile: CoachProfile): Map<String, Any?> =
+        mapOf("anos_experiencia" to FieldValue.delete(), "oferta_inicial" to FieldValue.delete()) + coachProfileToMap(profile)
 
     /**
      * No incluye valoracion_promedio ni total_resenas: esos campos solo los debe
      * escribir el backend (las reglas lo impiden desde la app). Se guarda con merge
      * para no borrarlos.
      */
-    fun coachProfileToMap(profile: CoachProfile): Map<String, Any?> = mapOf(
+    fun coachProfileToMap(profile: CoachProfile): Map<String, Any?> = listOfNotNull(
+        profile.anosExperiencia?.let { "anos_experiencia" to it },
+        profile.ofertaInicial?.let { "oferta_inicial" to diagnosticToMap(it) }
+    ).toMap() + mapOf(
         "user_id" to profile.userId,
         "especialidades" to profile.especialidades,
-        "anos_experiencia" to profile.anosExperiencia,
         "nivel_trayectoria" to profile.nivelTrayectoria.key,
         "estudios" to profile.estudios.map {
             mapOf(
@@ -351,7 +369,8 @@ object FirestoreMappers {
             // Sin el campo es una cuenta anterior: vale como publicada.
             borrador = doc.getString("estado_publicacion") == "borrador",
             fuertes = doc.stringListField("fuertes").filter { it in specialties }.take(3),
-            anosExperiencia = (doc.getLong("anos_experiencia") ?: 1L).toInt(),
+            anosExperiencia = doc.getLong("anos_experiencia")?.toInt(),
+            ofertaInicial = diagnosticFrom(doc.get("oferta_inicial")),
             nivelTrayectoria = CoachTrajectory.fromKey(doc.getString("nivel_trayectoria")),
             estudios = doc.mapListField("estudios").map {
                 CoachStudy(
@@ -537,7 +556,7 @@ object FirestoreMappers {
         "fecha_creacion" to prop.fechaCreacion,
         "turno_de" to prop.decideId,
         "contraofertaron" to prop.contraofertaron
-    )
+    ) + listOfNotNull(prop.claseDiagnostica?.let { "clase_diagnostica" to diagnosticToMap(it) })
 
     /** Las claves son las que aceptan las reglas al crear. */
     fun reportToMap(report: AdminReport): Map<String, Any> = mapOf(
@@ -591,7 +610,8 @@ object FirestoreMappers {
             precioAnterior = doc.getLong("precio_anterior")?.toInt(),
             horarioAnterior = doc.getString("horario_anterior"),
             terminadaPor = doc.getString("terminada_por").orEmpty(),
-            terminadaEn = doc.getTimestamp("terminada_en")?.seconds
+            terminadaEn = doc.getTimestamp("terminada_en")?.seconds,
+            claseDiagnostica = diagnosticFrom(doc.get("clase_diagnostica"))
         )
     }
 }

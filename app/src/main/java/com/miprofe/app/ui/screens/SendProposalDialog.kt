@@ -31,6 +31,7 @@ fun SendProposalDialog(
     defaultRate: Int,
     defaultSchedule: String,
     defaultDiscount: String,
+    diagnostic: DiagnosticClass?,
     onDismiss: () -> Unit,
     otherDay: Boolean = false,
     onConfirm: (mensaje: String, tarifaCop: Int, descuento: String, horario: String) -> Unit
@@ -90,6 +91,7 @@ fun SendProposalDialog(
                     icon = Icons.Default.Lock,
                     message = "Tu contacto se comparte solo si la otra persona acepta"
                 )
+                diagnostic?.let { DiagnosticChip(it) }
                 PriceStepper(value = tarifaText, onChange = { tarifaText = it }, error = tarifaError, attempt = attempts)
                 ScheduleEditor(blocks = blocks, onChange = { blocks = it }, error = horarioError)
                 OutlinedTextField(

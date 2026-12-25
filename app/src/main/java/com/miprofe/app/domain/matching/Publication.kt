@@ -38,6 +38,7 @@ object Publication {
             especialidades = answers.especialidades,
             fuertes = answers.fuertes.filter { it in answers.especialidades }.take(3),
             frase = answers.frase.trim().take(90),
+            ofertaInicial = answers.ofertaInicial,
             modalidades = modes,
             zonasCobertura = if (virtualOnly) emptyList()
             else (coverage + answers.ubicacion.barrio).filter { it.isNotBlank() }.distinct(),
@@ -69,7 +70,8 @@ object Publication {
         modalidades = coach.modalidades,
         zonasCobertura = coach.zonasCobertura,
         virtualCop = coach.tarifas.asesoriaVirtualCop.takeIf { coach.modalidades != listOf(TrainingModality.VIRTUAL) },
-        paqueteCop = coach.tarifas.paqueteMensualCop
+        paqueteCop = coach.tarifas.paqueteMensualCop,
+        ofertaInicial = coach.ofertaInicial
     )
 
     fun selfCheck() {
@@ -93,7 +95,12 @@ object Publication {
 
         // Ida y vuelta: publicar sin cambiar nada no altera lo que respondió.
         val zone = User(id = "c", ubicacionBase = GeoLocation(barrio = "Belén"))
-        val full = ready.copy(zonasCobertura = listOf("Belén"), frase = "Hola")
+        val full = ready.copy(zonasCobertura = listOf("Belén"), frase = "Hola", ofertaInicial = DiagnosticClass(45, 20000))
         check(coach(full, answers(zone, full)) == full)
+
+        // La clase diagnóstica solo existe completa; gratis ignora el precio escrito.
+        check(DiagnosticClass.of(false, 45, "20000") == DiagnosticClass(45, 0))
+        check(DiagnosticClass.of(true, 30, "20000") == DiagnosticClass(30, 20000))
+        check(DiagnosticClass.of(true, 30, "") == null && DiagnosticClass.of(false, null, "") == null)
     }
 }

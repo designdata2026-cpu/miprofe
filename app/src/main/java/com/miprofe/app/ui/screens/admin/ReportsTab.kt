@@ -67,10 +67,10 @@ internal fun whenWas(seconds: Long): String = when (localDay(seconds)) {
 /** "Laureles, 2 años de experiencia". */
 internal fun coachLine(state: MiProfeUiState, coach: User?): String {
     if (coach == null) return "Ya no está en la red"
-    val years = state.coachProfiles[coach.id]?.anosExperiencia ?: 0
+    val years = state.coachProfiles[coach.id]?.anosExperiencia
     return listOfNotNull(
         coach.ubicacionBase.barrio.takeIf { it.isNotBlank() },
-        "${AdminBoard.count(years, "año", "años")} de experiencia"
+        years?.let { "${AdminBoard.count(it, "año", "años")} de experiencia" }
     ).joinToString(", ")
 }
 

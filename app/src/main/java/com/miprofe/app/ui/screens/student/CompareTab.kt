@@ -169,7 +169,8 @@ internal fun LazyListScope.compareTab(
             val free = compared.map { item -> matchingDays(item.profile, profile) }
             val schedule = best(free.map { it.size.toDouble().takeIf { n -> n > 0 } })
             val ratings = best(compared.map { it.profile.valoracionPromedio.takeIf { _ -> it.profile.totalResenas > 0 } })
-            val years = best(compared.map { it.profile.anosExperiencia.toDouble() })
+            val experience = compared.map { it.profile.anosExperiencia?.toDouble() }
+            val years = if (experience.filterNotNull().distinct().size > 1) best(experience) else emptySet()
             // Sin la zona de todos no se sabe quién queda más cerca.
             val zoned = compared.map { it.user.ubicacionBase.barrio.isNotBlank() }
             val distances = if (showDistance && zoned.all { it }) best(compared.map { -it.distanciaKm }) else emptySet()
@@ -224,7 +225,7 @@ internal fun LazyListScope.compareTab(
                     )
                 }
                 CompareRow("Valoración", compared.map { it.profile.ratingLabel }, ratings)
-                CompareRow("Experiencia", compared.map { "${it.profile.anosExperiencia} años" }, years)
+                CompareRow("Experiencia", compared.map { it.profile.experienceLabel ?: "Sin definir" }, years)
                 if (showDistance) {
                     CompareRow("Distancia", compared.mapIndexed { i, it -> if (zoned[i]) "%.1f km".format(it.distanciaKm) else "Sin zona" }, distances)
                 }

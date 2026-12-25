@@ -12,6 +12,9 @@ import com.miprofe.app.ui.components.SlotsEditor
 import com.miprofe.app.ui.components.PriceStepper
 import com.miprofe.app.ui.components.LimeStatusBar
 import com.miprofe.app.ui.components.ChipFlow
+import com.miprofe.app.ui.components.DiagnosticEditor
+import com.miprofe.app.ui.components.label
+import com.miprofe.app.domain.model.DiagnosticClass
 import com.miprofe.app.domain.model.CoachProfile
 import com.miprofe.app.domain.matching.MatchingEngine
 import android.content.Intent
@@ -89,12 +92,13 @@ private val CoachTitles = listOf(
     "¿Dónde das clase?",
     "¿Cuándo das clase?",
     "¿Cuánto cobras?",
+    "¿Ofreces una clase diagnóstica?",
     "Así queda tu tarjeta"
 )
 
 /**
- * El alumno edita aquí foto, medidas y personaje ([bodyOnly]). El coach se registra en seis pasos:
- * cuerpo, especialidades, modalidad y zona, horario, tarifa y vista previa de su tarjeta.
+ * El alumno edita aquí foto, medidas y personaje ([bodyOnly]). El coach se registra en siete pasos:
+ * cuerpo, especialidades, modalidad y zona, horario, tarifa, clase diagnóstica y vista previa de su tarjeta.
  */
 @Composable
 fun ProfileSetupScreen(
@@ -140,6 +144,10 @@ fun ProfileSetupScreen(
     var packText by rememberSaveable(user.id) { mutableStateOf(answers?.paqueteCop?.toString().orEmpty()) }
     var extraPrices by rememberSaveable(user.id) { mutableStateOf(answers?.virtualCop != null || answers?.paqueteCop != null) }
     var horarios by rememberSaveable(user.id) { mutableStateOf(answers?.horarios.orEmpty()) }
+    val offered = answers?.ofertaInicial
+    var diagPaid by rememberSaveable(user.id) { mutableStateOf(offered?.let { it.precioCop > 0 }) }
+    var diagMinutes by rememberSaveable(user.id) { mutableStateOf(offered?.duracionMin) }
+    var diagPrice by rememberSaveable(user.id) { mutableStateOf(offered?.precioCop?.takeIf { it > 0 }?.toString().orEmpty()) }
     var step by rememberSaveable {
         mutableIntStateOf(if (publishing) CoachTitles.lastIndex else saved?.paso?.coerceIn(0, CoachTitles.lastIndex) ?: 0)
     }
@@ -176,7 +184,8 @@ fun ProfileSetupScreen(
         modalidades = TrainingModality.entries.filter { it in modalidades },
         zonasCobertura = zonas.toList(),
         virtualCop = virtualText.toIntOrNull()?.takeIf { it > 0 },
-        paqueteCop = packText.toIntOrNull()?.takeIf { it > 0 }
+        paqueteCop = packText.toIntOrNull()?.takeIf { it > 0 },
+        ofertaInicial = DiagnosticClass.of(diagPaid, diagMinutes, diagPrice)
     )
 
     fun goTo(next: Int) {
@@ -281,6 +290,7 @@ fun ProfileSetupScreen(
         2 -> if (modes.isEmpty()) "¿Dónde doy clase?" else where
         3 -> if (horarios.isEmpty()) "¿Cuándo das clase?" else hours
         4 -> if (price > 0) "Cobro ${formatCopShort(price)} por sesión" else "¿Cuánto cobro?"
+        5 -> DiagnosticClass.of(diagPaid, diagMinutes, diagPrice)?.label ?: "¿Una clase para conocernos?"
         else -> "Así te ve un alumno"
     }
     val specialtiesReady = especialidades.isNotEmpty()
@@ -313,7 +323,8 @@ fun ProfileSetupScreen(
             2 -> zoneReady
             3 -> horarios.isNotEmpty()
             4 -> price > 0
-            5 -> missing.isEmpty() && !saving
+            5 -> DiagnosticClass.of(diagPaid, diagMinutes, diagPrice) != null
+            6 -> missing.isEmpty() && !saving
             else -> true
         },
         onNext = {
@@ -328,6 +339,7 @@ fun ProfileSetupScreen(
         onLater = when {
             last -> ({ finish(publish = false) })
             step == 3 -> ({ focusManager.clearFocus(); horarios = emptySet(); goTo(4) })
+            step == 5 -> ({ focusManager.clearFocus(); diagPaid = null; diagMinutes = null; diagPrice = ""; goTo(6) })
             else -> null
         },
         laterLabel = if (last) "Guardar sin publicar" else "Ahora no",
@@ -340,6 +352,7 @@ fun ProfileSetupScreen(
                     2 -> Stance.CADERA
                     3 -> Stance.SALUDA
                     4 -> Stance.CRUZADO
+                    5 -> Stance.SALUDA
                     else -> Stance.FESTEJA
                 }
                 StepFigure(shown, stance, modifier)
@@ -436,6 +449,10 @@ fun ProfileSetupScreen(
                     if (alsoVirtual) PriceField("Sesión virtual (opcional)", virtualText) { virtualText = it }
                     PriceField("Paquete mensual (opcional)", packText) { packText = it }
                 }
+            }
+            5 -> {
+                Text("Es opcional.", style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
+                DiagnosticEditor(diagPaid, { diagPaid = it }, diagMinutes, { diagMinutes = it }, diagPrice) { diagPrice = it }
             }
             else -> {
                 if (missing.isNotEmpty()) {
