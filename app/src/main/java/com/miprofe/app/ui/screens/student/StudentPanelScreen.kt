@@ -1,5 +1,8 @@
 package com.miprofe.app.ui.screens.student
 
+import com.miprofe.app.ui.screens.NoticesSheet
+import com.miprofe.app.ui.screens.NoticeBell
+import com.miprofe.app.domain.matching.Notices
 import com.miprofe.app.ui.components.ownAvatar
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,6 +66,7 @@ fun StudentPanelScreen(
     val maxDistanceKm = viewModel.maxDistanceKm
     val comparedCoachIds = viewModel.comparedCoachIds
     val inbox = viewModel.inbox
+    var noticesOpen by rememberSaveable { mutableStateOf(false) }
 
     val coachPairs = remember(state.users, state.coachProfiles) {
         CoachVisibility.visibleCoaches(state.users, state.coachProfiles)
@@ -126,6 +130,11 @@ fun StudentPanelScreen(
     }
 
     val nextSession = rememberNextSession(myProposals, studentUser.id)
+    val notices = remember(myProposals, state.reports, state.avisosVistos, state.reportesVistos) {
+        Notices.of(myProposals, state.reports, studentUser.id, state.avisosVistos, state.reportesVistos)
+    }
+    val noticesReady = state.avisosVistos != null && !state.proposalsLoading && !state.reportsLoading
+    val bell: @Composable () -> Unit = { NoticeBell(notices, noticesReady) { noticesOpen = true } }
 
     Box(touch.modifier) {
     PanelScaffold(
@@ -140,7 +149,7 @@ fun StudentPanelScreen(
         bottomStrip = { RejectStrip(inbox, studentUser.id, navController.isOn(StudentTab.BANDEJA)) }
     ) { tab ->
         when (tab) {
-            StudentTab.EXPLORADOR -> exploreTab(nextSession, state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingProposals, navController::openTab, { filtersExpanded = true }, { proposalCoachId = it.user.id }, { publishSheetOpen = true }, { id, face -> openCoachFace = face; openCoachId = id })
+            StudentTab.EXPLORADOR -> exploreTab(nextSession, state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingProposals, navController::openTab, { filtersExpanded = true }, { proposalCoachId = it.user.id }, { publishSheetOpen = true }, bell, { id, face -> openCoachFace = face; openCoachId = id })
 
             StudentTab.COMPARADOR -> compareTab(state, studentUser, profile, viewModel, coachPairs, navController::openTab, { proposalCoachId = it.user.id })
 
@@ -190,6 +199,23 @@ fun StudentPanelScreen(
     }
 
     ProposalFlows(state, studentUser, inbox)
+
+    if (noticesOpen) {
+        // Al cerrar quedan vistos los nuevos; los reportes, por su propio campo.
+        val markSeen = {
+            noticesOpen = false
+            val (reports, proposals) = notices.filter { it.isNew }.partition { it.proposal == null }
+            viewModel.markNoticesSeen(proposals.map { it.key })
+            if (reports.isNotEmpty()) viewModel.markReportsSeen(reports.map { it.key })
+        }
+        NoticesSheet(notices, studentUser, state.users, onClose = markSeen) { notice ->
+            markSeen()
+            notice.proposal?.let {
+                inbox.filter = Notices.filterFor(it)
+                navController.openTab(StudentTab.BANDEJA)
+            }
+        }
+    }
 
     // Antes de la propuesta: así "Contactar" la abre encima del coach.
     searchResults.firstOrNull { it.user.id == openCoachId }?.let { res ->

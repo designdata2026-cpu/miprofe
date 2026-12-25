@@ -122,6 +122,10 @@ async function suite(file, strict) {
     await expect(`dueño escribe ${name}`, true, commit(ana, [set(`users/${ana.uid}/private/${name}`, { a: 'b' })]));
   }
   await expect('nombre privado desconocido', false, commit(ana, [set(`users/${ana.uid}/private/otro`, { a: 'b' })]));
+  const vistos = { avisos_vistos: ['p1|pendiente|0|false'] };
+  await expect('dueño marca avisos vistos', true, commit(ana, [patch(`users/${ana.uid}/private/avisos`, vistos)]));
+  await expect('ajeno no marca avisos vistos', false, commit(sol, [patch(`users/${ana.uid}/private/avisos`, vistos)]));
+  await expect('admin no marca avisos vistos', false, commit(boss, [patch(`users/${ana.uid}/private/avisos`, vistos)]));
   for (const name of ['contacto', 'cuerpo', 'salud', 'ubicacion', 'onboarding', 'medidas']) {
     await expect(`ajeno no lee ${name}`, false, read(sol, `users/${ana.uid}/private/${name}`));
     await expect(`coach sin vínculo no lee ${name}`, false, read(leo, `users/${ana.uid}/private/${name}`));

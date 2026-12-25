@@ -52,7 +52,8 @@ internal fun LazyListScope.summaryTab(
     goTo: (CoachTab) -> Unit,
     onEditSchedule: () -> Unit,
     onPropose: (StudentSuggestion) -> Unit,
-    onPublish: () -> Unit
+    onPublish: () -> Unit,
+    bell: @Composable () -> Unit
 ) {
     val reviewed = Reports.unseen(state.reports, coachUser.id, state.reportesVistos)
     if (reviewed.isNotEmpty()) item { ReviewedReportNotice { viewModel.markReportsSeen(reviewed) } }
@@ -92,7 +93,7 @@ internal fun LazyListScope.summaryTab(
         }
     }
 
-    item { Greeting(coachUser) }
+    item { Greeting(coachUser, bell) }
 
     nextSession?.let { session ->
         item { NextSessionCard(state, coachUser, session) }
@@ -157,7 +158,7 @@ internal fun PausedNotice() {
 }
 
 @Composable
-private fun Greeting(coach: User) {
+private fun Greeting(coach: User, bell: @Composable () -> Unit) {
     val zone = coach.ubicacionBase.barrio
     val role = if (coach.estadoVerificacion == VerificationStatus.VERIFICADO) "Coach verificado" else "Coach"
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -175,6 +176,7 @@ private fun Greeting(coach: User) {
                 color = MiProfeTextMuted
             )
         }
+        bell()
     }
 }
 

@@ -32,6 +32,7 @@ class MiProfeApplication : Application() {
             com.miprofe.app.domain.catalog.AdminBoard.selfCheck()
             com.miprofe.app.domain.matching.CoachVisibility.selfCheck()
             com.miprofe.app.domain.matching.CoachTextSearch.selfCheck()
+            com.miprofe.app.domain.matching.Notices.selfCheck()
             Suggestions.selfCheck()
             Pills.selfCheck()
             ScheduleFit.selfCheck()

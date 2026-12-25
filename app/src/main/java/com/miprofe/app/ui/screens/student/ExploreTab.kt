@@ -1,5 +1,6 @@
 package com.miprofe.app.ui.screens.student
 
+import androidx.compose.runtime.Composable
 import com.miprofe.app.ui.components.ReviewedReportNotice
 import com.miprofe.app.domain.catalog.Reports
 import com.miprofe.app.ui.components.coachSchedulesToPairs
@@ -98,6 +99,7 @@ internal fun LazyListScope.exploreTab(
     onOpenFilters: () -> Unit,
     onContact: (CoachSearchResult) -> Unit,
     onPublish: () -> Unit,
+    bell: @Composable () -> Unit,
     onOpenCoach: (id: String, face: Rect) -> Unit
 ) {
     val filterModality = if (viewModel.modalityFiltered) viewModel.modalityOverride else profile.modalidadPreferida
@@ -137,6 +139,7 @@ internal fun LazyListScope.exploreTab(
                     color = MiProfeTextMuted
                 )
             }
+            bell()
         }
     }
 

@@ -1,5 +1,8 @@
 package com.miprofe.app.ui.screens.coach
 
+import com.miprofe.app.ui.screens.NoticesSheet
+import com.miprofe.app.ui.screens.NoticeBell
+import com.miprofe.app.domain.matching.Notices
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.miprofe.app.ui.components.ownAvatar
 import androidx.compose.foundation.layout.*
@@ -57,6 +60,7 @@ fun CoachPanelScreen(
     var onlyMyZones by rememberSaveable { mutableStateOf(false) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val inbox = viewModel.inbox
+    var noticesOpen by rememberSaveable { mutableStateOf(false) }
 
     val rejectingId = inbox.rejecting?.id
     val myProposals = remember(state.proposals, coachUser.id, rejectingId) {
@@ -106,6 +110,11 @@ fun CoachPanelScreen(
     val proposalTargetStudent = suggestedStudents.firstOrNull { it.user.id == studentTargetId }
 
     val nextSession = rememberNextSession(myProposals, coachUser.id)
+    val notices = remember(myProposals, state.reports, state.avisosVistos, state.reportesVistos) {
+        Notices.of(myProposals, state.reports, coachUser.id, state.avisosVistos, state.reportesVistos)
+    }
+    val noticesReady = state.avisosVistos != null && !state.proposalsLoading && !state.reportsLoading
+    val bell: @Composable () -> Unit = { NoticeBell(notices, noticesReady) { noticesOpen = true } }
 
     PanelScaffold(
         navController = navController,
@@ -123,7 +132,8 @@ fun CoachPanelScreen(
                 goTo = navController::openTab,
                 onEditSchedule = { editSchedule = true; navController.openTab(CoachTab.PERFIL) },
                 onPropose = { studentTargetId = it.user.id },
-                onPublish = onPublish
+                onPublish = onPublish,
+                bell = bell
             )
 
             CoachTab.SOLICITUDES -> requestsTab(
@@ -192,6 +202,23 @@ fun CoachPanelScreen(
     }
 
     ProposalFlows(state, coachUser, inbox)
+
+    if (noticesOpen) {
+        // Al cerrar quedan vistos los nuevos; los reportes, por su propio campo.
+        val markSeen = {
+            noticesOpen = false
+            val (reports, proposals) = notices.filter { it.isNew }.partition { it.proposal == null }
+            viewModel.markNoticesSeen(proposals.map { it.key })
+            if (reports.isNotEmpty()) viewModel.markReportsSeen(reports.map { it.key })
+        }
+        NoticesSheet(notices, coachUser, state.users, onClose = markSeen) { notice ->
+            markSeen()
+            notice.proposal?.let {
+                inbox.filter = Notices.filterFor(it)
+                navController.openTab(CoachTab.PROPUESTAS)
+            }
+        }
+    }
 
     if (filtersOpen) {
         RequestFilters(requestModality, onlyMyZones, onDismiss = { filtersOpen = false }) { modality, zones ->

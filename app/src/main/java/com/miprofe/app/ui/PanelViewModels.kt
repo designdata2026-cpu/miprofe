@@ -59,6 +59,7 @@ class StudentViewModel(private val repository: MiProfeRepository, userId: String
     val inbox = ProposalInbox(repository, viewModelScope)
     val report = ReportForm(repository, viewModelScope)
     val markReportsSeen = repository::markReportsSeen
+    val markNoticesSeen = repository::markNoticesSeen
 
     override fun onCleared() = inbox.commitReject()
 
@@ -115,6 +116,7 @@ class CoachViewModel(private val repository: MiProfeRepository) : ViewModel() {
     val inbox = ProposalInbox(repository, viewModelScope)
     val report = ReportForm(repository, viewModelScope)
     val markReportsSeen = repository::markReportsSeen
+    val markNoticesSeen = repository::markNoticesSeen
 
     override fun onCleared() = inbox.commitReject()
 

@@ -99,6 +99,8 @@ object PanelIcons {
     val Reportes = stroke("M6 21V4M6 5c4-2.5 7 2 12-.5v9c-5 2.5-8-2-12 .5")
     val Catalogos = stroke("M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01")
 
+    val Campana = stroke("M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4")
+
     internal fun stroke(path: String): ImageVector =
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
             .addPath(

@@ -3,6 +3,7 @@ package com.miprofe.app.data.repository
 import android.os.Build
 import com.miprofe.app.domain.matching.CoachVisibility
 import com.miprofe.app.domain.matching.MatchingEngine
+import com.miprofe.app.domain.matching.Notices
 import com.miprofe.app.domain.matching.Publication
 import java.time.LocalDate
 import com.google.firebase.FirebaseNetworkException
@@ -59,6 +60,8 @@ data class MiProfeUiState(
     val reports: List<AdminReport> = if (BuildConfig.DEBUG) SeedData.reports else emptyList(),
     /** Reportes resueltos que ya se avisaron; null mientras no se lea private/avisos. */
     val reportesVistos: Set<String>? = null,
+    /** Claves de los avisos ya vistos; null mientras no se lea private/avisos. */
+    val avisosVistos: Set<String>? = null,
     /** Por qué se rechazó la cuenta propia (private/revision). */
     val motivoRechazo: String? = null,
     val objetivosCatalog: List<CatalogItem> = GymCatalogs.objetivosGimnasio,
@@ -125,6 +128,11 @@ class MiProfeRepository(
         var location: Map<String, Any?>? = null
         var bodyKnown = false
         var noticesKnown = false
+        /** Si a private/avisos le faltaba avisos_vistos; se decide una sola vez por sesión. */
+        var noticesMissing: Boolean? = null
+        var noticesCreated = false
+        /** Las propuestas propias según el servidor. */
+        var proposals: List<ConnectionProposal>? = null
         var underage = false
         val otherContacts = mutableMapOf<String, Map<String, Any?>>()
         val contactTargets = MutableStateFlow(emptySet<String>())
@@ -222,6 +230,7 @@ class MiProfeRepository(
                 ageStatus = AgeStatus.OK,
                 setupLoaded = true,
                 reportesVistos = it.reportesVistos.orEmpty(),
+                avisosVistos = it.avisosVistos.orEmpty(),
                 statusMessage = null
             )
         }
@@ -1076,6 +1085,12 @@ class MiProfeRepository(
                     cache.noticesKnown = true
                     val seen = (it.get("reportes_vistos") as? List<*>).orEmpty().filterIsInstance<String>().toSet()
                     _uiState.update { state -> state.copy(reportesVistos = state.reportesVistos.orEmpty() + seen) }
+                    val notices = (it.get("avisos_vistos") as? List<*>)?.filterIsInstance<String>()
+                    if (notices != null) _uiState.update { state -> state.copy(avisosVistos = state.avisosVistos.orEmpty() + notices) }
+                    if (cache.noticesMissing == null && !it.metadata.isFromCache && !it.metadata.hasPendingWrites()) {
+                        cache.noticesMissing = notices == null
+                        createSeenNotices(uid)
+                    }
                 }
                 publishUsers(uid)
             }
@@ -1243,9 +1258,34 @@ class MiProfeRepository(
                     .mapNotNull { FirestoreMappers.proposalFrom(it) }
                     .sortedByDescending { it.fechaCreacion }
                 _uiState.update { it.copy(proposals = keepSeedIfEmpty(remote, it.proposals)) }
+                if (fromServer && !isAdminClaim) {
+                    cache.proposals = remote
+                    createSeenNotices(uid)
+                }
                 reconcileAcceptedProposals(uid)
             }
         }
+    }
+
+    /** La primera vez, lo ya cerrado nace visto para que la campana no estrene con historia vieja. */
+    private fun createSeenNotices(uid: String) {
+        if (cache.noticesMissing != true || cache.noticesCreated) return
+        val closed = Notices.closedKeys(cache.proposals ?: return)
+        cache.noticesCreated = true
+        scope.launch { writeSeenNotices(uid, closed) }
+    }
+
+    private suspend fun writeSeenNotices(uid: String, keys: List<String>) {
+        write("No se pudo guardar el aviso") { db, batch ->
+            batch.set(db.privateDoc(uid, Private.NOTICES), mapOf("avisos_vistos" to FieldValue.arrayUnion(*keys.toTypedArray())), SetOptions.merge())
+        }
+    }
+
+    fun markNoticesSeen(keys: List<String>) {
+        val me = _uiState.value.currentUser ?: return
+        if (keys.isEmpty()) return
+        _uiState.update { it.copy(avisosVistos = it.avisosVistos.orEmpty() + keys) }
+        scope.launch { writeSeenNotices(me.id, keys) }
     }
 
     private fun finishCoachLoading() {
