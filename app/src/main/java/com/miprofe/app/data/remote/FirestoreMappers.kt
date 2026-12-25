@@ -317,6 +317,7 @@ object FirestoreMappers {
         "metodologia" to profile.metodologia,
         "zonas_cobertura" to profile.zonasCobertura,
         "frase" to profile.frase,
+        "estado_publicacion" to if (profile.borrador) "borrador" else "publicado",
         "fuertes" to profile.fuertes,
         "modalidades" to profile.modalidades.map { it.key },
         "disponibilidad_horaria" to profile.disponibilidadHoraria.map {
@@ -347,6 +348,8 @@ object FirestoreMappers {
             userId = doc.getString("user_id") ?: doc.id,
             especialidades = specialties,
             frase = doc.getString("frase").orEmpty().take(90),
+            // Sin el campo es una cuenta anterior: vale como publicada.
+            borrador = doc.getString("estado_publicacion") == "borrador",
             fuertes = doc.stringListField("fuertes").filter { it in specialties }.take(3),
             anosExperiencia = (doc.getLong("anos_experiencia") ?: 1L).toInt(),
             nivelTrayectoria = CoachTrajectory.fromKey(doc.getString("nivel_trayectoria")),

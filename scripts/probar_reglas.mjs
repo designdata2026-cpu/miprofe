@@ -101,6 +101,20 @@ async function suite(file, strict) {
   await expect('registro de coach', true, commit(leo, registration(leo, 'coach')));
   await expect('registro de otro alumno', true, commit(sol, registration(sol, 'alumno')));
 
+  // El coach nace en borrador y publica con todo en un lote, como la app.
+  const pub = await account('pub@ejemplo.test');
+  await expect('registro de coach en borrador', true, commit(pub, [
+    ...registration(pub, 'coach').slice(0, 3),
+    set(`coach_profiles/${pub.uid}`, { user_id: pub.uid, estado_publicacion: 'borrador' })]));
+  await expect('el coach publica en un lote', true, commit(pub, [
+    patch(`users/${pub.uid}`, { ...profile('coach'), perfil_completado: true }),
+    set(`users/${pub.uid}/private/contacto`, { email: pub.email, telefono: '' }),
+    set(`users/${pub.uid}/private/cuerpo`, { anio_nacimiento: YEAR - 30, mayor_de_edad: true }),
+    set(`users/${pub.uid}/private/ubicacion`, { latitud: 6, longitud: -75 }),
+    stamped(`users/${pub.uid}/consentimientos/u1`, { tipo: 'ubicacion', otorgado: true }, 'fecha'),
+    patch(`coach_profiles/${pub.uid}`, { user_id: pub.uid, estado_publicacion: 'publicado' }),
+    set(`users/${pub.uid}/private/onboarding`, { rol: 'coach', paso: 5 })]));
+
   const kid = await account('menor@ejemplo.test');
   await expect('un menor no guarda año', false, commit(kid, registration(kid, 'alumno', YEAR - 15)));
 

@@ -2,6 +2,7 @@ package com.miprofe.app.data.repository
 
 import android.os.Build
 import com.miprofe.app.domain.matching.MatchingEngine
+import com.miprofe.app.domain.matching.Publication
 import java.time.LocalDate
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
@@ -274,7 +275,7 @@ class MiProfeRepository(
         )
 
         // Sin nada puesto: lo llena con lo que responda en "Tu perfil".
-        val newCoach = if (rol == UserRole.COACH) CoachProfile(userId = newUser.id, modalidades = emptyList()) else null
+        val newCoach = if (rol == UserRole.COACH) CoachProfile(userId = newUser.id, modalidades = emptyList(), borrador = true) else null
         val newStudent = if (rol == UserRole.ALUMNO) StudentProfile(userId = newUser.id) else null
 
         cache.body = FirestoreMappers.bodyToMap(newUser)
@@ -307,56 +308,53 @@ class MiProfeRepository(
         return Result.success(newUser)
     }
 
-    /** "Tu perfil" del coach; el alumno usa el cuestionario. */
-    fun updateUserProfileSetup(userId: String, answers: SetupAnswers) {
-        val before = _uiState.value.currentUser?.takeIf { it.id == userId } ?: return
-        val modalities = answers.modalidades
-        val virtualOnly = modalities == listOf(TrainingModality.VIRTUAL)
-        val updated = before.copy(
-            fotoPerfilUri = answers.fotoPerfilUri,
-            generoCuerpo = answers.generoCuerpo,
-            avatar = answers.avatar,
-            figuraFija = answers.figuraFija,
-            // Solo virtual no tiene zona.
-            ubicacionBase = if (virtualOnly) GeoLocation(barrio = "", ciudad = "") else answers.ubicacion,
-            perfilCompletado = true
-        )
-        val coach = _uiState.value.coachProfiles[userId]?.let { cp ->
-            val coverage = answers.zonasCobertura.takeIf { TrainingModality.DOMICILIO in modalities }.orEmpty()
-            cp.copy(
-                especialidades = answers.especialidades,
-                fuertes = answers.fuertes.filter { it in answers.especialidades }.take(3),
-                frase = answers.frase.trim().take(90),
-                modalidades = modalities,
-                zonasCobertura = if (virtualOnly) emptyList()
-                else (coverage + updated.ubicacionBase.barrio).filter { it.isNotBlank() }.distinct(),
-                disponibilidadHoraria = answers.horarios.groupBy { it.first }
-                    .map { (day, slots) -> DaySchedule(day, slots.map { it.second }) },
-                tarifas = CoachRates(
-                    sesionPresencialCop = answers.presupuestoCop,
-                    paqueteMensualCop = answers.paqueteCop,
-                    asesoriaVirtualCop = answers.virtualCop.takeIf { !virtualOnly && TrainingModality.VIRTUAL in modalities }
-                )
-            )
+    /**
+     * "Tu perfil" del coach: todo en un lote y con transacción, así sin red falla en vez de quedar en cola.
+     * [profile] es el mismo que se vio en la vista previa.
+     */
+    suspend fun saveCoachSetup(userId: String, answers: SetupAnswers, profile: CoachProfile, publish: Boolean): Boolean =
+        scope.async { saveCoach(userId, answers, profile, publish) }.await()
+
+    private suspend fun saveCoach(userId: String, answers: SetupAnswers, profile: CoachProfile, publish: Boolean): Boolean {
+        val before = _uiState.value.currentUser?.takeIf { it.id == userId } ?: return false
+        val updated = Publication.user(before, answers)
+        val coach = profile.copy(borrador = !publish)
+        val db = activeFirestore()
+        if (db != null) {
+            val exact = !FirestoreMappers.isZoneCenter(updated.ubicacionBase)
+            val result = runCatching {
+                db.runTransaction<Unit> { tx ->
+                    tx.set(db.userDoc(userId), FirestoreMappers.userToMap(updated), SetOptions.merge())
+                    tx.set(db.privateDoc(userId, Private.CONTACT), FirestoreMappers.contactToMap(updated))
+                    FirestoreMappers.bodyToMap(updated)?.let { tx.set(db.privateDoc(userId, Private.BODY), it) }
+                    val location = db.privateDoc(userId, Private.LOCATION)
+                    if (exact) tx.set(location, FirestoreMappers.locationToMap(updated.ubicacionBase)) else tx.delete(location)
+                    // El permiso se registra la primera vez que se guarda el punto exacto.
+                    if (exact && FirestoreMappers.isZoneCenter(before.ubicacionBase)) {
+                        tx.set(db.userDoc(userId).collection(Collections.CONSENTS).document(), consentData("ubicacion", true))
+                    }
+                    tx.set(db.collection(Collections.COACH_PROFILES).document(userId), FirestoreMappers.coachProfileToMap(coach), SetOptions.merge())
+                    tx.set(db.privateDoc(userId, Private.ONBOARDING), FirestoreMappers.setupToMap(updated.rol, 5, answers, finished = true))
+                    Unit
+                }.await()
+            }
+            result.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusMessage = failText("No se pudo guardar tu perfil. Revisa tu conexión e inténtalo de nuevo", err), statusIsError = true)
+                }
+                return false
+            }
         }
         _uiState.update { state ->
             state.copy(
                 users = state.users.map { if (it.id == userId) updated else it },
                 currentUser = updated,
-                coachProfiles = coach?.let { state.coachProfiles + (userId to it) } ?: state.coachProfiles,
-                statusMessage = "Perfil guardado"
+                coachProfiles = state.coachProfiles + (userId to coach),
+                statusMessage = if (publish) "Perfil publicado" else "Perfil guardado sin publicar",
+                statusIsError = false
             )
         }
-        scope.launch {
-            persistOwnData(before, updated)
-            coach?.let { persistCoachProfileToFirestore(it) }
-            write("No se pudo guardar el avance") { db, batch ->
-                batch.set(
-                    db.privateDoc(userId, Private.ONBOARDING),
-                    FirestoreMappers.setupToMap(updated.rol, 3, answers, finished = true)
-                )
-            }
-        }
+        return true
     }
 
     /** Se llama al cambiar de paso en "Tu perfil": al volver a abrir sigue en el mismo. */

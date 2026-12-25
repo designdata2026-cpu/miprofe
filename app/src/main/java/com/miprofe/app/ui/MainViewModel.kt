@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 enum class Entry { IDLE, SENDING, DONE }
 
@@ -108,12 +109,26 @@ class MainViewModel(private val repository: MiProfeRepository) : ViewModel() {
     }
 
     // ---- Perfil ----
+    /** El editor de foto, medidas y personaje. */
     fun saveProfileSetup(userId: String, answers: SetupAnswers) {
-        val me = repository.uiState.value.currentUser
-        // Con el perfil ya completo, el editor solo toca foto, medidas y personaje.
-        if (me?.rol == UserRole.ALUMNO || me?.perfilCompletado == true) repository.updateBody(userId, answers)
-        else repository.updateUserProfileSetup(userId, answers)
+        repository.updateBody(userId, answers)
         _editingBodyProfile.value = false
+    }
+
+    private val _saving = MutableStateFlow(false)
+    val saving: StateFlow<Boolean> = _saving.asStateFlow()
+
+    /** El registro del coach o su publicación: la pantalla se queda hasta que se guarde. */
+    fun saveCoachSetup(userId: String, answers: SetupAnswers, profile: CoachProfile, publish: Boolean) {
+        if (_saving.value) return
+        _saving.value = true
+        viewModelScope.launch {
+            try {
+                if (repository.saveCoachSetup(userId, answers, profile, publish)) _editingStep.value = null
+            } finally {
+                _saving.value = false
+            }
+        }
     }
 
     val saveSetupProgress = repository::saveSetupProgress

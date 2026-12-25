@@ -43,6 +43,7 @@ fun CoachPanelScreen(
     coachUser: User,
     onSignOut: () -> Unit,
     onOpenAvatarSetup: () -> Unit,
+    onPublish: () -> Unit,
     viewModel: CoachViewModel = panelViewModel("coach:${coachUser.id}") { CoachViewModel(it) }
 ) {
     val profile = state.coachProfiles[coachUser.id] ?: CoachProfile(userId = coachUser.id)
@@ -120,7 +121,8 @@ fun CoachPanelScreen(
                 state, nextSession, coachUser, profile, viewModel, suggestedStudents, activeStudentsCount, myProposals.count { it.estado == ProposalStatus.PENDIENTE },
                 goTo = navController::openTab,
                 onEditSchedule = { editSchedule = true; navController.openTab(CoachTab.PERFIL) },
-                onPropose = { studentTargetId = it.user.id }
+                onPropose = { studentTargetId = it.user.id },
+                onPublish = onPublish
             )
 
             CoachTab.SOLICITUDES -> requestsTab(

@@ -53,6 +53,8 @@ import com.miprofe.app.ui.screens.student.StudentPanelScreen
 import com.miprofe.app.ui.screens.student.SuggestionsScreen
 import com.miprofe.app.ui.theme.MiProfeTheme
 
+private const val PUBLISH_STEP = "publicar"
+
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -171,16 +173,26 @@ class MainActivity : ComponentActivity() {
                                     onSaveHealth = viewModel.saveHealth,
                                     onClose = viewModel::closeStep
                                 )
-                            } else if (!user.perfilCompletado || editing) {
+                            } else if (!user.perfilCompletado || editing || (user.rol == UserRole.COACH && step == PUBLISH_STEP)) {
+                                val publishing = user.rol == UserRole.COACH && user.perfilCompletado && step == PUBLISH_STEP
+                                val saving by viewModel.saving.collectAsState()
                                 val sp = shown.studentProfiles[user.id]
                                 ProfileSetupScreen(
                                     user = user,
                                     progress = shown.setupProgress,
                                     initialObjetivo = sp?.objetivo ?: "hipertrofia",
-                                    bodyOnly = user.rol == UserRole.ALUMNO || user.perfilCompletado,
+                                    bodyOnly = user.rol == UserRole.ALUMNO || (user.perfilCompletado && !publishing),
                                     onProgress = { step, answers -> viewModel.saveSetupProgress(step, answers) },
                                     onSaveAndContinue = { viewModel.saveProfileSetup(user.id, it) },
-                                    onCancel = if (user.perfilCompletado) viewModel::closeBodyProfileEditor else null,
+                                    onCancel = when {
+                                        publishing -> viewModel::closeStep
+                                        user.perfilCompletado -> viewModel::closeBodyProfileEditor
+                                        else -> null
+                                    },
+                                    profile = shown.coachProfiles[user.id],
+                                    publishing = publishing,
+                                    saving = saving,
+                                    onFinish = { answers, profile, publish -> viewModel.saveCoachSetup(user.id, answers, profile, publish) },
                                     offering = viewModel.offeringAvatar,
                                     coaches = shown.coachProfiles.values.filter { it.userId != user.id }
                                 )
@@ -206,7 +218,8 @@ class MainActivity : ComponentActivity() {
                                             state = shown,
                                             coachUser = user,
                                             onSignOut = viewModel::signOut,
-                                            onOpenAvatarSetup = viewModel::openBodyProfileEditor
+                                            onOpenAvatarSetup = viewModel::openBodyProfileEditor,
+                                            onPublish = { viewModel.openStep(PUBLISH_STEP) }
                                         )
 
                                         UserRole.ADMIN -> AdminPanelScreen(

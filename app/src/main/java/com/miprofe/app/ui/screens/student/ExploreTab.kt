@@ -279,7 +279,7 @@ private fun CoachEntry(
                     AvatarFigure(publicAvatar(res.user), Stance.CADERA, Modifier.fillMaxWidth().height(170.dp))
                 }
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CoachName(res.user, MaterialTheme.typography.titleLarge)
+                    CoachName(res.user, MaterialTheme.typography.titleLarge, res.profile.frase)
                     CoachSummary(res, match, showDistance)
                     CoachActions(compared, canCompare, onContact, onCompare)
                     TextButton(onClick = { credentials = !credentials }, contentPadding = PaddingValues(horizontal = 4.dp)) {
@@ -334,12 +334,12 @@ private fun CoachEntry(
 /** Por qué encaja, sus datos, el precio y la promo. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CoachSummary(res: CoachSearchResult, match: CoachMatch, showDistance: Boolean) {
+internal fun CoachSummary(res: CoachSearchResult, match: CoachMatch?, showDistance: Boolean) {
     val coach = res.profile
     val specialties = coach.especialidades.joinToString(", ") { GymCatalogs.especialidadLabel(it) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        MatchReason(match)
-        if (match.asked > 0) {
+        match?.let { MatchReason(it) }
+        if (match != null && match.asked > 0) {
             Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 repeat(match.asked) { i ->
                     Box(
@@ -363,7 +363,7 @@ internal fun CoachSummary(res: CoachSearchResult, match: CoachMatch, showDistanc
         if (specialties.isNotEmpty()) {
             Text(specialties, style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
         }
-        PriceLine(res)
+        if (res.tarifaEfectivaCop > 0) PriceLine(res)
         if (coach.descuentoActivo.habilitado && coach.descuentoActivo.condiciones.isNotBlank()) {
             Surface(color = MiProfeSuccessBg, contentColor = MiProfeSuccessFg, shape = RoundedCornerShape(8.dp)) {
                 Text(
@@ -401,8 +401,10 @@ private fun PriceLine(res: CoachSearchResult) {
 @Composable
 internal fun CoachDetails(coach: CoachProfile) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (coach.frase.isNotBlank()) Text(coach.frase, style = MaterialTheme.typography.bodyMedium, color = MiProfeInk)
-        Text(coach.metodologia, style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
+        if (coach.modalidades.isNotEmpty()) {
+            Text(coach.modalidades.joinToString(" · ") { it.label }, style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
+        }
+        if (coach.metodologia.isNotBlank()) Text(coach.metodologia, style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
         val slots = coachSchedulesToPairs(coach.disponibilidadHoraria)
         Text(if (slots.isEmpty()) "Horario por definir" else slotsSentence(slots), style = MaterialTheme.typography.bodySmall, color = MiProfeInk)
         coach.estudios.forEach {
@@ -436,9 +438,10 @@ internal fun CoachActions(
 }
 
 @Composable
-internal fun CoachName(user: User, style: TextStyle) {
+internal fun CoachName(user: User, style: TextStyle, frase: String) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(user.nombre, style = style, fontWeight = FontWeight.SemiBold, color = MiProfeInk)
+        if (frase.isNotBlank()) Text(frase, style = MaterialTheme.typography.bodyMedium, color = MiProfeInk)
         CoachBadge(user)
     }
 }

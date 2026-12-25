@@ -87,7 +87,7 @@ internal fun CoachScreen(
                     }
                     Column(fade.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column {
-                            CoachName(res.user, MaterialTheme.typography.headlineSmall)
+                            CoachName(res.user, MaterialTheme.typography.headlineSmall, res.profile.frase)
                             Text(
                                 if (res.user.estadoVerificacion == VerificationStatus.VERIFICADO) "Revisamos su identidad y soportes."
                                 else "Perfil nuevo. Aún no revisamos sus datos.",

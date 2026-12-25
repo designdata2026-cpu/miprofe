@@ -304,7 +304,9 @@ data class CoachProfile(
     /** Cómo se presenta, hasta 90 caracteres. */
     val frase: String = "",
     /** Hasta tres de sus especialidades. */
-    val fuertes: List<String> = emptyList()
+    val fuertes: List<String> = emptyList(),
+    /** Guardado sin publicar: ningún alumno lo ve. */
+    val borrador: Boolean = false
 )
 
 /** La tarifa con la que se presenta: la virtual solo si no da clase en persona. */

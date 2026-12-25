@@ -15,7 +15,7 @@ object CoachVisibility {
             if (user.rol != UserRole.COACH || !user.activo || !user.perfilCompletado || user.pausado ||
                 user.estadoVerificacion == VerificationStatus.RECHAZADO
             ) return@mapNotNull null
-            val profile = profiles[user.id] ?: return@mapNotNull null
+            val profile = profiles[user.id]?.takeUnless { it.borrador } ?: return@mapNotNull null
             if (user.estadoVerificacion == VerificationStatus.VERIFICADO) return@mapNotNull user to profile
             val open = profile.modalidades - TrainingModality.DOMICILIO
             if (open.isEmpty()) null else user to profile.copy(modalidades = open)
@@ -30,6 +30,7 @@ object CoachVisibility {
             visibleCoaches(listOf(user), mapOf(user.id to profile)).singleOrNull()?.second?.modalidades
 
         check(seen(verified) == both.modalidades)
+        check(seen(verified, both.copy(borrador = true)) == null)
         check(seen(pending) == listOf(TrainingModality.PRESENCIAL))
         check(seen(pending, CoachProfile(modalidades = home)) == null)
         check(seen(verified, CoachProfile(modalidades = home)) == home)

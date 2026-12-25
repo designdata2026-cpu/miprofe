@@ -69,7 +69,7 @@ object MatchingEngine {
     /** Lo que se cobra en [zone]; con menos de tres coaches no se dice: sería el precio de alguien. */
     fun zoneRates(coaches: Collection<CoachProfile>, zone: String, modality: TrainingModality): Pair<Int, Int>? {
         val rates = coaches
-            .filter { coach -> modality in coach.modalidades && coach.zonasCobertura.any { GymCatalogs.sameZone(it, zone) } }
+            .filter { coach -> !coach.borrador && modality in coach.modalidades && coach.zonasCobertura.any { GymCatalogs.sameZone(it, zone) } }
             .map { effectiveRateCop(it, modality) }
             .filter { it > 0 }
         return if (zone.isNotBlank() && rates.size >= 3) rates.min() to rates.max() else null

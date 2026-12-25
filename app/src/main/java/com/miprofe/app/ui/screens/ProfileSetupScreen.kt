@@ -11,7 +11,6 @@ import com.miprofe.app.ui.components.Stance
 import com.miprofe.app.ui.components.SlotsEditor
 import com.miprofe.app.ui.components.PriceStepper
 import com.miprofe.app.ui.components.LimeStatusBar
-import com.miprofe.app.ui.components.HeadCircle
 import com.miprofe.app.ui.components.ChipFlow
 import com.miprofe.app.domain.model.CoachProfile
 import com.miprofe.app.domain.matching.MatchingEngine
@@ -73,6 +72,15 @@ import com.miprofe.app.ui.theme.MiProfeInk
 import com.miprofe.app.ui.theme.MiProfeMono
 import com.miprofe.app.ui.theme.MiProfeRaised
 import com.miprofe.app.ui.theme.MiProfeTextMuted
+import com.miprofe.app.domain.matching.Publication
+import com.miprofe.app.domain.model.CoachSearchResult
+import com.miprofe.app.domain.model.VerificationStatus
+import com.miprofe.app.ui.components.AvatarFigure
+import com.miprofe.app.ui.components.publicAvatar
+import com.miprofe.app.ui.screens.student.CoachDetails
+import com.miprofe.app.ui.screens.student.CoachName
+import com.miprofe.app.ui.screens.student.CoachSummary
+import com.miprofe.app.ui.theme.MiProfeLime
 import kotlin.math.roundToInt
 
 private val CoachTitles = listOf(
@@ -101,12 +109,18 @@ fun ProfileSetupScreen(
     /** Recién terminado el cuestionario: se puede dejar para después y la foto ya se pidió. */
     offering: Boolean = false,
     /** Los demás coaches, para decir lo que se cobra en la zona. */
-    coaches: Collection<CoachProfile> = emptyList()
+    coaches: Collection<CoachProfile> = emptyList(),
+    /** El perfil guardado del coach: la vista previa lo completa con lo respondido. */
+    profile: CoachProfile? = null,
+    /** Abierta desde el panel: arranca en la vista previa con lo ya guardado. */
+    publishing: Boolean = false,
+    saving: Boolean = false,
+    onFinish: (SetupAnswers, CoachProfile, publish: Boolean) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     // Si se cerró a medias, se retoma lo guardado; al editar un perfil ya completo, lo actual.
     val saved = progress?.takeIf { !user.perfilCompletado }
-    val answers = saved?.respuestas
+    val answers = saved?.respuestas ?: profile?.takeIf { publishing }?.let { Publication.answers(user, it) }
     var fotoUri by rememberSaveable(user.id) { mutableStateOf(answers?.fotoPerfilUri ?: user.fotoPerfilUri) }
     var pesoKg by rememberSaveable(user.id) { mutableStateOf(if (answers != null) answers.pesoKg else user.pesoKg) }
     var estaturaCm by rememberSaveable(user.id) { mutableStateOf(if (answers != null) answers.estaturaCm else user.estaturaCm) }
@@ -126,7 +140,9 @@ fun ProfileSetupScreen(
     var packText by rememberSaveable(user.id) { mutableStateOf(answers?.paqueteCop?.toString().orEmpty()) }
     var extraPrices by rememberSaveable(user.id) { mutableStateOf(answers?.virtualCop != null || answers?.paqueteCop != null) }
     var horarios by rememberSaveable(user.id) { mutableStateOf(answers?.horarios.orEmpty()) }
-    var step by rememberSaveable { mutableIntStateOf(saved?.paso?.coerceIn(0, CoachTitles.lastIndex) ?: 0) }
+    var step by rememberSaveable {
+        mutableIntStateOf(if (publishing) CoachTitles.lastIndex else saved?.paso?.coerceIn(0, CoachTitles.lastIndex) ?: 0)
+    }
     val focusManager = LocalFocusManager.current
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -270,27 +286,51 @@ fun ProfileSetupScreen(
     val specialtiesReady = especialidades.isNotEmpty()
     val zoneReady = modes.isNotEmpty() && (virtualOnly || zone.isNotBlank())
 
+    val verified = user.estadoVerificacion == VerificationStatus.VERIFICADO
+    val stored = profile ?: CoachProfile(userId = user.id, modalidades = emptyList())
+    val previewUser = Publication.user(user, currentAnswers())
+    // Publicar sin tocar nada no reescribe lo guardado.
+    val draft = if (publishing && currentAnswers() == before) stored else Publication.coach(stored, currentAnswers())
+    val missing = Publication.missing(draft, previewUser.ubicacionBase.barrio, verified)
+    fun finish(publish: Boolean) {
+        focusManager.clearFocus()
+        if (!saving) onFinish(currentAnswers(), draft, publish)
+    }
+    val last = step == CoachTitles.lastIndex
+
     LimeStatusBar()
     StepScreen(
         step = step,
         titles = CoachTitles,
         speech = speech,
-        button = if (step == CoachTitles.lastIndex) "Guardar y entrar" else "Seguir",
+        button = when {
+            !last -> "Seguir"
+            saving -> "Guardando…"
+            else -> "Publicar"
+        },
         ready = when (step) {
             1 -> specialtiesReady
             2 -> zoneReady
             3 -> horarios.isNotEmpty()
             4 -> price > 0
-            5 -> specialtiesReady && zoneReady && price > 0
+            5 -> missing.isEmpty() && !saving
             else -> true
         },
         onNext = {
             focusManager.clearFocus()
-            if (step < CoachTitles.lastIndex) goTo(step + 1) else onSaveAndContinue(currentAnswers())
+            if (!last) goTo(step + 1) else finish(publish = true)
         },
-        onBack = if (step > 0) ({ goTo(step - 1) }) else null,
-        onLater = if (step == 3) ({ focusManager.clearFocus(); horarios = emptySet(); goTo(4) }) else null,
-        laterLabel = "Ahora no",
+        onBack = when {
+            publishing && (last || step == 0) -> cancel
+            step > 0 -> ({ goTo(step - 1) })
+            else -> null
+        },
+        onLater = when {
+            last -> ({ finish(publish = false) })
+            step == 3 -> ({ focusManager.clearFocus(); horarios = emptySet(); goTo(4) })
+            else -> null
+        },
+        laterLabel = if (last) "Guardar sin publicar" else "Ahora no",
         figure = { modifier ->
             if (step == 0) {
                 live(modifier)
@@ -398,33 +438,59 @@ fun ProfileSetupScreen(
                 }
             }
             else -> {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MiProfeCard,
-                    border = BorderStroke(1.dp, MiProfeBorder)
-                ) {
-                    Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        HeadCircle(shown, 64.dp)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(user.nombre, style = MaterialTheme.typography.titleMedium, color = MiProfeInk)
-                            listOf(
-                                frase.trim(),
-                                specialties.joinToString(),
-                                "${formatCopShort(price)} por sesión",
-                                where,
-                                hours
-                            ).filter { it.isNotEmpty() }.forEach {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted)
+                if (missing.isNotEmpty()) {
+                    Column {
+                        FieldTitle("Para publicar falta")
+                        missing.forEach {
+                            TextButton(onClick = { goTo(it.step) }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                Text("${it.text} ›", color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
                 }
-                Text(
-                    "Tu celular y tu correo solo se ven cuando los dos aceptan.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MiProfeTextMuted
-                )
+                StudentCard(previewUser, draft, verified)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FieldTitle("Lo que se ve")
+                    Text(
+                        "Nombre, personaje, frase, especialidades, zona, modalidades, tarifa y horario.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MiProfeTextMuted
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FieldTitle("Lo que no")
+                    Text(
+                        "Tu teléfono y tu correo se ven solo cuando los dos aceptan. Tu punto exacto en el mapa solo lo ves tú.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MiProfeTextMuted
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** La tarjeta de Explorar, sin motivo de coincidencia ni botones. */
+@Composable
+private fun StudentCard(user: User, coach: CoachProfile, verified: Boolean) {
+    // Sin verificar, el alumno no ve el domicilio.
+    val seen = if (verified) coach
+    else coach.copy(modalidades = (coach.modalidades - TrainingModality.DOMICILIO).ifEmpty { coach.modalidades })
+    val rate = MatchingEngine.effectiveRateCop(seen, seen.modalidades.firstOrNull() ?: TrainingModality.PRESENCIAL)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MiProfeBorder)
+    ) {
+        Column {
+            Box(Modifier.fillMaxWidth().background(MiProfeLime).padding(top = 8.dp)) {
+                AvatarFigure(publicAvatar(user), Stance.CADERA, Modifier.fillMaxWidth().height(170.dp))
+            }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CoachName(user, MaterialTheme.typography.titleLarge, seen.frase)
+                CoachSummary(CoachSearchResult(user, seen, 0.0, true, false, rate), match = null, showDistance = false)
+                CoachDetails(seen)
             }
         }
     }

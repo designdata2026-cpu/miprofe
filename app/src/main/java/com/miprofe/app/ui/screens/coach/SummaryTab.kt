@@ -50,14 +50,25 @@ internal fun LazyListScope.summaryTab(
     pendingProposalsCount: Int,
     goTo: (CoachTab) -> Unit,
     onEditSchedule: () -> Unit,
-    onPropose: (StudentSuggestion) -> Unit
+    onPropose: (StudentSuggestion) -> Unit,
+    onPublish: () -> Unit
 ) {
     val reviewed = Reports.unseen(state.reports, coachUser.id, state.reportesVistos)
     if (reviewed.isNotEmpty()) item { ReviewedReportNotice { viewModel.markReportsSeen(reviewed) } }
 
     if (coachUser.pausado) item { PausedNotice() }
 
-    if (coachUser.estadoVerificacion != VerificationStatus.VERIFICADO) {
+    // El borrador va en lugar del aviso de pendiente; el rechazo se sigue diciendo.
+    if (profile.borrador && coachUser.estadoVerificacion != VerificationStatus.RECHAZADO) {
+        item {
+            MiProfeAlertBanner(
+                severity = AlertSeverity.WARNING,
+                message = "Tu perfil está guardado y nadie lo ve todavía",
+                actionLabel = "Publicar mi perfil",
+                onAction = onPublish
+            )
+        }
+    } else if (coachUser.estadoVerificacion != VerificationStatus.VERIFICADO) {
         item {
             val pending = coachUser.estadoVerificacion == VerificationStatus.PENDIENTE
             MiProfeAlertBanner(
