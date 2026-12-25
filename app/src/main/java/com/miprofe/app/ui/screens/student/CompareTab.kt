@@ -38,6 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.miprofe.app.data.repository.MiProfeUiState
@@ -226,6 +228,7 @@ internal fun LazyListScope.compareTab(
                 }
                 CompareRow("Valoración", compared.map { it.profile.ratingLabel }, ratings)
                 CompareRow("Experiencia", compared.map { it.profile.experienceLabel ?: "Sin definir" }, years)
+                CompareRow("Especialidad", compared.map { specialtyCell(it.profile) }, teaches)
                 if (showDistance) {
                     CompareRow("Distancia", compared.mapIndexed { i, it -> if (zoned[i]) "%.1f km".format(it.distanciaKm) else "Sin zona" }, distances)
                 }
@@ -295,7 +298,20 @@ private fun comparisonTags(columns: Int, rows: List<Pair<String, Set<Int>>>): Li
     return tags
 }
 
+/** Los fuertes, o las dos primeras especialidades si no marcó, y cuántas quedan por fuera. */
+private fun specialtyCell(coach: CoachProfile): String {
+    val shown = coach.fuertes.ifEmpty { coach.especialidades.take(2) }
+    if (shown.isEmpty()) return "Sin definir"
+    val more = (coach.especialidades - shown.toSet()).size
+    return (shown.map(GymCatalogs::especialidadLabel) + listOfNotNull("+$more".takeIf { more > 0 })).joinToString("\n")
+}
+
 fun compareSelfCheck() {
+    val four = CoachProfile(especialidades = listOf("a", "b", "c", "d"))
+    check(specialtyCell(four) == "a\nb\n+2")
+    check(specialtyCell(four.copy(fuertes = listOf("c"))) == "c\n+3")
+    check(specialtyCell(CoachProfile(especialidades = listOf("a"))) == "a")
+    check(specialtyCell(CoachProfile()) == "Sin definir")
     val rows = listOf("Precio" to setOf(0, 1), "Horario" to setOf(1), "Años" to setOf(1), "Cerca" to setOf(0))
     check(comparisonTags(3, rows) == listOf("Cerca", "Horario", null))
 }
@@ -363,7 +379,8 @@ private fun CompareRow(label: String, values: List<String>, winners: Set<Int>) {
                 ) {
                     Text(
                         value,
-                        style = MaterialTheme.typography.bodyMedium,
+                        // Una especialidad larga no cabe en la columna: se parte con guion y no a mitad de sílaba.
+                        style = MaterialTheme.typography.bodyMedium.copy(hyphens = Hyphens.Auto, localeList = LocaleList("es")),
                         fontWeight = if (wins) FontWeight.Bold else FontWeight.Medium,
                         color = if (wins) MiProfeSuccessFg else MiProfeInk,
                         textAlign = TextAlign.Center

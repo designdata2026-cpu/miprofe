@@ -11,6 +11,15 @@ import com.miprofe.app.ui.components.CharacterEmptyState
 import com.miprofe.app.ui.components.ownAvatar
 import kotlin.math.roundToInt
 import com.miprofe.app.domain.matching.CoachVisibility
+import com.miprofe.app.domain.matching.CoachTextSearch
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import com.miprofe.app.domain.matching.MatchingEngine
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextDecoration
@@ -96,8 +105,13 @@ internal fun LazyListScope.exploreTab(
     val filterSpecialty = viewModel.filterSpecialty
     val comparedCoachIds = viewModel.comparedCoachIds
 
+    // Buscando solo quedan el saludo, el campo, los chips y los resultados.
+    val query = viewModel.searchText
+    val searching = query.isNotBlank()
+    val found = if (searching) searchResults.filter { CoachTextSearch.matches(it.user, it.profile, query) } else searchResults
+
     val reviewed = Reports.unseen(state.reports, studentUser.id, state.reportesVistos)
-    if (reviewed.isNotEmpty()) item { ReviewedReportNotice { viewModel.markReportsSeen(reviewed) } }
+    if (!searching && reviewed.isNotEmpty()) item { ReviewedReportNotice { viewModel.markReportsSeen(reviewed) } }
 
     item {
         Row(
@@ -126,11 +140,34 @@ internal fun LazyListScope.exploreTab(
         }
     }
 
-    nextSession?.let { session ->
+    // Con key fija el campo no pierde el foco cuando lo de alrededor aparece o desaparece.
+    item(key = "buscador") {
+        val focus = LocalFocusManager.current
+        OutlinedTextField(
+            value = viewModel.searchText,
+            onValueChange = { viewModel.searchText = it },
+            placeholder = { Text("Nombre, especialidad o barrio", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = if (viewModel.searchText.isEmpty()) null else {
+                {
+                    IconButton(onClick = { viewModel.searchText = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = "Borrar búsqueda")
+                    }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+            shape = RoundedCornerShape(16.dp),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+
+    if (!searching) nextSession?.let { session ->
         item { NextSessionCard(state, studentUser, session) }
     }
 
-    pendingProposals.firstOrNull()?.let { proposal ->
+    if (!searching) pendingProposals.firstOrNull()?.let { proposal ->
         item {
             val sender = state.users.firstOrNull { it.id == proposal.otherId(studentUser.id) }
             val others = pendingProposals.size - 1
@@ -195,9 +232,35 @@ internal fun LazyListScope.exploreTab(
         }
     }
 
+    if (searching && !(coachPairs.isEmpty() && state.coachesLoading)) {
+        item(key = "cuantos") {
+            Text(
+                when (found.size) { 0 -> "Sin resultados"; 1 -> "1 resultado"; else -> "${found.size} resultados" },
+                style = MaterialTheme.typography.labelMedium,
+                color = MiProfeTextMuted,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+    }
+
+    // Quien coincide con el texto pero no pasa los filtros.
+    val outside = if (!searching) 0 else coachPairs.count {
+        it.second.modalidades.isNotEmpty() && CoachTextSearch.matches(it.first, it.second, query)
+    } - found.size
+
     if (coachPairs.isEmpty() && state.coachesLoading) {
         item { CardSkeletons() }
-    } else if (searchResults.isEmpty()) {
+    } else if (found.isEmpty() && searching) {
+        if (outside == 0) item {
+            CharacterEmptyState(
+                avatar = ownAvatar(studentUser),
+                stance = Stance.CRUZADO,
+                speech = "Nadie coincide con «${query.trim()}»",
+                actionLabel = "Borrar búsqueda",
+                onAction = { viewModel.searchText = "" }
+            )
+        }
+    } else if (found.isEmpty()) {
         item {
             if (coachPairs.isEmpty()) {
                 CharacterEmptyState(
@@ -214,20 +277,13 @@ internal fun LazyListScope.exploreTab(
                     stance = Stance.CRUZADO,
                     speech = "Con esos filtros no hay nadie. ¿Los quitamos?",
                     actionLabel = "Limpiar filtros",
-                    onAction = {
-                        viewModel.filterSpecialty = null
-                        viewModel.minExpYears = 0
-                        viewModel.maxDistanceKm = Double.MAX_VALUE
-                        viewModel.budgetOverride = ""
-                        viewModel.modalityOverride = null
-                        viewModel.modalityFiltered = true
-                    }
+                    onAction = viewModel::clearFilters
                 )
             }
         }
     } else {
         // Primero quien más encaja; el porqué puede nombrar molestias, así que no sale de la pantalla.
-        val ranked = searchResults
+        val ranked = found
             .map { it to Suggestions.evaluate(it.user, it.profile, studentUser, profile, state.health) }
             .sortedWith(
                 compareBy<Pair<CoachSearchResult, CoachMatch>, User>(CoachVisibility.order(filterModality == TrainingModality.VIRTUAL)) { it.first.user }
@@ -239,7 +295,7 @@ internal fun LazyListScope.exploreTab(
                 CoachEntry(
                     res = res,
                     match = match,
-                    featured = index == 0,
+                    featured = index == 0 && !searching,
                     showDistance = showDistance,
                     compared = compared,
                     canCompare = compared || comparedCoachIds.size < 3,
@@ -248,6 +304,17 @@ internal fun LazyListScope.exploreTab(
                     onOpen = { onOpenCoach(res.user.id, it) }
                 )
             }
+        }
+    }
+
+    if (outside > 0) item {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "Hay $outside ${if (found.isEmpty()) "" else "más "}fuera de tus filtros",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MiProfeInk
+            )
+            TextButton(onClick = viewModel::clearFilters) { Text("Limpiar filtros", color = MiProfeInk) }
         }
     }
 }

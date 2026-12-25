@@ -45,6 +45,17 @@ class StudentViewModel(private val repository: MiProfeRepository, userId: String
     var filterSpecialty by mutableStateOf<String?>(null)
     var minExpYears by mutableIntStateOf(0)
     var maxDistanceKm by mutableDoubleStateOf(15.0)
+    var searchText by mutableStateOf("")
+
+    /** Quita todos los filtros; el texto de búsqueda se queda. */
+    fun clearFilters() {
+        filterSpecialty = null
+        minExpYears = 0
+        maxDistanceKm = Double.MAX_VALUE
+        budgetOverride = ""
+        modalityOverride = null
+        modalityFiltered = true
+    }
     val inbox = ProposalInbox(repository, viewModelScope)
     val report = ReportForm(repository, viewModelScope)
     val markReportsSeen = repository::markReportsSeen
