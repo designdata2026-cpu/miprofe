@@ -74,6 +74,8 @@ import com.miprofe.app.domain.matching.Schedule
 import com.miprofe.app.domain.matching.Session
 import com.miprofe.app.domain.model.*
 import com.miprofe.app.ui.screens.NextSessionCard
+import com.miprofe.app.ui.screens.Sessions
+import com.miprofe.app.ui.screens.WeekSessions
 import com.miprofe.app.ui.StudentViewModel
 import com.miprofe.app.ui.components.*
 import com.miprofe.app.ui.theme.MiProfeBorder
@@ -86,7 +88,7 @@ import com.miprofe.app.ui.theme.MiProfeTextMuted
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.exploreTab(
-    nextSession: Session?,
+    sessions: Sessions,
     state: MiProfeUiState,
     studentUser: User,
     profile: StudentProfile,
@@ -166,8 +168,15 @@ internal fun LazyListScope.exploreTab(
         )
     }
 
-    if (!searching) nextSession?.let { session ->
+    if (!searching) sessions.next?.let { session ->
         item { NextSessionCard(state, studentUser, session) }
+    }
+
+    if (!searching && sessions.rest.isNotEmpty()) item {
+        WeekSessions(state, studentUser, sessions.rest) {
+            viewModel.inbox.filter = 1
+            goTo(StudentTab.BANDEJA)
+        }
     }
 
     if (!searching) pendingProposals.firstOrNull()?.let { proposal ->

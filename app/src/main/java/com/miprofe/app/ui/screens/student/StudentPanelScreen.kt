@@ -11,7 +11,7 @@ import com.miprofe.app.ui.navigation.isOn
 import com.miprofe.app.ui.screens.ProposalFlows
 import com.miprofe.app.ui.screens.RejectStrip
 import com.miprofe.app.ui.screens.SendProposalDialog
-import com.miprofe.app.ui.screens.rememberNextSession
+import com.miprofe.app.ui.screens.rememberSessions
 import com.miprofe.app.ui.screens.proposalList
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -129,7 +129,7 @@ fun StudentPanelScreen(
         c
     }
 
-    val nextSession = rememberNextSession(myProposals, studentUser.id)
+    val sessions = rememberSessions(myProposals, studentUser.id)
     val notices = remember(myProposals, state.reports, state.avisosVistos, state.reportesVistos) {
         Notices.of(myProposals, state.reports, studentUser.id, state.avisosVistos, state.reportesVistos)
     }
@@ -149,7 +149,7 @@ fun StudentPanelScreen(
         bottomStrip = { RejectStrip(inbox, studentUser.id, navController.isOn(StudentTab.BANDEJA)) }
     ) { tab ->
         when (tab) {
-            StudentTab.EXPLORADOR -> exploreTab(nextSession, state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingProposals, navController::openTab, { filtersExpanded = true }, { proposalCoachId = it.user.id }, { publishSheetOpen = true }, bell, { id, face -> openCoachFace = face; openCoachId = id })
+            StudentTab.EXPLORADOR -> exploreTab(sessions, state, studentUser, profile, viewModel, coachPairs, searchResults, activeFiltersCount, pendingProposals, navController::openTab, { filtersExpanded = true }, { proposalCoachId = it.user.id }, { publishSheetOpen = true }, bell, { id, face -> openCoachFace = face; openCoachId = id })
 
             StudentTab.COMPARADOR -> compareTab(state, studentUser, profile, viewModel, coachPairs, navController::openTab, { proposalCoachId = it.user.id })
 

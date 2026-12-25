@@ -1,5 +1,17 @@
 package com.miprofe.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import com.miprofe.app.ui.theme.MiProfeBorder
+import com.miprofe.app.ui.theme.MiProfeInk
+import com.miprofe.app.ui.theme.MiProfeTextMuted
+import java.time.format.TextStyle
+import java.util.Locale
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
@@ -27,12 +39,19 @@ import com.miprofe.app.ui.theme.MiProfeOnLime
 import kotlinx.coroutines.delay
 import java.time.ZonedDateTime
 
-/** La próxima sesión de [me]; se recalcula cada minuto y al volver a la app. */
+/** La que viene y las demás de la semana. */
+internal data class Sessions(val next: Session?, val rest: List<Session>)
+
+/** Las sesiones de [me]; se recalculan cada minuto y al volver a la app. */
 @Composable
-internal fun rememberNextSession(proposals: List<ConnectionProposal>, me: String): Session? {
+internal fun rememberSessions(proposals: List<ConnectionProposal>, me: String): Sessions {
     val owner = LocalLifecycleOwner.current
-    fun find() = NextSession.find(proposals, me, ZonedDateTime.now(NextSession.ZONE))
-    val session by produceState(find(), proposals, me, owner) {
+    fun find(): Sessions {
+        val now = ZonedDateTime.now(NextSession.ZONE)
+        val next = NextSession.find(proposals, me, now)
+        return Sessions(next, NextSession.week(proposals, me, now) - listOfNotNull(next).toSet())
+    }
+    val sessions by produceState(find(), proposals, me, owner) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 value = find()
@@ -40,16 +59,22 @@ internal fun rememberNextSession(proposals: List<ConnectionProposal>, me: String
             }
         }
     }
-    return session
+    return sessions
 }
 
 @Composable
-internal fun NextSessionCard(state: MiProfeUiState, viewer: User, session: Session) {
-    val proposal = session.proposal
+internal fun rememberNextSession(proposals: List<ConnectionProposal>, me: String): Session? =
+    rememberSessions(proposals, me).next
+
+/** Con quién es una sesión y dónde. */
+private class SessionWith(val other: User?, val firstName: String, val virtual: Boolean, val zone: AburraZone?) {
+    val place: String? get() = if (virtual) "Virtual" else zone?.nombre
+}
+
+private fun sessionWith(state: MiProfeUiState, viewer: User, proposal: ConnectionProposal): SessionWith {
     val isCoach = viewer.rol == UserRole.COACH
     val otherId = proposal.otherId(viewer.id)
     val other = state.users.firstOrNull { it.id == otherId }
-    val firstName = proposal.otherName(viewer.id).substringBefore(' ')
     val virtual = proposalModality(
         state, proposal,
         coach = state.coachProfiles[if (isCoach) viewer.id else otherId],
@@ -59,6 +84,17 @@ internal fun NextSessionCard(state: MiProfeUiState, viewer: User, session: Sessi
     val zone = GymCatalogs.zoneById(
         GymCatalogs.zoneIdOf((if (isCoach) other else viewer)?.ubicacionBase?.barrio.orEmpty())
     )
+    return SessionWith(other, proposal.otherName(viewer.id).substringBefore(' '), virtual, zone)
+}
+
+@Composable
+internal fun NextSessionCard(state: MiProfeUiState, viewer: User, session: Session) {
+    val isCoach = viewer.rol == UserRole.COACH
+    val with = sessionWith(state, viewer, session.proposal)
+    val other = with.other
+    val firstName = with.firstName
+    val virtual = with.virtual
+    val zone = with.zone
     val context = LocalContext.current
     val end = Schedule.time(session.end)
     val until = "hasta ${if (end.startsWith("1:")) "la" else "las"} $end"
@@ -82,9 +118,8 @@ internal fun NextSessionCard(state: MiProfeUiState, viewer: User, session: Sessi
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
-                    val place = if (virtual) "Virtual" else zone?.nombre
                     Text(
-                        listOfNotNull(place, until).joinToString(", ").replaceFirstChar { it.uppercase() },
+                        listOfNotNull(with.place, until).joinToString(", ").replaceFirstChar { it.uppercase() },
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -119,6 +154,54 @@ internal fun NextSessionCard(state: MiProfeUiState, viewer: User, session: Sessi
                         },
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+        }
+    }
+}
+
+/** Las demás sesiones de la semana del alumno, una tarjeta por cada una. */
+@Composable
+internal fun WeekSessions(state: MiProfeUiState, viewer: User, sessions: List<Session>, onOpen: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Actividades de la semana",
+            style = MaterialTheme.typography.titleMedium,
+            color = MiProfeInk,
+            modifier = Modifier.semantics { heading() }
+        )
+        // Sin ancho ni alto fijos: con letra grande la tarjeta crece y la hora no se corta.
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            sessions.forEach { session ->
+                val with = sessionWith(state, viewer, session.proposal)
+                val time = Schedule.time(session.start)
+                val title = if (session.ongoing) "Ahora" else "${session.day}, $time"
+                val spokenDay = if (session.day == "Hoy" || session.day == "Mañana") session.day
+                else session.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale("es")).replaceFirstChar { it.uppercase() }
+                val spoken = listOfNotNull(
+                    if (session.ongoing) "Ahora" else "$spokenDay, $time",
+                    "con ${with.firstName}",
+                    with.place
+                ).joinToString(", ")
+                Surface(
+                    onClick = onOpen,
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, MiProfeBorder),
+                    modifier = Modifier.widthIn(min = 144.dp).fillMaxHeight().semantics { contentDescription = spoken }
+                ) {
+                    Column(
+                        Modifier.padding(16.dp).clearAndSetSemantics {},
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        HeadCircle(publicAvatar(with.other), 44.dp)
+                        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MiProfeInk)
+                        Text(with.firstName, style = MaterialTheme.typography.titleSmall, color = MiProfeInk)
+                        with.place?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MiProfeTextMuted) }
+                    }
                 }
             }
         }
